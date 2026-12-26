@@ -27,7 +27,17 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
     await cmd("input.performActions", { context: p.context, actions: [{ type: "pointer", id: "m", actions: [
       { type: "pointerMove", ...at(points[0]) }, { type: "pointerDown", button: 0 }, ...points.slice(1).map((q) => ({ type: "pointerMove", ...at(q), duration: 60 })), { type: "pointerUp", button: 0 }] }] });
   };
-  await p.open("app");
+  // The overview lists every synced notebook, without a picture view, and opens the chosen one here.
+  const second = crypto.randomUUID();
+  const { born: born2 } = await p.call("bookOn", { book: second, title: "Zoologie" });
+  await p.call("push", { book: second, born: born2, entries: [{ id: second, kind: "node", base: 0, files: [], body: JSON.stringify({ v: 1, node: { id: second.toUpperCase(), title: "Zoologie", kind: "Heft" } }) }] });
+  await p.open("");
+  await p.until("document.querySelectorAll('a.own').length===2");
+  await p.js("[...document.querySelectorAll('a.own')].find(a=>a.innerText.includes('Zoologie')).click()");
+  await p.until("document.querySelector('.bookhead')?.innerText.includes('Zoologie')");
+  await p.open("");
+  await p.until("document.querySelectorAll('a.own').length===2");
+  await p.js("[...document.querySelectorAll('a.own')].find(a=>a.innerText.includes('Biologie')).click()");
   await p.until("document.querySelector('.tree .page.on')");
   await saved();
   await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");

@@ -145,22 +145,25 @@ struct SyncPanel: View {
           password = ""
         } label: {
           Label(
-            sync.address(n.id) != nil ? "Freigegeben" : sync.isShown(n.id) ? "Im Browser" : "Browser …",
+            sync.address(n.id) != nil ? "Freigegeben" : sync.isShown(n.id) ? "Mit Leseansicht" : "Freigeben …",
             systemImage: "globe")
-        }.accessibilityHint("Ansicht im Browser und Passwort einstellen")
+        }.accessibilityHint("Leseansicht im Browser und Passwort einstellen")
       }
     }.padding(.vertical, 5)
   }
   private func browser(_ n: Node) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       Toggle(
-        "Im Browser anzeigen",
+        "Leseansicht im Browser bereitstellen",
         isOn: Binding(
           get: { sync.isShown(n.id) },
           set: { on in act(n.id) { try await sync.show(n.id, on) } })
       ).disabled(busy.contains(n.id))
       Text(
-        "Nach der Anmeldung steht das Heft auf \(school.server) unter „Meine Notizbücher“. Als privat markierte Objekte und ausgeblendete Ebenen fehlen dort. Änderungen erscheinen etwa eine halbe Minute nach dem Schreiben."
+        (school.allows("webapp")
+          ? "Nur zum Freigeben nötig. Du selbst findest alle abgeglichenen Hefte nach der Anmeldung auf \(school.server) in der Web-App. "
+          : "Nach der Anmeldung steht das Heft auf \(school.server) unter „Meine Notizbücher“. ")
+          + "Als privat markierte Objekte und ausgeblendete Ebenen fehlen dort. Änderungen erscheinen etwa eine halbe Minute nach dem Schreiben."
       ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if sync.isShown(n.id) && school.mayShare {
         Divider()

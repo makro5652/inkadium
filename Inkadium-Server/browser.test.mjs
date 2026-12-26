@@ -230,7 +230,7 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
     const {born}=await call('bookOn',{book,title:'Biologie'});
     const e=(id,kind,x)=>({id,kind,base:0,files:[],body:JSON.stringify({v:1,...x})});
     await call('push',{book,born,title:'Biologie',entries:[e(book,'node',{node:{title:'Biologie',kind:'book'}}),e(part,'node',{node:{title:'Zelle <b>',kind:'section',parent:book.toUpperCase()}}),
-      e(ids[0],'page',{page:{}}),e(ids[1],'page',{page:{}}),e(crypto.randomUUID(),'order',{order:[book,part,ids[1],ids[0]].map(x=>x.toUpperCase())})]});
+      e(ids[0],'page',{page:{items:[]}}),e(ids[1],'page',{page:{items:[]}}),e(crypto.randomUUID(),'order',{order:[book,part,ids[1],ids[0]].map(x=>x.toUpperCase())})]});
     await call('webOn',{book,on:true});
     const pages=[];
     for(const [i,text] of [[0,'Mitose'],[1,'Organellen']]){
@@ -244,6 +244,8 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await teacher.open();
   await teacher.see("Biologie", "aside");
   await teacher.js("document.querySelector('a.own').click()");
+  await teacher.until("location.pathname==='/app/'&&document.querySelector('.bookhead')?.innerText.includes('Biologie')");
+  await teacher.open("heft#mein/" + (await teacher.call("books")).books[0].id);
   await teacher.until("document.querySelector('.sheets')?.dataset.ready");
   assert.match(await teacher.text(), /Organellen <i>[^]*Mitose <i>/, "Reihenfolge der App");
   await teacher.shot("heft");

@@ -274,8 +274,9 @@ async function start(v) {
   await follow();
 }
 // The way into the app, in the browser.
+const inApp = () => license?.features.includes("webapp");
 const webapp = () =>
-  license?.features.includes("webapp") ? '<a class="button primary webapp" href="/app/">Inkadium im Browser öffnen</a>' : "";
+  inApp() ? '<a class="button primary webapp" href="/app/">Inkadium im Browser öffnen</a>' : "";
 // Opens the address of the page. Without a course the server knows where the node is.
 async function follow() {
   let [id, key = ""] = location.hash.slice(1).split("/");
@@ -725,7 +726,7 @@ function treeHTML() {
       : "") +
     (own.length
       ? (user.org ? "<hr>" : "") + "<h2>Meine Notizbücher</h2>" +
-        own.map((b) => `<a class="own" href="/heft#mein/${esc(b.id)}">${line("book")}<span class="grow">${esc(b.title)}</span></a>`).join("")
+        own.map((b) => `<a class="own" href="${inApp() ? "/app/#heft/" : "/heft#mein/"}${esc(b.id)}">${line("book")}<span class="grow">${esc(b.title)}</span></a>`).join("")
       : "") +
     (staff && license?.features.includes("courses") ? "<hr>" + form("createCourse", field("title", "Neuer Kurs"), "+ Kurs anlegen") : "")
   );
@@ -735,7 +736,7 @@ function drawTree() {
   if (side) side.innerHTML = treeHTML();
 }
 async function load(id = cid) {
-  [courses, own] = await Promise.all([api("courses"), api("webState")]).then(([c, w]) => [c.courses, w.books]);
+  [courses, own] = await Promise.all([api("courses"), api(inApp() ? "books" : "webState")]).then(([c, w]) => [c.courses, w.books]);
   const active = courses.find((c) => c.id === id);
   // Teachers can still open an archived course by its address.
   const old = !active && id && staff ? (await api("courses", { archived: true })).courses.find((c) => c.id === id) : null;
@@ -1064,7 +1065,7 @@ async function addTeacher() {
 async function archiveList() {
   const list = (await api("courses", { archived: true })).courses;
   document.body.dataset.page = "archive";
-  main.innerHTML = `<h1>Archiv</h1><article>${list.map((c) => `<div class="row line"><span class="grow"><strong>${esc(c.title)}</strong> · archiviert</span>${btn("Ansehen", "course", c.id)}${user.role === "admin" || c.owner === user.id ? btn("Zurückholen", "unarchive", c.id) : ""}</div>`).join("") || "Keine archivierten Kurse."}</article>`;
+  main.innerHTML = `<h1>Archiv</h1><article>${list.map((c) => `<div class="row line"><span class="grow"><strong>${esc(c.title)}</strong> · archiviert</span>${btn("Ansehen", "course", c.id)}${user.role === "admin" || c.owner === user.id ? btn("Zurückholen", "unarchive", c.id) + btn("Endgültig löschen …", "deleteCourse", c.id) : ""}</div>`).join("") || "Keine archivierten Kurse."}</article>`;
 }
 async function editGroup(g) {
   const data = await ask(
@@ -1556,6 +1557,14 @@ document.onclick = (e) => {
     if (a === "correct") return go(handedCopies(id).find((n) => n.state === "submitted").id);
     if (a === "archiveList") return archiveList();
     if (a === "resetPupil") return resetPupil(users.find((u) => u.id === id));
+    if (a === "deleteCourse") {
+      const { title } = (await api("courses", { archived: true })).courses.find((c) => c.id === id);
+      if (!confirm(`Kurs „${title}“ endgültig löschen?\n\nInhaltsbibliothek, Vorbereitung und alle Schülerhefte mit Abgaben und Korrekturen werden vom Server entfernt.\n\nDas lässt sich nicht rückgängig machen.`)) return;
+      await api("deleteCourse", { course: id });
+      if (cid === id) await load("");
+      await archiveList();
+      return msg("Der Kurs ist gelöscht.");
+    }
     if (a === "unarchive") {
       await api("archiveCourse", { course: id, archived: false });
       await load(id);

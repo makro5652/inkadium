@@ -479,3 +479,31 @@ test("Server 0.18 läuft mit derselben Datenbank weiter", async (t) => {
   assert.deepEqual((await teacher("courses", { archived: true })).courses.map((c) => c.id), [gone]);
   assert.ok((await node(anna, course, work)).due);
 });
+
+test("Archivierten Kurs endgültig löschen", async (t) => {
+  const s = await school(t);
+  const teacher = await s.person("lehrer", "teacher"), co = await s.person("zweit", "teacher"), anna = await s.person("anna", "student");
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  await teacher("member", { course, user: anna.id, add: true });
+  await teacher("coTeacher", { course, user: co.id, add: true });
+  await teacher("saveGroup", { course, title: "A", members: [anna.id] });
+  const folder = await make(teacher, course, "Ordner", { kind: "folder" });
+  const page = await make(teacher, course, "Blatt", { parent: folder });
+  await teacher("distribute", { id: page, all: true, due: now() + 3600 });
+  const work = (await nodes(anna, course)).find((n) => n.owner === anna.id && n.kind === "page").id;
+  await anna("save", { id: work, rev: 0, content, submit: true });
+  await teacher("correct", { id: work, rev: 0, base: 1, content });
+  const { id: copy } = await teacher("copyCourse", { course, title: "Neu" });
+
+  await teacher("deleteCourse", { course }, 409);
+  await teacher("archiveCourse", { course, archived: true });
+  for (const c of [co, anna]) await c("deleteCourse", { course }, 403);
+  await teacher("deleteCourse", { course });
+  await teacher("deleteCourse", { course }, 403);
+  assert.deepEqual((await teacher("courses", { archived: true })).courses, []);
+  assert.equal(s.sql(`select count(*) as n from nodes where course='${course}'`)[0].n, 0);
+  assert.deepEqual(s.sql("pragma foreign_key_check"), []);
+  assert.equal(s.sql("select count(*) as n from sheets where id not in (select sheet from leaves)")[0].n, 0, "Keine Reste");
+  const left = (await nodes(teacher, copy)).find((n) => n.kind === "page").id;
+  assert.equal((await teacher("page", { id: left })).pages.length, 1, "Kopie des Kurses bleibt vollständig");
+});

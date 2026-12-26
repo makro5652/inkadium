@@ -158,6 +158,7 @@ struct ArchivedCourses: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
   @State var list: [JSON]?
+  @State var doomed: String?
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Button("Archivierte Kurse …") {
@@ -177,9 +178,24 @@ struct ArchivedCourses: View {
                 try await school.sync(m, all: true)
               }
             }
+            Button("Endgültig löschen …", role: .destructive) { doomed = id }
           }
         }
       }
+    }.confirmationDialog(
+      "Kurs „\(list?.first { $0.text("id") == doomed }?.text("title") ?? "")“ endgültig löschen?",
+      isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), titleVisibility: .visible,
+      presenting: doomed
+    ) { id in
+      Button("Endgültig löschen", role: .destructive) {
+        school.run {
+          _ = try await school.call("deleteCourse", ["course": id])
+          list = try await load()
+        }
+      }
+      Button("Abbrechen", role: .cancel) {}
+    } message: { _ in
+      Text("Inhaltsbibliothek, Vorbereitung und alle Schülerhefte mit Abgaben und Korrekturen werden vom Server entfernt. Das lässt sich nicht rückgängig machen. Seiten auf deinen Geräten bleiben dort.")
     }
   }
   func load() async throws -> [JSON] { try await school.call("courses", ["archived": true]).rows("courses") }

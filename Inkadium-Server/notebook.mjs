@@ -528,6 +528,22 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
         });
         return {};
       },
+      // For good, with the work of all pupils. Only out of the archive.
+      deleteCourse(a) {
+        const c = owned(a.course);
+        requireValue(get("select 1 from course_archive where course=?", c.id), "Nur archivierte Kurse lassen sich löschen.", 409);
+        atomic(() => {
+          const mine = "(select id from nodes where course=?)";
+          const sheets = all(`select distinct sheet from leaves where node in ${mine}`, c.id);
+          for (const table of ["corrections", "leaves"]) run(`delete from ${table} where node in ${mine}`, c.id);
+          run("delete from nodes where course=?", c.id);
+          for (const x of sheets) dropSheet(x.sheet);
+          run("delete from group_members where grp in (select id from groups where course=?)", c.id);
+          for (const table of ["groups", "standards", "members", "course_seen", "course_archive"]) run(`delete from ${table} where course=?`, c.id);
+          run("delete from courses where id=?", c.id);
+        });
+        return {};
+      },
       // Library, preparation and default sections for a new school year. Nothing about people.
       copyCourse(a) {
         requireValue(staff && get("select 1 from courses where id=?", a.course) && manage(a.course));

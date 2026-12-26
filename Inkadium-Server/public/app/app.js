@@ -67,11 +67,15 @@ async function begin() {
     release();
     wall("Inkadium läuft jetzt in einem anderen Tab.", "Hier weiterarbeiten", () => location.reload());
   };
+  // The overview names the notebook to open. New in this browser, it comes with the first sync.
+  const want = location.hash.match(/^#heft\/([0-9a-f-]{36})$/)?.[1];
+  if (want) history.replaceState(null, "", location.pathname);
   const first = S.library();
-  if (first.length) U.openBook(first.includes(board.recent[0]) ? board.recent[0] : first[0]);
+  if (first.length) U.openBook([want, board.recent[0]].find((id) => first.includes(id)) ?? first[0]);
   T.refresh();
   document.body.classList.add("ready");
   await S.sync();
+  if (want && !first.includes(want)) U.openBook(want);
 }
 let release = () => {}, left = false;
 function expired() {
