@@ -243,5 +243,59 @@ import PDFKit
       precondition(spot.page.node == ours.id)
       print("Neue Seite am Ort und im Aussehen OK")
     }
+
+    // Subpages.
+    do {
+      let b = Board(root: tmp.appendingPathComponent("Unterseiten"))
+      let book = b.newNode(.book, "Heft", in: nil)!
+      let part = b.newNode(.section, "Teil", in: book)!
+      let first = b.page.id
+      b.add(Sheet(name: "Zwei", node: part))
+      let second = b.page.id
+      b.newPage(under: b.lib.pages.first { $0.id == first }!)
+      let child = b.page.id
+      b.newPage(under: b.page)
+      let grandchild = b.page.id
+      func order(_ node: UUID) -> [UUID] { b.outline.treePages(node).map { b.lib.pages[$0].id } }
+      func level(_ id: UUID) -> Int { b.outline.above(id).count }
+      precondition(order(part) == [first, child, grandchild, second])
+      precondition(level(grandchild) == 2 && level(second) == 0)
+      precondition(!b.move(first, to: part, before: grandchild), "nicht in sich selbst")
+      b.nest(first, under: grandchild)
+      precondition(level(first) == 0)
+      b.nest(second, under: first)
+      precondition(order(part) == [first, child, grandchild, second] && level(second) == 1)
+      b.nest(child, under: nil)
+      precondition(order(part) == [first, second, child, grandchild] && level(child) == 0 && level(grandchild) == 1)
+      b.go(b.lib.pages.firstIndex { $0.id == child }!)
+      b.movePage(-1)
+      precondition(order(part) == [child, grandchild, first, second] && b.page.id == child)
+      // Moves with everything below it.
+      let other = b.newNode(.section, "Anderer", in: book)!
+      precondition(b.move(child, to: other))
+      precondition(order(other).suffix(2) == [child, grandchild] && level(grandchild) == 1)
+      let copy = Library.copies([], b.lib.pages.filter { [child, grandchild].contains($0.id) })
+      precondition(copy.pages.contains { $0.parent == copy.map[child] })
+      // Older apps must refuse subpages, everything else keeps its fingerprint.
+      let sheets = b.lib.pages
+      for (id, mark) in [(grandchild, "\"v\":2"), (child, "\"v\":1")] {
+        let data = try SyncBody(page: sheets.first { $0.id == id }!).encoded()
+        precondition(String(decoding: data, as: UTF8.self).contains(mark))
+      }
+      // Without its page a subpage moves up and stays where it is. Undo brings the order back.
+      b.add(Sheet(name: "Ende", node: other))
+      let end = b.page.id
+      b.go(b.lib.pages.firstIndex { $0.id == child }!)
+      b.removePage()
+      precondition(order(other).suffix(2) == [grandchild, end] && level(grandchild) == 0)
+      b.restore(b.lib.trash!.first { $0.id == child }!, trash: true)
+      precondition(level(grandchild) == 1)
+      // Two pages below each other after two devices changed them.
+      var ring = b.lib
+      ring.pages[ring.pages.firstIndex { $0.id == child }!].parent = grandchild
+      precondition(Set(Outline(ring).treePages(other)) == Set(b.outline.treePages(other)))
+      precondition(!ring.adopt() || !ring.adopt(), "die Reihenfolge kommt zur Ruhe")
+      print("Unterseiten OK")
+    }
   }
 }

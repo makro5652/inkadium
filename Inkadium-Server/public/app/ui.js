@@ -59,6 +59,17 @@ export const newPage = guard((node = place(), more) => {
   const same = node === S.low(T.current()?.node);
   go(S.addPage(T.sheetFor(node, more), same ? state.page : undefined));
 });
+const newSubpage = guard((id) => {
+  T.finishEdit();
+  const t = S.tree(state.book), last = t.order.filter((x) => t.above(x).includes(id)).at(-1) ?? id;
+  for (const x of [id, ...t.above(id)]) board.open[x] = true;
+  go(S.addPage({ ...T.sheetFor(S.page(id).node), parent: id.toUpperCase() }, last));
+});
+const nest = (id, parent) => {
+  if (parent) board.open[parent] = true;
+  S.nest(id, parent);
+  T.refresh();
+};
 export const newBook = guard(async () => {
   if (!S.mayWrite()) throw Error("Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
   const name = await ask("Neues Heft", "", { action: "Anlegen", hint: "Name des Hefts" });
@@ -110,6 +121,9 @@ function rowMenu(anchor, id) {
     ...(p ? [
       [p.star ? "Favorit entfernen" : "Favorit", () => S.editPage(id, (s) => ({ ...s, star: !s.star })), { icon: "star", ...off }],
       ["Neue Seite darunter", () => newPage(t.nodes.has(parent) ? parent : state.book), off],
+      !p.course && ["Neue Unterseite", () => newSubpage(id), off],
+      S.pageAbove(id) && [`Zur Unterseite von „${S.title(S.pageAbove(id))}“ machen`, () => nest(id, S.pageAbove(id)), off],
+      t.level(id) > 0 && ["Eine Ebene höher", () => nest(id, t.above(id)[1]), off],
     ] : [
       ["Neue Seite", () => newPage(id), { icon: "page", ...off }],
       n.kind !== "Abschnitt" && ["Neuer Abschnitt", () => add("Abschnitt", id), { icon: "section", ...off }],
@@ -176,7 +190,7 @@ function drawTree() {
   const root = $(".tree");
   if (!state.book) return root.replaceChildren();
   const t = S.tree(state.book), searching = query.trim() || starOnly;
-  const key = searching ? "?" + query + starOnly + Math.random() : JSON.stringify([state.book, state.page, renaming, board.previews, t.order.map((id) => (t.nodes.has(id) ? [id, t.nodes.get(id).title, t.nodes.get(id).parent, S.colorOf(id), !!board.open[id]] : [id, S.page(id).name, S.page(id).node, S.page(id).star]))]);
+  const key = searching ? "?" + query + starOnly + Math.random() : JSON.stringify([state.book, state.page, renaming, board.previews, t.order.map((id) => (t.nodes.has(id) ? [id, t.nodes.get(id).title, t.nodes.get(id).parent, S.colorOf(id), !!board.open[id]] : [id, S.page(id).name, S.page(id).node, S.page(id).parent, board.open[id]]))]);
   if (key === treeKey) return paintThumbs();
   if (document.activeElement?.matches(".tree .name")) return;
   treeKey = key;
@@ -224,10 +238,13 @@ function drawTree() {
   const beside = (a, b) => !!S.page(a) === !!S.page(b) && S.canMove(a, S.page(b) ? home(b) : t.nodes.get(b).parent);
   const more = (id) => btn("more", "Mehr zu " + S.title(id), (e) => (e.stopPropagation(), rowMenu(e.currentTarget, id)), { cls: "more" });
   const pageRow = (id, depth) => {
-    const p = S.page(id), on = id === state.page;
-    return h("div", { class: "page" + (on ? " on" : "") + (board.previews ? "" : " flat"), style: { marginLeft: depth * 11 + "px" }, "aria-selected": String(on), ...active(id, () => (go(id), narrow() && T.set({ side: false }))) },
+    if (t.above(id).some((x) => board.open[x] === false)) return null;
+    const p = S.page(id), on = id === state.page, open = board.open[id] !== false;
+    const fold = (e) => (e.stopPropagation(), (board.open = { ...board.open, [id]: !open }), T.keepPrefs(), T.refresh());
+    return h("div", { class: "page" + (on ? " on" : "") + (board.previews ? "" : " flat"), style: { marginLeft: (depth + 2 * Math.min(t.level(id), 5)) * 11 + "px" }, "aria-selected": String(on), ...active(id, () => (go(id), narrow() && T.set({ side: false }))) },
+      t.subpages(id).length > 0 && h("button", { type: "button", class: "arrow" + (open ? " open" : ""), "aria-expanded": String(open), "aria-label": "Unterseiten von " + p.name, onclick: fold }, icon("right")),
       board.previews && h("div", { class: "thumb", "data-id": id }), h("div", { class: "what" }, h("small", {}, numbers.get(id)), renaming === id ? nameField(id) : h("b", {}, p.name)),
-      btn("star", p.star ? "Favorit entfernen" : "Favorit", (e) => (e.stopPropagation(), S.mayWrite() && S.editPage(id, (s) => ({ ...s, star: !s.star }))), { cls: "star" + (p.star ? " on" : "") }), more(id));
+      more(id));
   };
   const nodeRow = (id, depth) => {
     const n = t.nodes.get(id), open = !!board.open[id], toggle = () => ((board.open = { ...board.open, [id]: !open }), T.keepPrefs(), T.refresh());

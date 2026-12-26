@@ -16,7 +16,10 @@ extension Desk {
     var result = [TreeRow]()
     func add(_ id: UUID, _ depth: Int) {
       for i in o.pages[id] ?? [] {
-        result.append(TreeRow(id: m.lib.pages[i].id, depth: depth, page: i))
+        let s = m.lib.pages[i]
+        if o.above(s.id).contains(where: { m.collapsed.contains($0.uuidString) }) { continue }
+        result.append(
+          TreeRow(id: s.id, depth: depth + 2 * (o.levels[i] ?? 0), page: i, count: o.subpages[s.id]?.count ?? 0))
       }
       for n in o.children[id] ?? [] {
         result.append(TreeRow(id: n.id, depth: depth, node: n, count: o.treePages(n.id).count))

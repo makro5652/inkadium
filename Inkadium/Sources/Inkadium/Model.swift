@@ -187,6 +187,7 @@ struct Sheet: Identifiable, Codable, Equatable {
   var section: String?, assignment: Assignment?
   var course: CoursePage?
   var node: UUID?  // Place in the tree. Book and section are derived from it.
+  var parent: UUID?  // Page above this one in the same place. Without it there the page stands on its own.
   var off: [String]?
   var pdfText: String?
   var tint: String?, star: Bool?, tags: String?
@@ -551,14 +552,16 @@ final class Board: ObservableObject {
     defer { if let node = s.node, courseTag(node) != nil { courseChanged?() } }
     lib.pages.append(s)
     adopt()  // go() needs the book of the node.
-    go(lib.pages.count - 1)
+    go(lib.pages.firstIndex { $0.id == s.id } ?? lib.pages.count - 1)
     changed()
   }
   // A new page in the place that was used last and with the look of the current page.
-  func newPage(_ paper: Paper? = nil, in node: UUID? = nil) {
+  func newPage(_ paper: Paper? = nil, in node: UUID? = nil, under parent: Sheet? = nil) {
     let chosen = place.flatMap { outline.nodes[$0]?.id }
     var s = like(Sheet(book: page.book), paper)
-    s.node = landing(node ?? chosen ?? page.node)
+    s.node = parent?.node ?? landing(node ?? chosen ?? page.node)
+    s.parent = parent?.id
+    if let parent { unfold(parent) }
     for n in outline.chain(s.node) { collapsed.remove(n.tag) }
     add(s)
     #if os(macOS)

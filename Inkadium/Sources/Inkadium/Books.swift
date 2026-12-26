@@ -156,9 +156,9 @@ extension Desk {
                 } else {
                   folderRow(n, count: row.count)
                 }
-              }.padding(.leading, CGFloat(min(row.depth, 6)) * 13)
+              }.padding(.leading, CGFloat(min(row.depth, 10)) * 13)
             } else if let kind = row.draft, let naming = m.naming {
-              nameRow(naming, kind.icon).padding(.leading, CGFloat(min(row.depth, 6)) * 13)
+              nameRow(naming, kind.icon).padding(.leading, CGFloat(min(row.depth, 10)) * 13)
             }
           }
         }.namingRoom(m.naming != nil)
@@ -282,11 +282,11 @@ extension Desk {
               if let n = row.node {
                 nodeRow(n, count: row.count)
               } else if let i = row.page, m.lib.pages.indices.contains(i) {
-                pageRow(m.lib.pages[i], filter: filter, number: numbers[i] ?? 1)
+                pageRow(m.lib.pages[i], filter: filter, number: numbers[i] ?? 1, children: row.count)
               } else if let kind = row.draft, let naming = m.naming {
                 nameRow(naming, kind.icon)
               }
-            }.padding(.leading, CGFloat(min(row.depth, 6)) * 11)
+            }.padding(.leading, CGFloat(min(row.depth, 10)) * 11)
           }
           if global && books.isEmpty {
             Text(stars ? "Keine passenden Favoriten" : "Keine Treffer").font(.headline)

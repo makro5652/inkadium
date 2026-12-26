@@ -4,8 +4,9 @@
 <linearGradient id="fold" x2=".28" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#a7fbf0"/></linearGradient>
 </defs>
 <rect x="22" y="22" width="468" height="468" rx="127" fill="url(#ocean)"/>
-<path d="M108 382V184Q108 126 165 126H196V320Q196 382 137 382Z" fill="#fff"/>
-<path d="M316 386V187Q316 126 375 126H404V327Q404 386 347 386Z" fill="#fff"/>
-<path d="M196 126 316 262V386L196 250Z" fill="url(#fold)"/>
-<path d="M196 126V250L174 225Q152 195 196 126ZM316 386V262L338 287Q360 317 316 386Z" fill="#008bab" opacity=".23"/>
+<path d="M200 150H312V362H200Z" fill="url(#fold)"/>
+<path d="M200 164H312V178Q256 204 200 186ZM312 348H200V334Q256 308 312 326Z" fill="#008bab" opacity=".23"/>
+<path d="M136 166Q136 102 200 102H376Q376 166 312 166Z" fill="#fff"/>
+<path d="M376 346Q376 410 312 410H136Q136 346 200 346Z" fill="#fff"/>
+<path d="M256 198Q292 246 292 268A36 36 0 0 1 220 268Q220 246 256 198Z" fill="#0687a5"/>
 </svg>

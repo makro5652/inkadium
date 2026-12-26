@@ -428,7 +428,7 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
 
     // An older app does not touch what a newer one wrote.
     var newer = try SyncBody(page: Sheet()).encoded()
-    newer = Data(String(decoding: newer, as: UTF8.self).replacingOccurrences(of: "\"v\":1", with: "\"v\":2").utf8)
+    newer = Data(String(decoding: newer, as: UTF8.self).replacingOccurrences(of: "\"v\":1", with: "\"v\":3").utf8)
     check((try? SyncBody.decode(newer)) == nil, "Neueres Format")
 
     // Without the common version nobody loses anything either.

@@ -80,7 +80,7 @@ export const mayWrite = () => can("webapp");
 export function lock(id) {
   const e = entries.get(id);
   if (!mayWrite()) return "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.";
-  if (e?.body?.v > 1) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
+  if (e?.body?.v > 2) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
   if (e?.body?.page?.assignment || e?.body?.page?.course) return "Aufgaben lassen sich hier nur ansehen.";
   return null;
 }
@@ -143,12 +143,42 @@ export function tree(book) {
     list.filter((e) => e.kind === "page" && e.body.page).map((e) => e.id).sort(by),
     (id) => (nodes.has(low(page(id).node)) ? low(page(id).node) : book),
   );
+  // Subpages directly behind their page. Same rules as Outline.nest in the app.
+  const levels = new Map(), holders = new Map(), subpages = new Map();
+  for (const [where, list] of pages) {
+    const inside = new Set(list), done = new Set(), result = [];
+    const parent = (id) => {
+      const p = low(page(id).parent);
+      return p && p !== id && inside.has(p) && !page(id).course && !page(p).course ? p : null;
+    };
+    const below = Map.groupBy(list.filter(parent), parent);
+    if (!below.size) continue;
+    const add = (id, level) => {
+      if (done.has(id)) return;
+      done.add(id);
+      result.push(id);
+      if (level) levels.set(id, level);
+      const next = (below.get(id) ?? []).filter((x) => !done.has(x));
+      if (next.length) subpages.set(id, next);
+      for (const x of next) holders.set(x, id), add(x, level + 1);
+    };
+    for (const id of list) if (!parent(id)) add(id, 0);
+    for (const id of list) add(id, 0); // Pages below each other.
+    pages.set(where, result);
+  }
   const branch = (id) => [id, ...(children.get(id) ?? []).flatMap(branch)];
   const all = top ? branch(book) : [];
   t = {
     root, nodes, branch, order: [...all, ...all.flatMap((id) => pages.get(id) ?? [])],
     children: (id) => children.get(id) ?? [],
     pages: (id) => pages.get(id) ?? [],
+    level: (id) => levels.get(id) ?? 0,
+    subpages: (id) => subpages.get(id) ?? [],
+    above(id) {
+      const path = [];
+      for (let p = holders.get(id); p; p = holders.get(p)) path.push(p);
+      return path;
+    },
     treePages: (id = book) => branch(id).flatMap((n) => pages.get(n) ?? []),
     chain(id) {
       const path = [];
@@ -182,9 +212,11 @@ function set(book, id, kind, body) {
 export function change(book, bodies, join) {
   const step = [];
   if (!mayWrite()) return hear(null, "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
-  for (const [id, kind, body] of bodies) {
+  for (let [id, kind, body] of bodies) {
     const old = entries.get(id), before = old?.body ?? null, home = old?.body ? old.book : book;
-    if (before === body || before?.v > 1) continue;
+    if (before === body || before?.v > 2) continue;
+    // Older apps must not lose the place of a subpage.
+    if (body?.page) body = { ...body, v: body.page.parent ? 2 : 1 };
     step.push({ book: home, id, kind, before, after: body });
     set(home, id, kind, body);
   }
@@ -358,23 +390,55 @@ export function canMove(id, parent) {
 }
 export function move(id, parent, before) {
   if (id === before || !canMove(id, parent)) return false;
-  const e = entries.get(id), P = parent.toUpperCase();
-  const body = e.kind === "node" ? { ...e.body, node: { ...e.body.node, parent: P } } : { ...e.body, page: { ...e.body.page, node: P } };
-  change(state.book, [[id, e.kind, body], sorted(state.book, [id], { before })]);
+  const e = entries.get(id), P = parent.toUpperCase(), t = tree(state.book);
+  if (e.kind === "node") {
+    change(state.book, [[id, "node", { ...e.body, node: { ...e.body.node, parent: P } }], sorted(state.book, [id], { before })]);
+    return true;
+  }
+  const above = before ? t.above(before) : [];
+  if (above.includes(id)) return false;
+  // Subpages come along.
+  const list = [id, ...t.order.filter((x) => t.above(x).includes(id))];
+  change(state.book, [
+    ...list.map((x) => {
+      const { body } = entries.get(x), { parent: old, ...p } = body.page, up = x === id ? above[0] : old;
+      return [x, "page", { ...body, page: { ...p, node: P, ...(up ? { parent: up.toUpperCase() } : {}) } }];
+    }),
+    sorted(state.book, list, { before }),
+  ]);
   return true;
+}
+// Pages beside a page, without what lies below them.
+const siblings = (t, id) => t.pages(t.nodes.has(low(page(id).node)) ? low(page(id).node) : state.book).filter((x) => t.above(x)[0] === t.above(id)[0]);
+// The page in front, which can take this one in.
+export function pageAbove(id) {
+  const list = siblings(tree(state.book), id), p = list[list.indexOf(id) - 1];
+  return p && !page(p).course && !page(id).course ? p : null;
+}
+// Below a page as its last subpage, or one level up behind the page it was in.
+export function nest(id, parent) {
+  const t = tree(state.book), { body } = entries.get(id), { parent: old, ...p } = body.page;
+  if (id === parent || t.above(parent).includes(id)) return;
+  const list = [id, ...t.order.filter((x) => t.above(x).includes(id))];
+  const target = parent && parent !== t.above(id)[1] ? parent : t.above(id)[0];
+  const after = t.order.filter((x) => !list.includes(x) && (x === target || t.above(x).includes(target))).at(-1);
+  change(state.book, [[id, "page", { ...body, page: { ...p, ...(parent ? { parent: parent.toUpperCase() } : {}) } }], sorted(state.book, list, { after })]);
 }
 export function shift(id, by) {
   const t = tree(state.book), isPage = !!page(id);
-  const parent = isPage ? low(page(id).node) : t.nodes.get(id).parent;
-  const list = isPage ? t.pages(t.nodes.has(parent) ? parent : state.book) : t.children(parent);
+  const parent = isPage ? null : t.nodes.get(id).parent;
+  const list = isPage ? siblings(t, id) : t.children(parent);
   const other = list[list.indexOf(id) + by];
   if (other) change(state.book, [sorted(state.book, [id], by < 0 ? { before: other } : { after: other })]);
 }
 // Pages into another notebook. They keep their identity only within one.
 export function movePageTo(id, book, parent) {
-  const copy = { ...page(id), id: uid(), node: parent.toUpperCase() };
-  change(book, [[id, "page", null], [low(copy.id), "page", { v: 1, page: copy }], sorted(book, [low(copy.id)])]);
-  return low(copy.id);
+  const t = tree(state.book), ids = [id, ...t.order.filter((x) => t.above(x).includes(id))];
+  const list = copies(ids);
+  for (const [, , body] of list) body.page.node = parent.toUpperCase();
+  delete list[0][2].page.parent;
+  change(book, [...ids.map((x) => [x, "page", null]), ...list, sorted(book, list.map((x) => x[0]))]);
+  return list[0][0];
 }
 
 // Copies with new identities. Links inside lead to the copies.
@@ -389,7 +453,7 @@ export function copies(ids) {
     }
     const { assignment, course, ...p } = body.page;
     const items = p.items.map((t) => (t.value?.startsWith("notizwerk://") ? { ...t, value: "notizwerk://" + swap(t.value.slice(12)) } : t));
-    return [low(map.get(id)), kind, { ...body, page: { ...p, id: map.get(id), ...(p.node ? { node: swap(p.node) } : {}), items } }];
+    return [low(map.get(id)), kind, { ...body, page: { ...p, id: map.get(id), ...(p.node ? { node: swap(p.node) } : {}), ...(p.parent ? { parent: swap(p.parent) } : {}), items } }];
   });
 }
 export function duplicate(id) {
@@ -602,7 +666,7 @@ function take(book, row) {
     if (!theirs) {
       // Deleted there, but changed here: it stays.
       e.body = mine;
-    } else if (theirs.v > 1) copy = 1;
+    } else if (theirs.v > 2) copy = 1;
     else {
       const r = combine(base, mine, theirs, e.kind);
       e.body = r.body;
@@ -643,7 +707,7 @@ async function send(stuck) {
   let clean = true, problem;
   if (!mayWrite()) return true;
   for (const b of [...books.values()]) {
-    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > 1));
+    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > 2));
     if (!list.length) continue;
     list.sort((x, y) => rank(x) - rank(y));
     const files = new Map(list.map((e) => [e, e.body?.page ? media(e.body.page).filter((n) => names.has(n)).map((n) => ({ name: n, hash: names.get(n) })) : []]));

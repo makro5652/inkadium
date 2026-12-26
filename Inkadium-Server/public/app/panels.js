@@ -124,7 +124,7 @@ export async function openArchive() {
   await draw();
 }
 const copyOf = (p) => {
-  const { assignment, course, ...rest } = p;
+  const { assignment, course, parent, ...rest } = p;
   return { ...rest, id: uid(), node: page(state.page)?.node ?? state.book.toUpperCase() };
 };
 export async function versions(anchor) {

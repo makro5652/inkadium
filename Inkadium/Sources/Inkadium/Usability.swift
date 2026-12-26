@@ -82,24 +82,27 @@ extension Sheet {
   }
 }
 extension Desk {
-  func pageLine(_ page: Sheet, filter: String, number: Int) -> some View {
+  func pageLine(_ page: Sheet, filter: String, number: Int, children: Int = 0) -> some View {
     let active = m.page.id == page.id
     return HStack(spacing: 5) {
       // No button: buttons swallow the mouse and the row could not be dragged.
       HStack(spacing: 8) {
-          if previews {
-            SheetPreview(page: page, folder: m.assets)
-          } else {
-            Image(systemName: page.paper == .free ? "infinity" : "doc.text").frame(width: 19)
+          if children > 0 {
+            let open = !m.collapsed.contains(page.id.uuidString)
+            Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2.bold())
+              .foregroundStyle(.secondary).frame(width: 14, height: 24).contentShape(Rectangle())
+              .onTapGesture { m.fold(page.id) }
+              .accessibilityLabel(open ? "Unterseiten einklappen" : "Unterseiten ausklappen")
+              .accessibilityAddTraits(.isButton).accessibilityAction { m.fold(page.id) }
           }
-          VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
+          if previews { SheetPreview(page: page, folder: m.assets) }
+          VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
               Text(String(format: "%02d", number)).font(.caption.monospacedDigit().bold())
                 .foregroundStyle(active ? teal : Color.secondary)
+              Text(page.name).font(.callout.weight(.semibold)).lineLimit(previews ? 3 : 2).help(page.name)
               if school.news.contains(page.id) { NewDot() }
             }
-            Text(page.name).font(.callout.weight(.semibold)).lineLimit(3).minimumScaleFactor(0.9)
-              .help(page.name)
             if !filter.isEmpty {
               Text(page.snippet(filter)).font(.caption).lineLimit(2).foregroundStyle(.secondary)
             } else if stars {
@@ -108,22 +111,10 @@ extension Desk {
           }
           Spacer(minLength: 1)
       }.contentShape(Rectangle()).onTapGesture { choose(page) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: children > 0 ? .contain : .combine)
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { choose(page) }
-      Button {
-        if let i = m.lib.pages.firstIndex(where: { $0.id == page.id }) {
-          m.finishInline()
-          m.checkpoint()
-          m.lib.pages[i].star = page.star != true
-          m.changed()
-        }
-      } label: {
-        Image(systemName: page.star == true ? "star.fill" : "star").foregroundStyle(
-          page.star == true ? Color.orange : Color.secondary.opacity(0.6)
-        ).frame(width: 28, height: 44).contentShape(Rectangle())
-      }.buttonStyle(.plain).help("Favorit umschalten")
-    }.padding(7).background(
+    }.padding(.horizontal, 7).padding(.vertical, 4).frame(minHeight: 30).background(
       active ? teal.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 9)
     )
     .overlay(alignment: .leading) {
@@ -138,6 +129,14 @@ extension Desk {
     Button("Umbenennen") {
       m.finishInline()
       m.naming = .rename(page.id)
+    }
+    Button(page.star == true ? "Favorit entfernen" : "Favorit") {
+      if let i = m.lib.pages.firstIndex(where: { $0.id == page.id }) {
+        m.finishInline()
+        m.checkpoint()
+        m.lib.pages[i].star = page.star != true
+        m.changed()
+      }
     }
     Button("Eine Seite nach oben") {
       activate(page)
@@ -155,6 +154,15 @@ extension Desk {
       for i in s.items.indices { s.items[i].locked = s.items[i].locked && s.items[i].kind != .pen }
       s.name += " Kopie"
       m.add(s)
+    }
+    if page.course == nil {
+      Button("Neue Unterseite") { m.newPage(under: page) }
+      if let above = m.pageAbove(page) {
+        Button("Zur Unterseite von „\(above.name)“ machen") { m.nest(page.id, under: above.id) }
+      }
+      if let parent = m.parentPage(page) {
+        Button("Eine Ebene höher") { m.nest(page.id, under: m.parentPage(parent)?.id) }
+      }
     }
     if page.course?.tag.area != "student" && page.course?.tag.staff != false {
       Button("Verteilen …") { share(page.id) }

@@ -70,6 +70,37 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   const [physik] = await load(list);
   assert.ok(physik.body.page.items.some((x) => x.value === "Kraft\nWeg"));
   assert.equal((await load(list, "order")).length, 1);
+  // Subpages through the menu of a row: create, nest, fold, move up, delete the page above.
+  const indents = () => p.js("[...document.querySelectorAll('.tree .page')].map(r=>r.style.marginLeft).join()");
+  const choose = (n, text) => p.js(`(()=>{const r=document.querySelectorAll('.tree .page')[${n}];r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:200}));const b=[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(text)}));if(!b)throw Error('Menü ohne '+${JSON.stringify(text)});b.click()})()`);
+  const shows = (x) => p.until(`[...document.querySelectorAll('.tree .page')].map(r=>r.style.marginLeft).join()===${JSON.stringify(x)}`);
+  await p.until("document.querySelector('.tree .page')");
+  const first = await indents();
+  await choose(0, "Neue Unterseite");
+  await shows([first, "22px"].join());
+  await choose(0, "Neue Seite darunter");
+  await shows([first, "22px", "0px"].join());
+  await choose(2, "Zur Unterseite von");
+  await shows([first, "22px", "22px"].join());
+  await choose(2, "Zur Unterseite von");
+  await shows([first, "22px", "44px"].join());
+  await saved();
+  const pages = await load(list);
+  const above = (x) => pages.find((e) => e.body.page.id === x.body.page.parent);
+  const deep = pages.find((x) => above(x) && above(above(x)));
+  assert.ok(deep && deep.body.v === 2 && above(above(deep)).body.v === 1);
+  await p.js("document.querySelector('.tree .page .arrow').click()");
+  await shows(first);
+  await p.js("document.querySelector('.tree .page .arrow').click()");
+  await shows([first, "22px", "44px"].join());
+  await choose(2, "Eine Ebene höher");
+  await shows([first, "22px", "22px"].join());
+  await p.shot("app-unterseiten");
+  await choose(0, "Löschen");
+  await shows("0px,0px");
+  await saved();
+  // What lies in the archive would stay in the browser on purpose.
+  await p.js("(async()=>{const {name}=(await indexedDB.databases())[0];const d=await new Promise(r=>{const q=indexedDB.open(name);q.onsuccess=()=>r(q.result)});await new Promise(r=>{const t=d.transaction('trash','readwrite');t.objectStore('trash').clear();t.oncomplete=r});d.close()})()");
   // Signing out on the overview leaves no notebooks in the browser.
   assert.equal(await p.js("indexedDB.databases().then(l=>l.length)"), 1);
   await p.open("");

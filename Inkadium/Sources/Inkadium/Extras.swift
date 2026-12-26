@@ -119,7 +119,10 @@ extension Board {
     var copy = s
     // Pages from the trash keep their identity, so links still find them.
     if !trash || lib.pages.contains(where: { $0.id == s.id }) { copy.id = UUID() }
-    if !trash { copy.assignment = nil }
+    if !trash {
+      copy.assignment = nil
+      copy.parent = nil
+    }
     if copy.course != nil {
       copy = Library.copies([], [copy]).pages[0]
       if courseTag(copy.node) == nil { copy.node = nil }

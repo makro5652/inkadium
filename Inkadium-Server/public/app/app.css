@@ -74,11 +74,11 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .starfilter.on svg,.star.on svg{fill:currentColor}
 .treehead .plain{color:var(--blue)}
 .tree{flex:1;overflow-y:auto;min-height:0;margin:0 -4px;padding:0 4px;overscroll-behavior:contain}
-.tree [role=treeitem]{display:flex;align-items:center;gap:7px;border-radius:9px;cursor:pointer;min-height:44px;padding:2px 2px 2px 6px;user-select:none;-webkit-user-select:none}
+.tree [role=treeitem]{display:flex;align-items:center;gap:7px;border-radius:9px;cursor:pointer;min-height:34px;padding:1px 2px 1px 6px;user-select:none;-webkit-user-select:none}
 .tree [role=treeitem]:hover{background:var(--hover)}
 .node>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .node i{display:flex}.node svg{width:18px;height:18px}
-.arrow svg{width:12px!important;transition:transform .12s}.arrow.open svg{transform:rotate(90deg)}
+.arrow svg{width:12px!important;height:18px;transition:transform .12s}.arrow.open svg{transform:rotate(90deg)}
 .node.here{background:var(--hover)}
 .page{position:relative}
 .page.on,.found.on,.line.on{background:var(--select)!important}
@@ -90,8 +90,8 @@ main{flex:1;display:flex;min-height:0;position:relative}
 .what b{font-size:13px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;hyphens:auto;overflow-wrap:anywhere}
 .flat .what{flex-direction:row;gap:8px;align-items:baseline}
 .flat .what b{-webkit-line-clamp:1}
-.tree .star,.tree .more{min-width:30px;padding:2px;color:var(--dim)}
-.tree .star.on{color:#d99a00}
+.tree .more{min-width:30px;min-height:30px;padding:2px;color:var(--dim)}
+button.arrow{display:flex;align-items:center;justify-content:center;width:15px;min-width:0;min-height:30px;padding:0;border:0;background:none;color:var(--dim)}
 .tree .icon svg{width:17px}
 @media (hover:hover){.tree .more{opacity:0;width:0;min-width:0}.tree [role=treeitem]:is(:hover,:focus-within) .more{opacity:1;width:30px}}
 .tree .into{box-shadow:inset 0 0 0 2px var(--blue)}.tree .before{box-shadow:inset 0 2px 0 var(--blue)}

@@ -159,7 +159,7 @@ extension Board {
     return true
   }
   func movePage(_ amount: Int) {
-    let indices = lib.pages.indices.filter { lib.pages[$0].node == page.node }
+    let indices = siblings(page)
     guard let p = indices.firstIndex(of: current), indices.indices.contains(p + amount) else {
       return
     }

@@ -39,7 +39,10 @@ enum Pick: Equatable {
 struct Outline {
   var nodes = [UUID: Node]()
   var children = [UUID?: [Node]]()
-  var pages = [UUID: [Int]]()
+  var pages = [UUID: [Int]]()  // Subpages directly behind their page.
+  var subpages = [UUID: [Int]]()
+  var levels = [Int: Int]()  // Depth of subpages.
+  private var holders = [UUID: UUID]()  // Subpage to the page above it.
   init(_ lib: Library) {
     for n in lib.nodes ?? [] {
       nodes[n.id] = n
@@ -48,6 +51,50 @@ struct Outline {
     for (i, s) in lib.pages.enumerated() {
       if let id = s.node { pages[id, default: []].append(i) }
     }
+    if lib.pages.contains(where: { $0.parent != nil }) { nest(lib.pages) }
+  }
+  private mutating func nest(_ all: [Sheet]) {
+    let places = Dictionary(all.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+    for (node, list) in pages {
+      func parent(_ i: Int) -> Int? {
+        guard all[i].course == nil, let p = all[i].parent.flatMap({ places[$0] }), p != i,
+          all[p].node == node, all[p].course == nil else { return nil }
+        return p
+      }
+      var top = [Int]()
+      var below = [Int: [Int]]()
+      for i in list {
+        if let p = parent(i) { below[p, default: []].append(i) } else { top.append(i) }
+      }
+      guard !below.isEmpty else { continue }
+      var result = [Int]()
+      var seen = Set<Int>()
+      func add(_ i: Int, _ level: Int) {
+        guard seen.insert(i).inserted else { return }
+        result.append(i)
+        if level > 0 { levels[i] = level }
+        let inside = (below[i] ?? []).filter { !seen.contains($0) }
+        if !inside.isEmpty { subpages[all[i].id] = inside }
+        for j in inside {
+          holders[all[j].id] = all[i].id
+          add(j, level + 1)
+        }
+      }
+      for i in top { add(i, 0) }
+      // Two devices can make pages each other's subpage. The first one of such a ring stands on its own.
+      for i in list { add(i, 0) }
+      pages[node] = result
+    }
+  }
+  // Pages above a subpage, the nearest first.
+  func above(_ id: UUID) -> [UUID] {
+    var result = [UUID]()
+    var next = id
+    while let p = holders[next] {
+      result.append(p)
+      next = p
+    }
+    return result
   }
   // From the top level down to the node itself.
   func chain(_ id: UUID?) -> [Node] {
@@ -146,6 +193,16 @@ extension Library {
       pages[i].section = place.section
       dirty = true
     }
+    // Subpages stand behind their page in the file too, so they keep their place when it is deleted.
+    if !outline.subpages.isEmpty {
+      let old = pages
+      for list in outline.pages.values {
+        for (slot, i) in zip(list.sorted(), list) where slot != i {
+          pages[slot] = old[i]
+          dirty = true
+        }
+      }
+    }
     return dirty
   }
   mutating func relabel(_ target: UUID, _ title: String) {
@@ -175,6 +232,7 @@ extension Library {
       var s = old
       s.id = map[old.id]!
       s.node = old.node.map { map[$0] ?? $0 }
+      s.parent = old.parent.map { map[$0] ?? $0 }
       s.assignment = nil
       s.course = nil
       for i in s.items.indices {
@@ -209,7 +267,10 @@ extension Board {
 
   func adopt() {
     var copy = lib
-    if copy.adopt() { lib = copy }
+    guard copy.adopt() else { return }
+    let open = lib.pages.indices.contains(current) ? page.id : nil
+    lib = copy
+    if let open, let i = lib.pages.firstIndex(where: { $0.id == open }), i != current { current = i }
   }
   // One undo step for changes to the tree. The open page stays open if it still exists.
   func rearrange(open: UUID? = nil, _ change: (inout Library) -> Void) {
@@ -314,6 +375,8 @@ extension Board {
   @discardableResult
   func move(_ id: UUID, to parent: UUID?, before sibling: UUID? = nil, confirmed: Bool = false) -> Bool {
     guard id != sibling, canMove(id, to: parent) else { return false }
+    let above = sibling.map { outline.above($0) } ?? []
+    guard !above.contains(id) else { return false }
     if moveCourse(id, to: parent, before: sibling) { return true }
     // Leaving a synchronised notebook means disappearing from the other devices.
     let o = outline
@@ -335,13 +398,58 @@ extension Board {
         let j = $0.nodes!.firstIndex { $0.id == sibling } ?? $0.nodes!.count
         $0.nodes!.insert(n, at: j)
       } else if let i = $0.pages.firstIndex(where: { $0.id == id }) {
+        for j in $0.pages.indices where o.above($0.pages[j].id).contains(id) { $0.pages[j].node = parent }
         var s = $0.pages.remove(at: i)
         s.node = parent
+        s.parent = above.first
         let j = $0.pages.firstIndex { $0.id == sibling } ?? $0.pages.count
         $0.pages.insert(s, at: j)
       }
     }
     return true
+  }
+
+  // MARK: Subpages
+
+  // Pages beside this one, without what lies below them.
+  func siblings(_ s: Sheet) -> [Int] {
+    let o = outline
+    let parent = o.above(s.id).first
+    return (s.node.flatMap { o.pages[$0] } ?? []).filter { o.above(lib.pages[$0].id).first == parent }
+  }
+  func parentPage(_ s: Sheet) -> Sheet? {
+    outline.above(s.id).first.flatMap { id in lib.pages.first { $0.id == id } }
+  }
+  // The page in front, which can take this one in.
+  func pageAbove(_ s: Sheet) -> Sheet? {
+    let list = siblings(s)
+    guard let i = list.firstIndex(where: { lib.pages[$0].id == s.id }), i > 0 else { return nil }
+    return lib.pages[list[i - 1]].course == nil ? lib.pages[list[i - 1]] : nil
+  }
+  // Below a page as its last subpage, or one level up behind the page it was in.
+  func nest(_ id: UUID, under parent: UUID?) {
+    let o = outline
+    guard let s = lib.pages.first(where: { $0.id == id }), s.course == nil, id != parent,
+      parent.map({ !o.above($0).contains(id) }) != false
+    else { return }
+    let above = o.above(id)
+    if let p = lib.pages.first(where: { $0.id == parent }) { unfold(p) }
+    rearrange {
+      guard let i = $0.pages.firstIndex(where: { $0.id == id }) else { return }
+      var s = $0.pages.remove(at: i)
+      s.parent = parent
+      let behind = above.first.flatMap { old in
+        parent == above.dropFirst().first ? old : nil
+      }
+      let j = $0.pages.firstIndex { $0.id == behind }.map { $0 + 1 } ?? $0.pages.count
+      $0.pages.insert(s, at: j)
+    }
+  }
+  func fold(_ id: UUID) {
+    if collapsed.remove(id.uuidString) == nil { collapsed.insert(id.uuidString) }
+  }
+  func unfold(_ s: Sheet) {
+    for id in [s.id] + outline.above(s.id) { collapsed.remove(id.uuidString) }
   }
   func shiftNode(_ id: UUID, _ amount: Int) {
     guard let n = outline.nodes[id], let list = outline.children[n.parent],

@@ -122,6 +122,7 @@ extension Desk {
       stars = false
       choosingBook = false
       for n in m.outline.chain(m.page.node) { m.collapsed.remove(n.tag) }
+      if let p = m.parentPage(m.page) { m.unfold(p) }
       m.showSide = true
       m.naming = .rename(m.page.id)
     }
@@ -163,11 +164,11 @@ extension Desk {
   @ViewBuilder func nodeRow(_ n: Node, count: Int) -> some View {
     if m.naming == .rename(n.id) { nameRow(.rename(n.id), n.kind.icon, n.title) } else { nodeLine(n, count: count) }
   }
-  @ViewBuilder func pageRow(_ page: Sheet, filter: String, number: Int) -> some View {
+  @ViewBuilder func pageRow(_ page: Sheet, filter: String, number: Int, children: Int = 0) -> some View {
     if m.naming == .rename(page.id) {
       nameRow(.rename(page.id), "doc.text", page.name)
     } else {
-      pageLine(page, filter: filter, number: number)
+      pageLine(page, filter: filter, number: number, children: children)
     }
   }
 }
