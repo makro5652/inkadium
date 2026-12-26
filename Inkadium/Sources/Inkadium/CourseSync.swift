@@ -22,8 +22,8 @@ extension School {
     Self.stable(account + course + "|" + part)
   }
   // Brings a deleted course book back, from the archive if it is still there.
-  func openBook(_ board: Board, _ course: String) {
-    guard let name = book(board, course) else { return }
+  func bringBack(_ board: Board, _ course: String) {
+    guard let name = book(board, course) else { return ensureBooks(board) }
     if board.bookNode(name) == nil {
       if let old = board.trashRoots.first(where: { root in
         board.archived(root.id).contains { $0.tag == name }
@@ -32,9 +32,12 @@ extension School {
       } else {
         board.lib.courseBooks?[account + course] = nil
         ensureBooks(board)
-        if let d = details[course] { mirror(board, d) }
       }
+      if let d = details[course] { mirror(board, d) }
     }
+  }
+  func openBook(_ board: Board, _ course: String) {
+    bringBack(board, course)
     if let n = book(board, course).flatMap(board.bookNode) {
       board.collapsed.remove(n.tag)
       if !board.open(n.id) {
@@ -727,11 +730,20 @@ extension School {
       try await push(board, force: true)
       return known
     }
+    // The template needs its place, also when the course book was deleted on this device.
+    let prep = heading(cid, "prep")
+    if !board.isCourseNode(prep) {
+      let page = board.page.id
+      bringBack(board, cid)
+      board.open(page)
+      guard board.isCourseNode(prep) else {
+        throw SchoolError("Das Kursheft fehlt auf diesem Gerät. Bitte den Kurs unter „Kurse“ einmal öffnen.")
+      }
+    }
     let o = board.outline
     let copy = Library.copies(
       o.branch(id), (o.nodes[id] == nil ? board.lib.pages.indices.filter { board.lib.pages[$0].id == id } : o.treePages(id)).map { board.lib.pages[$0] })
     guard let new = copy.map[id] else { throw SchoolError("Vorlage fehlt.") }
-    let prep = heading(cid, "prep")
     board.rearrange {
       $0.nodes = ($0.nodes ?? []) + copy.nodes.map { n in
         var n = n

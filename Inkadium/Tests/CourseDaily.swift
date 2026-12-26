@@ -121,6 +121,24 @@ extension CourseTest {
     _ = try await teacher.call("endCode", ["id": id(template)])
     check((try? await visitor.call("openCode", ["code": made.text("code")])) == nil, "Code beendet")
 
+    // Sharing brings a course book back that was deleted on this device, from the archive or from the server.
+    for (n, emptied) in [(0, false), (1, true)] {
+      let top = mac.bookNode(teacher.book(mac, c)!)!
+      check(mac.deleteNode(top.id) && !mac.isCourseNode(teacher.heading(c, "prep")), "Kursheft gelöscht")
+      if emptied {
+        mac.lib.trashNodes = nil
+        mac.lib.trash = nil
+      }
+      mac.open(part.pages[n])
+      let single = try await teacher.template(mac, part.pages[n])
+      check(mac.page.id == part.pages[n], "Die offene Seite bleibt offen")
+      let code = try? await teacher.call("setCode", ["id": id(single), "expires": end])
+      check(code?.text("code").count == 8, "Code trotz gelöschtem Kursheft")
+      try await sync(teacher, mac)
+      check(mac.lib.nodes!.filter { $0.id == teacher.heading(c, "prep") }.count == 1, "Kursheft ist einmal da")
+      _ = try await teacher.call("endCode", ["id": id(single)])
+    }
+
     // Pupils have looked before. Only what comes afterwards is new, times count in seconds.
     var boards = [String: Board](), schools = [String: School]()
     for login in ["carl", "dora", "emil"] {
