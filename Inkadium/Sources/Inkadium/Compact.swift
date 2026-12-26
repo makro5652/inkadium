@@ -129,8 +129,11 @@ extension Desk {
         .popover(isPresented: popped(.view)) { fitted { compactView } }
       compactMore
     }.padding(.horizontal, 6).frame(height: 44)
-      // A tall status bar has room below its text. Without this an 11 inch iPad stays under 88 %.
-      .padding(.top, -min(8, max(0, topInset - 24)))
+      #if !os(macOS)
+        // A tall status bar has room below its text. Without this an 11 inch iPad stays under 88 %.
+        // Not on the Mac: the title bar would cover the row.
+        .padding(.top, -min(8, max(0, topInset - 24)))
+      #endif
       .background(compactBar.ignoresSafeArea(edges: .top))
   }
 
