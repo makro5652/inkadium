@@ -50,7 +50,7 @@ Inkadium läuft vollständig ohne Konto und nimmt dann keine Verbindung zum Serv
 
 - Anmelden mit E-Mail-Adresse oder Benutzername, in Einrichtungen auch `name@kuerzel`. Ein Startpasswort zuerst im Browser ändern.
 - **Konto erstellen** öffnet die Registrierung im Browser, sobald sie geöffnet ist.
-- Voreingestellt ist https://notizwerk.clawclaw.cloud. Einen eigenen Server unter **Anderer Server …** eintragen. Eine schon gespeicherte Adresse bleibt.
+- Voreingestellt ist https://inkadium.de. Einen eigenen Server unter **Anderer Server …** eintragen. Eine schon gespeicherte Adresse bleibt.
 - **Konto** zeigt Tarif, Hefte und Speicher. Dort auch **Abmelden**. Was der Tarif nicht enthält, ist gesperrt und beschriftet. Hefte auf dem Gerät bleiben davon unberührt.
 - Ist der Speicher auf dem Server voll, warten nur Seiten mit neuen Medien. Nach dem Freiräumen unter **Abgleich …** auf **Jetzt abgleichen** tippen.
 

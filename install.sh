@@ -12,10 +12,12 @@ docker info >/dev/null || fail "Docker ist nicht erreichbar."
 docker compose version >/dev/null || fail "Docker Compose fehlt."
 help=$(docker compose up --help)
 [[ $help == *--wait-timeout* ]] || fail "Docker Compose mit --wait-timeout erforderlich."
-directory=/opt/notizwerk
-[[ ! -e "$directory" ]] || fail "Vorhandene Installation unter $directory bleibt unverändert."
-active=$(docker ps -aq --filter label=com.docker.compose.project=notizwerk)
-volumes=$(docker volume ls -q --filter label=com.docker.compose.project=notizwerk)
+directory=/opt/inkadium
+for d in "$directory" /opt/notizwerk; do
+  [[ ! -e "$d" ]] || fail "Vorhandene Installation unter $d bleibt unverändert."
+done
+active=$(docker ps -aq --filter label=com.docker.compose.project=inkadium)
+volumes=$(docker volume ls -q --filter label=com.docker.compose.project=inkadium)
 [[ -z "$active$volumes" ]] || fail "Inkadium-Container oder Datenvolume vorhanden. Abbruch zum Schutz der Daten."
 mode=${1:-standalone}
 case "$mode" in
@@ -51,21 +53,21 @@ read -rsp "Passwort wiederholen › " repeat
 printf '\n'
 [[ "$secret" == "$repeat" && ${#secret} -ge 12 && ${#secret} -le 128 && $secret != *CHANGE_ME* ]] || fail "Passwörter prüfen."
 unset repeat
-release=https://github.com/makro5652/inkadium/releases/download/server-69d0fd7f81a2
+release=https://github.com/makro5652/inkadium/releases/download/server-95c44f1249b0
 mkdir -p /opt
-tmp=$(mktemp -d /opt/.notizwerk.XXXXXXXX)
+tmp=$(mktemp -d /opt/.inkadium.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-for f in Caddyfile compose.yaml notizwerk-amd64.tar.gz; do
+for f in Caddyfile compose.yaml inkadium-amd64.tar.gz; do
   printf 'Lade %s …\n' "$f"
   curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$f" -o "$f"
 done
 sha256sum -c - <<'CHECK'
-5350db9b0293d3c27cac45a6067c08d89a96e98277dd1435d55e7f9e5b0a5ee0  notizwerk-amd64.tar.gz
+d77f6cf8005a78d272c15a0a51b28b885a36605198ff4d3bae6b8ebd60fe6fb6  inkadium-amd64.tar.gz
 828867bde5d67c00b22b381333bfff87cf28b32ce83a81d6021a28c32ab939cd  Caddyfile
-c10da5cc963094513eaff4a370cb2e719bb4cf042d514b32b18114c565684b6d  compose.yaml
+53b74382260cc1db535441b244d1e777d798c17d1855cb2e062c9828d125c603  compose.yaml
 CHECK
-unset COMPOSE_PROJECT_NAME COMPOSE_FILE ADMIN_PASSWORD ADMIN_LOGIN NOTIZWERK_TAG DOMAIN
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE ADMIN_PASSWORD ADMIN_LOGIN INKADIUM_TAG DOMAIN
 printf 'DOMAIN=%s\nADMIN_LOGIN=admin\n' "$domain" > .env
 if [[ $mode == --traefik ]]; then
   # Nur den verifizierten App-Dienst übernehmen. Kein zweiter Webserver.
@@ -75,18 +77,18 @@ if [[ $mode == --traefik ]]; then
       - "127.0.0.1:18746:8080"
     labels:
       traefik.enable: "true"
-      traefik.docker.network: notizwerk_default
-      traefik.http.services.notizwerk-app.loadbalancer.server.port: "8080"
-      traefik.http.routers.notizwerk-https.rule: 'Host(`${DOMAIN}`)'
-      traefik.http.routers.notizwerk-https.entrypoints: websecure
-      traefik.http.routers.notizwerk-https.service: notizwerk-app
-      traefik.http.routers.notizwerk-https.tls: "true"
-      traefik.http.routers.notizwerk-https.tls.certresolver: letsencrypt
-      traefik.http.routers.notizwerk-http.rule: 'Host(`${DOMAIN}`)'
-      traefik.http.routers.notizwerk-http.entrypoints: web
-      traefik.http.routers.notizwerk-http.service: notizwerk-app
-      traefik.http.routers.notizwerk-http.middlewares: notizwerk-redirect
-      traefik.http.middlewares.notizwerk-redirect.redirectscheme.scheme: https
+      traefik.docker.network: inkadium_default
+      traefik.http.services.inkadium-app.loadbalancer.server.port: "8080"
+      traefik.http.routers.inkadium-https.rule: 'Host(`${DOMAIN}`)'
+      traefik.http.routers.inkadium-https.entrypoints: websecure
+      traefik.http.routers.inkadium-https.service: inkadium-app
+      traefik.http.routers.inkadium-https.tls: "true"
+      traefik.http.routers.inkadium-https.tls.certresolver: letsencrypt
+      traefik.http.routers.inkadium-http.rule: 'Host(`${DOMAIN}`)'
+      traefik.http.routers.inkadium-http.entrypoints: web
+      traefik.http.routers.inkadium-http.service: inkadium-app
+      traefik.http.routers.inkadium-http.middlewares: inkadium-redirect
+      traefik.http.middlewares.inkadium-redirect.redirectscheme.scheme: https
 volumes:
   kurse: {}
 COMPOSE
@@ -95,8 +97,8 @@ COMPOSE
 fi
 docker compose config --quiet
 if [[ $mode == standalone ]]; then docker compose pull proxy; fi
-docker load -i notizwerk-amd64.tar.gz
-rm notizwerk-amd64.tar.gz
+docker load -i inkadium-amd64.tar.gz
+rm inkadium-amd64.tar.gz
 mv -Tn "$tmp" "$directory"
 [[ ! -e "$tmp" ]] || fail "Zielordner bereits belegt."
 trap - EXIT
@@ -114,5 +116,5 @@ if curl -fsS --max-time 8 --retry 3 --retry-all-errors "https://$domain/health" 
   echo "HTTPS geprüft."
 else
   echo "HTTPS noch nicht bestätigt. DNS, Firewall und Zertifikat prüfen."
-  if [[ $mode == --traefik ]]; then echo "Proxy-Protokoll: docker logs --tail 50 $traefik"; else echo "Proxy-Protokoll: cd /opt/notizwerk && docker compose logs proxy"; fi
+  if [[ $mode == --traefik ]]; then echo "Proxy-Protokoll: docker logs --tail 50 $traefik"; else echo "Proxy-Protokoll: cd /opt/inkadium && docker compose logs proxy"; fi
 fi

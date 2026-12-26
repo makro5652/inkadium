@@ -2,20 +2,23 @@
 set -euo pipefail
 umask 077
 [[ $EUID == 0 && $(uname -m) == x86_64 ]] || { echo "Nur als root auf einem amd64-VPS ausführen."; exit 1; }
-cd /opt/notizwerk
+# Vor 1.2 eingerichtete Server behalten Ordner und Docker-Namen von Notizwerk.
+name=inkadium
+[[ -d /opt/inkadium ]] || name=notizwerk
+cd /opt/$name
 test -f compose.yaml && test -f .env || exit 1
-unset COMPOSE_PROJECT_NAME COMPOSE_FILE ADMIN_PASSWORD ADMIN_LOGIN NOTIZWERK_TAG DOMAIN
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE ADMIN_PASSWORD ADMIN_LOGIN INKADIUM_TAG NOTIZWERK_TAG DOMAIN
 exec 9>.update.lock
 flock -n 9 || { echo "Ein Update läuft bereits."; exit 1; }
-repo=ghcr.io/makro5652/notizwerk
+repo=ghcr.io/makro5652/$name
 docker compose config --images | grep -Fxq "$repo:latest" || { echo "Abweichende Installation. Update abgebrochen."; exit 1; }
 container=$(docker compose ps -q app)
 old=$(docker inspect -f '{{.Image}}' "$container")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/image.tar.gz"; rmdir "$tmp"' EXIT
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-69d0fd7f81a2/notizwerk-amd64.tar.gz -o "$tmp/image.tar.gz"
-echo "5350db9b0293d3c27cac45a6067c08d89a96e98277dd1435d55e7f9e5b0a5ee0  $tmp/image.tar.gz" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-95c44f1249b0/inkadium-amd64.tar.gz -o "$tmp/image.tar.gz"
+echo "d77f6cf8005a78d272c15a0a51b28b885a36605198ff4d3bae6b8ebd60fe6fb6  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
 docker compose exec -T app node backup.mjs > "$file.part"
@@ -35,9 +38,9 @@ for(const end of["-wal","-shm"])fs.rmSync(file+end,{force:true});fs.renameSync(d
 restart_app() {
   docker compose up -d --force-recreate --no-deps --pull never --wait --wait-timeout 150 app
 }
-if docker load -i "$tmp/image.tar.gz" && restart_app &&
+if docker load -i "$tmp/image.tar.gz" && docker tag ghcr.io/makro5652/inkadium:latest "$repo:latest" && restart_app &&
   docker compose exec -T app node -e "fetch('http://127.0.0.1:8080/app.js').then(r=>r.text()).then(s=>process.exit(s.includes('Inhaltsbibliothek')?0:1))"; then
-  echo "Inkadium 1.1 ist bereit. Browser neu laden und die Apps auf 1.1 aktualisieren."
+  echo "Inkadium 1.2 ist bereit. Browser neu laden."
 else
   echo "Fehler beim Update. Starte bisheriges Image."
   docker compose stop app

@@ -16,10 +16,10 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Bestehenden Kursserver aktualisieren
 
-Für eine mit install.sh eingerichtete AMD64-Installation unter /opt/notizwerk mit Standard-Tag latest. Alle offenen Änderungen zuerst speichern. Das Update legt eine geprüfte Datenbankkopie ohne Sitzungen unter /opt/notizwerk/backups ab und ersetzt nur den App-Container. Bei einem fehlgeschlagenen Start versucht das Skript, das bisherige Image erneut zu starten. Das Update auf 0.15 baut die Datenbank einmalig um. Scheitert es danach, holt das Skript auch den Datenstand von vor dem Umbau zurück. Apps vor 0.15 verbinden sich nach dem Update nicht mehr, deshalb Mac und iPad am selben Tag aktualisieren. Von 0.15 auf 0.19 kommen nur Tabellen hinzu (private Hefte, Klassen, Codes, Aufgaben), die Apps ab 0.15 laufen weiter.
+Für eine mit install.sh eingerichtete AMD64-Installation unter /opt/inkadium (vor 1.2: /opt/notizwerk) mit Standard-Tag latest. Alle offenen Änderungen zuerst speichern. Das Update legt eine geprüfte Datenbankkopie ohne Sitzungen unter /opt/inkadium/backups ab und ersetzt nur den App-Container. Bei einem fehlgeschlagenen Start versucht das Skript, das bisherige Image erneut zu starten. Das Update auf 0.15 baut die Datenbank einmalig um. Scheitert es danach, holt das Skript auch den Datenstand von vor dem Umbau zurück. Apps vor 0.15 verbinden sich nach dem Update nicht mehr, deshalb Mac und iPad am selben Tag aktualisieren. Von 0.15 auf 0.19 kommen nur Tabellen hinzu (private Hefte, Klassen, Codes, Aufgaben), die Apps ab 0.15 laufen weiter.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/update.sh -o /root/notizwerk-update.sh && bash /root/notizwerk-update.sh
+curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/update.sh -o /root/inkadium-update.sh && bash /root/inkadium-update.sh
 ```
 
 ## Hostinger mit vorhandenem Traefik
@@ -27,24 +27,24 @@ curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/update.sh -
 Für Linux AMD64 mit Docker Compose, einem Traefik-Container im Host-Netzwerk, aktivem Docker-Provider, den Einstiegspunkten web und websecure sowie dem Zertifikatsresolver letsencrypt. Vorab eine eigene Subdomain auf die VPS-IP richten. Im Root-Terminal die Beispieldomain im folgenden Befehl ersetzen.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh --traefik kurse.example.org
+curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/install.sh -o /root/inkadium-install.sh && bash /root/inkadium-install.sh --traefik kurse.example.org
 ```
 
 Das Skript prüft die Traefik-Startparameter und startet ausschließlich den Kursserver. Die Router für die gewählte Subdomain werden über [Traefik-Labels](https://doc.traefik.io/traefik/reference/routing-configuration/other-providers/docker/) bereitgestellt. HTTP wird auf HTTPS weitergeleitet. Der lokale Port 18746 ist an 127.0.0.1 gebunden. Es gibt keinen zweiten Proxy und keinen Neustart von Traefik.
 
-Die Zugangsdaten bestehen aus dem Kontonamen admin und dem bei der Installation gewählten Passwort. Wenn HTTPS noch nicht bereit ist, zuerst die lokale Erreichbarkeit mit `curl -fsS http://127.0.0.1:18746/health` prüfen. Anschließend DNS, Zertifikat und Traefik-Protokoll kontrollieren. Die Installation nicht wiederholen, wenn bereits ein Datenvolume besteht. Für Sicherungen unter `/opt/notizwerk` die [Serveranleitung](Inkadium-Server/README.md) verwenden.
+Die Zugangsdaten bestehen aus dem Kontonamen admin und dem bei der Installation gewählten Passwort. Wenn HTTPS noch nicht bereit ist, zuerst die lokale Erreichbarkeit mit `curl -fsS http://127.0.0.1:18746/health` prüfen. Anschließend DNS, Zertifikat und Traefik-Protokoll kontrollieren. Die Installation nicht wiederholen, wenn bereits ein Datenvolume besteht. Für Sicherungen unter `/opt/inkadium` die [Serveranleitung](Inkadium-Server/README.md) verwenden.
 
 ## Hostinger ohne vorhandenen Proxy · Erstinstallation
 
 Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose. Vorher eine Subdomain per DNS auf den VPS richten und die Ports 80 und 443 freihalten. Im VPS-Terminal als root ausführen.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/install.sh -o /root/notizwerk-install.sh && bash /root/notizwerk-install.sh
+curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/install.sh -o /root/inkadium-install.sh && bash /root/inkadium-install.sh
 ```
 
-Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/inkadium/releases/tag/server-69d0fd7f81a2), prüft die Dateien und startet den Kursserver und Caddy unter /opt/notizwerk. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/inkadium/releases/tag/server-95c44f1249b0), prüft die Dateien und startet den Kursserver und Caddy unter /opt/inkadium. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
 
-Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/notizwerk && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Inkadium-Server/README.md) beachten.
+Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/inkadium && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Inkadium-Server/README.md) beachten.
 
 ## Alternative mit Registry-Zugang
 
@@ -59,21 +59,21 @@ docker compose -f compose.registry.yaml up -d
 docker compose -f compose.registry.yaml ps
 ```
 
-Bei weiteren Updates zuerst Daten sichern. Bei allen Befehlen der Serveranleitung für diesen Betrieb `docker compose -f compose.registry.yaml` verwenden. Der Image-Tag ist standardmäßig latest. Für einen festgelegten Stand in .env NOTIZWERK_TAG auf den vollständigen Commit-Hash eines erfolgreichen Container-Builds setzen. Das Projekt enthält keine Kontodaten oder lokalen Bibliotheken.
+Bei weiteren Updates zuerst Daten sichern. Bei allen Befehlen der Serveranleitung für diesen Betrieb `docker compose -f compose.registry.yaml` verwenden. Der Image-Tag ist standardmäßig latest. Für einen festgelegten Stand in .env INKADIUM_TAG auf den vollständigen Commit-Hash eines erfolgreichen Container-Builds setzen. Das Projekt enthält keine Kontodaten oder lokalen Bibliotheken.
 
 ## Manueller Import aus dem öffentlichen Release
 
-Im [Release-Bereich](https://github.com/makro5652/inkadium/releases) gibt es zum Serverstand auch ein Docker-Archiv. Wer keine Registry-Anmeldung auf dem Zielrechner möchte, lädt die fünf Dateien notizwerk-amd64.tar.gz, SHA256SUMS, compose.yaml, Caddyfile und env.example über GitHub herunter und kopiert sie in ein eigenes Verzeichnis auf den Linux-AMD64-VPS. Die compose.yaml aus **dem Release** verwendet das fertige Image. Die gleichnamige Datei im Quellordner baut aus Quellcode.
+Im [Release-Bereich](https://github.com/makro5652/inkadium/releases) gibt es zum Serverstand auch ein Docker-Archiv. Wer keine Registry-Anmeldung auf dem Zielrechner möchte, lädt die fünf Dateien inkadium-amd64.tar.gz, SHA256SUMS, compose.yaml, Caddyfile und env.example über GitHub herunter und kopiert sie in ein eigenes Verzeichnis auf den Linux-AMD64-VPS. Die compose.yaml aus **dem Release** verwendet das fertige Image. Die gleichnamige Datei im Quellordner baut aus Quellcode.
 
 ```sh
 sha256sum -c SHA256SUMS
-docker load -i notizwerk-amd64.tar.gz
+docker load -i inkadium-amd64.tar.gz
 cp -n env.example .env
 chmod 600 .env
 nano .env
 ```
 
-Eine eigene Domain setzen und das Startpasswort wie in der Serveranleitung ersetzen. Für das Archiv NOTIZWERK_TAG leer lassen. Dann nur den Proxy herunterladen und beide Dienste starten.
+Eine eigene Domain setzen und das Startpasswort wie in der Serveranleitung ersetzen. Für das Archiv INKADIUM_TAG leer lassen. Dann nur den Proxy herunterladen und beide Dienste starten.
 
 ```sh
 docker compose pull proxy

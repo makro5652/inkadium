@@ -50,7 +50,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor final class School: ObservableObject {
   weak var board: Board?
   @Published var syncStatus = ""
-  static let home = "https://notizwerk.clawclaw.cloud"
+  static let home = "https://inkadium.de"
   static let missing = "Nicht in deinem Tarif enthalten"
   // Address of the last sign-in. Without one the app never contacts a server by itself.
   static var saved: String? { UserDefaults.standard.string(forKey: "Kursserver") }
