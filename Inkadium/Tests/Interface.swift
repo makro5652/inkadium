@@ -839,6 +839,13 @@ import SwiftUI
     try lit.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Laser.png"))
     canvas.mouseUp(with: event(.leftMouseUp, 440, 200))
     precondition(canvas.laser == nil && !canvas.trail.points.isEmpty)
+    canvas.mouseDown(with: event(.leftMouseDown, 200, 320))
+    canvas.mouseDragged(with: event(.leftMouseDragged, 420, 330))
+    precondition(canvas.trail.earlier.count == 1 && canvas.trail.released == nil, "der vorige Buchstabe bleibt")
+    let both = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds)!
+    canvas.cacheDisplay(in: canvas.bounds, to: both)
+    try both.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Laser-Schrift.png"))
+    canvas.mouseUp(with: event(.leftMouseUp, 420, 330))
     try await settled("Laserspur verblasst") { canvas.trail.points.isEmpty }
     precondition(m.page.items == untouched)
 

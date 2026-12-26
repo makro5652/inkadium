@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct BookBadge: View {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
 
   let name: String, hex: String
   var body: some View {
@@ -220,20 +220,18 @@ extension Desk {
         if let n = m.bookNode(book), m.naming == .rename(n.id) {
           nameField(.rename(n.id), n.title)
         } else {
-        Button {
-          showBooks()
-        } label: {
-          HStack(spacing: 4) {
-            Text(m.bookTitle(book)).font(.headline).lineLimit(1)
-            Image(systemName: "chevron.down").font(.caption)
+          // A long name needs the room of the pin more. The pin is in the menu of the name too.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+              bookButton(book, lines: 1)
+              Spacer(minLength: 0)
+              icon(pinned ? "pin.fill" : "pin", pinned ? "Heft lösen" : "Heft anheften") {
+                m.togglePin(book)
+              }.foregroundStyle(pinned ? teal : Color.secondary)
+            }
+            bookButton(book, lines: 2).frame(maxWidth: .infinity, alignment: .leading)
           }
-        }.buttonStyle(.plain).help("Heft wechseln · " + m.bookTitle(book))
-          .contextMenu { if let n = m.bookNode(book) { nodeMenu(n) } }
         }
-        Spacer(minLength: 0)
-        icon(pinned ? "pin.fill" : "pin", pinned ? "Heft lösen" : "Heft anheften") {
-          m.togglePin(book)
-        }.foregroundStyle(pinned ? teal : Color.secondary)
         icon("chevron.left", "Seiten einklappen") { togglePages() }
       }
       HStack(spacing: 4) {
@@ -246,16 +244,34 @@ extension Desk {
         Menu("Gliedern") { createMenu(in: place) }.menuStyle(.borderlessButton).fixedSize()
           .help("Abschnitt, Ordner oder Heft an dieser Stelle anlegen")
         Text(count == 1 ? "1 Seite" : "\(count) Seiten").font(.caption).foregroundStyle(.secondary)
+          .lineLimit(1).fixedSize()
         Spacer()
         Button {
           previews.toggle()
         } label: {
-          Label(
+          let label = Label(
             previews ? "Liste" : "Vorschau",
-            systemImage: previews ? "list.bullet" : "rectangle.stack")
+            systemImage: previews ? "list.bullet" : "rectangle.stack").lineLimit(1)
+          ViewThatFits(in: .horizontal) {
+            label
+            label.labelStyle(.iconOnly)
+          }.frame(minHeight: 24).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(teal).help("Seitenvorschau umschalten")
+          .accessibilityLabel(previews ? "Als Liste zeigen" : "Mit Vorschau zeigen")
       }
     }
+  }
+  func bookButton(_ book: String, lines: Int) -> some View {
+    Button {
+      showBooks()
+    } label: {
+      HStack(spacing: 4) {
+        Text(m.bookTitle(book)).font(.headline).lineLimit(lines).multilineTextAlignment(.leading)
+          .minimumScaleFactor(lines == 1 ? 1 : 0.8)
+        Image(systemName: "chevron.down").font(.caption)
+      }.contentShape(Rectangle())
+    }.buttonStyle(.plain).help("Heft wechseln · " + m.bookTitle(book))
+      .contextMenu { if let n = m.bookNode(book) { nodeMenu(n) } }
   }
   var libraryList: some View {
     let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)

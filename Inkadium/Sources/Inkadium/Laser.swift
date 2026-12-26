@@ -1,13 +1,19 @@
 import SwiftUI
 
-// The laser leaves a glowing trail for as long as it is pressed. It then fades and is never saved.
+// The laser leaves a glowing trail. Whole sentences stay while somebody goes on writing or keeps the
+// pen down. A while after the last stroke everything fades together. It is never saved.
 struct LaserTrail {
-  static let fade = 0.7
+  static let hold = 2.0, fade = 0.7
   var points = [CGPoint](), released: Date?
-  // 1 while pressed, 0 when gone.
+  var earlier = [[CGPoint]](), page: UUID?
+  mutating func begin(_ p: CGPoint, on id: UUID) {
+    if page == id, !points.isEmpty { earlier.append(points) } else { earlier = [] }
+    (points, released, page) = ([p], nil, id)
+  }
+  // 1 while pressed and shortly after, 0 when gone.
   func strength(_ now: Date = .now) -> CGFloat {
     guard let released else { return points.isEmpty ? 0 : 1 }
-    return max(0, 1 - now.timeIntervalSince(released) / Self.fade)
+    return max(0, 1 - max(0, now.timeIntervalSince(released) - Self.hold) / Self.fade)
   }
   func draw(_ c: CGContext, _ zoom: CGFloat, dot: CGPoint?) {
     let light = strength()
@@ -16,16 +22,17 @@ struct LaserTrail {
     defer { c.restoreGState() }
     c.setLineCap(.round)
     c.setLineJoin(.round)
-    let path = StrokeCurve(points).path
+    let path = CGMutablePath()
+    for line in earlier + [points] where line.count > 1 { path.addPath(StrokeCurve(line).path) }
     let red = NSColor(hex: "FF2D3F")
     let glow = stride(from: 21.0, to: 6, by: -2).map { ($0, 0.05) }
-    for (width, alpha) in glow + [(5.0, 1.0)] where points.count > 1 {
+    for (width, alpha) in glow + [(5.0, 1.0)] where !path.isEmpty {
       c.addPath(path)
       c.setLineWidth(width / zoom)
       c.setStrokeColor(red.withAlphaComponent(alpha * light).cgColor)
       c.strokePath()
     }
-    if points.count > 1 {
+    if !path.isEmpty {
       c.addPath(path)
       c.setLineWidth(1.6 / zoom)
       c.setStrokeColor(NSColor(hex: "FFD9DC").withAlphaComponent(light).cgColor)

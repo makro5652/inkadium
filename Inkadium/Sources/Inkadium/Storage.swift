@@ -3,10 +3,10 @@ import SwiftUI
 private func storageError(_ message: String) -> NSError {
   NSError(domain: "Inkadium.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
-let visualStyles = ["Aqua Modern", "Aqua Klassik", "Revu", "Kompakt"]
+let visualStyles = ["Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
 #if os(macOS)
 struct StorageSettings: View {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
 
   @AppStorage("AquaTheme") var appearance = "Aqua"
   @ObservedObject var m: Board

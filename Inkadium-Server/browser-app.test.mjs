@@ -95,6 +95,16 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await shows([first, "22px", "44px"].join());
   await choose(2, "Eine Ebene höher");
   await shows([first, "22px", "22px"].join());
+  // Dragging: on the middle of a row below that page, on its upper edge in front of it.
+  const drag = (from, to, y) => p.js(`(()=>{const r=document.querySelectorAll('.tree .page'),a=r[${from}],b=r[${to}],k=b.getBoundingClientRect(),d=new DataTransfer(),go=(e,t)=>e.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:d,clientX:k.left+20,clientY:k.top+${y}}));go(a,'dragstart');go(b,'dragover');go(b,'drop');go(a,'dragend')})()`);
+  await drag(2, 1, 20);
+  await shows([first, "22px", "44px"].join());
+  await drag(1, 0, 3);
+  await shows([first, "22px", "0px"].join());
+  await drag(0, 2, 20);
+  await shows([first, "22px", "44px"].join());
+  await choose(2, "Eine Ebene höher");
+  await shows([first, "22px", "22px"].join());
   await p.shot("app-unterseiten");
   await choose(0, "Löschen");
   await shows("0px,0px");

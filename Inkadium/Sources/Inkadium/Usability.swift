@@ -108,6 +108,7 @@ extension Desk {
             } else if stars {
               Text(m.outline.path(page.node)).font(.caption).lineLimit(1).foregroundStyle(.secondary)
             }
+            if active, page.untitled, page.course == nil, !m.readOnly { TitleHint(m: m, page: page) }
           }
           Spacer(minLength: 1)
       }.contentShape(Rectangle()).onTapGesture { choose(page) }
@@ -121,7 +122,7 @@ extension Desk {
       if active { Capsule().fill(teal).frame(width: 3).padding(.vertical, 9) }
     }
     .draggable(page.id.uuidString)
-    .dropDestination(for: String.self) { items, _ in drop(items, on: page) }
+    .modifier(PageDrop(nests: page.course == nil) { drop([$0], on: page, into: $1) })
     .contextMenu { pageMenu(page) }
     .swipeMenu { pageMenu(page) }
   }
@@ -220,5 +221,33 @@ extension Desk {
       screenButton
       icon("rectangle.compress.vertical", "Fokus beenden") { m.toggleFocus() }
     }.padding(.horizontal, 14).frame(height: 46)
+  }
+}
+
+// Below the name of the open page while it has none of its own. Nothing is renamed without the tap.
+struct TitleHint: View {
+  @ObservedObject var m: Board
+  let page: Sheet
+  @State private var guess: String?
+  var body: some View {
+    Group {
+      if let guess {
+        Button {
+          m.renamePage(guess, of: page.id)
+        } label: {
+          Label(guess, systemImage: "wand.and.stars").font(.caption).lineLimit(2)
+            .multilineTextAlignment(.leading).foregroundStyle(teal)
+            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Als Titel übernehmen").accessibilityLabel("Titel übernehmen: " + guess)
+      } else {
+        Color.clear.frame(height: 0)
+      }
+    }.task(id: page) {
+      // Not while somebody is still writing.
+      do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
+      let (page, assets) = (page, m.assets)
+      let result = await Task.detached(priority: .utility) { page.titleGuess(assets) }.value
+      if !Task.isCancelled { guess = result }
+    }
   }
 }

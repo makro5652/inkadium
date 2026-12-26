@@ -309,6 +309,25 @@ import PDFKit
       precondition(order(other).suffix(2) == [grandchild, end] && level(grandchild) == 0)
       b.restore(b.lib.trash!.first { $0.id == child }!, trash: true)
       precondition(level(grandchild) == 1)
+      // Dropped on a page of another section: a subpage there, with everything below it.
+      precondition(!b.move(child, to: other, under: grandchild), "nicht unter die eigene Unterseite")
+      precondition(b.move(child, to: part, under: first))
+      precondition(b.outline.above(grandchild) == [child, first] && b.lib.pages.first { $0.id == grandchild }!.node == part)
+      precondition(b.move(child, to: other))
+      // Titles for pages nobody named.
+      precondition(["Ohne Titel", "Neue Seite", Heading.text(.now)].allSatisfy { Sheet(name: $0).untitled })
+      precondition(!["Samstag", "Mitose", "Ohne Titel 2"].contains { Sheet(name: $0).untitled })
+      var plain = Sheet()
+      var low = Item(kind: .text, value: "Später")
+      low.box = CGRect(x: 0, y: 300, width: 100, height: 20)
+      var high = Item(kind: .text, value: "\n – 12\n  Die   Mitose:\nmehr")
+      high.box = CGRect(x: 0, y: 100, width: 100, height: 60)
+      var secret = Item(kind: .text, value: "Lösung")
+      secret.box = CGRect(x: 0, y: 10, width: 100, height: 20)
+      secret.hidden = true
+      plain.items = [low, high, secret]
+      precondition(plain.titleGuess(tmp) == "Die Mitose")
+      precondition(Sheet().titleGuess(tmp) == nil)
       // Two pages below each other after two devices changed them.
       var ring = b.lib
       ring.pages[ring.pages.firstIndex { $0.id == child }!].parent = grandchild

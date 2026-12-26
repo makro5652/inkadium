@@ -4,7 +4,9 @@ import UIKit
 // Apple Pencil, fingers and trackpad drive the same mouse functions as on the Mac.
 // Two fingers always move and zoom. Once a pencil was used, a single finger moves the page
 // while a drawing tool is active, so a resting hand leaves no marks.
-final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizerDelegate {
+final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizerDelegate,
+  UIEditMenuInteractionDelegate
+{
   static let key = "FingerZeichnet"
   static var fingerDraws: Bool {
     get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
@@ -20,6 +22,8 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
   private var origin = CGPoint.zero
   private var fingers = [UITouch]()
   private var pan: UITouch?
+  private var hold: DispatchWorkItem?
+  private lazy var menu = UIEditMenuInteraction(delegate: self)
   init(_ c: Canvas) {
     canvas = c
     super.init()
@@ -33,6 +37,7 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     wheel.allowedScrollTypesMask = .all
     wheel.allowedTouchTypes = []
     c.addGestureRecognizer(wheel)
+    c.addInteraction(menu)
   }
   private var m: Board { canvas.m }
   private var drawing: Bool {
@@ -72,12 +77,14 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
         active = t
         pressed = true
         canvas.mouseDown(with: event(t))
+        if !drawing { wait(t) }
         continue
       }
       // The hand rests on the screen while the pencil writes.
       if active?.type == .pencil { continue }
       if t.type == .direct { fingers.append(t) }
       if fingers.count == 2 {
+        hold?.cancel()
         cancel()
         pan = nil
         m.panBegan()
@@ -90,11 +97,16 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
           pressed = false
           origin = t.preciseLocation(in: canvas)
         }
+        wait(t)
       }
     }
   }
   func moved(_ touches: Set<UITouch>, _ e: UIEvent?) {
     note(e)
+    if let t = held, touches.contains(t) {
+      let p = t.preciseLocation(in: canvas)
+      if hypot(p.x - start.x, p.y - start.y) > 8 { hold?.cancel() }
+    }
     if fingers.count >= 2 {
       let (a, b) = (fingers[0], fingers[1])
       guard touches.contains(a) || touches.contains(b) else { return }
@@ -121,6 +133,7 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
   }
   func ended(_ touches: Set<UITouch>, _ e: UIEvent?) {
     note(e)
+    hold?.cancel()
     if let t = active, touches.contains(t) {
       if !pressed { press(t) }
       canvas.mouseUp(with: event(t))
@@ -130,9 +143,81 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     drop(touches)
   }
   func cancelled(_ touches: Set<UITouch>) {
+    hold?.cancel()
     if let t = active, touches.contains(t) { cancel() }
     drop(touches)
   }
+
+  // MARK: Long press on an object
+
+  private weak var held: UITouch?
+  private var start = CGPoint.zero
+  private func wait(_ t: UITouch) {
+    hold?.cancel()
+    held = t
+    start = t.preciseLocation(in: canvas)
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.pick(self.start) else { return }
+      // The touch is used up. It neither draws nor moves anything any more.
+      self.cancel()
+      if self.pan != nil {
+        self.pan = nil
+        self.m.panEnded()
+      }
+      self.menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: self.start))
+    }
+    hold = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+  }
+  // Selects what lies under the finger. A selection of several objects stays together.
+  func pick(_ point: CGPoint) -> Bool {
+    guard !m.privacy, !m.reading.picking, !m.editingInline, m.annotated == nil else { return false }
+    let p = canvas.world(point)
+    if !m.selected.isEmpty {
+      let box = SelectionBox(m.selected, m.scale)
+      if box.rect.contains(p.applying(box.matrix.inverted())) { return true }
+    }
+    // Thin lines need more room for a finger than for a mouse.
+    guard let t = canvas.hit(p) ?? m.page.items.last(where: { m.page.visible($0) && !$0.locked && $0.hit(p, 14 / m.scale) })
+    else { return false }
+    m.selection = m.expandGroups([t.id])
+    canvas.needsDisplay = true
+    return true
+  }
+  var actions: [UIAction] {
+    func action(_ title: String, _ symbol: String, _ attributes: UIMenuElement.Attributes = [], _ run: @escaping () -> Void) -> UIAction {
+      UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes) { _ in run() }
+    }
+    let copy = action("Kopieren", "doc.on.doc") { [unowned self] in canvas.copySelection() }
+    if m.readOnly { return [copy] }
+    return [
+      copy,
+      action("Ausschneiden", "scissors") { [unowned self] in canvas.cut(nil) },
+      action("Duplizieren", "plus.square.on.square") { [unowned self] in
+        m.duplicate()
+        // The copy lies next to the original and wants to be moved.
+        let copies = m.selection
+        m.chooseTool(.select)
+        m.selection = copies
+      },
+      action("Löschen", "trash", .destructive) { [unowned self] in m.delete() },
+    ]
+  }
+  func editMenuInteraction(
+    _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]
+  ) -> UIMenu? { UIMenu(children: actions) }
+  func editMenuInteraction(
+    _ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
+    animator: UIEditMenuInteractionAnimating
+  ) {
+    // With a pen in hand nothing stays selected. The chosen action still needs the selection.
+    animator.addCompletion { [weak self] in
+      guard let self, self.m.tool != .select else { return }
+      self.m.selection = []
+      self.canvas.needsDisplay = true
+    }
+  }
+
   private func press(_ t: UITouch) {
     pressed = true
     canvas.mouseDown(with: event(t, at: origin))

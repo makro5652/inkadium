@@ -46,6 +46,59 @@ final class PadUITests: XCTestCase {
     sleep(3)
     shot("5 Dateiauswahl")
   }
+  func testLongPress() {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .landscapeLeft
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test"]
+    app.launch()
+    let canvas = app.otherElements["Zeichenfläche"].firstMatch
+    XCTAssertTrue(canvas.waitForExistence(timeout: 20))
+    func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+      canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+    func count() -> Int {
+      Int((canvas.value as? String ?? "").components(separatedBy: " ")[0]) ?? -1
+    }
+    app.buttons["Stift"].firstMatch.tap()
+    at(0.4, 0.5).press(forDuration: 0.05, thenDragTo: at(0.6, 0.5))
+    XCTAssertEqual(count(), 1)
+    at(0.5, 0.5).press(forDuration: 0.9)
+    let twice = app.descendants(matching: .any)["Duplizieren"].firstMatch
+    XCTAssertTrue(twice.waitForExistence(timeout: 5))
+    let names = ["Kopieren", "Ausschneiden", "Duplizieren", "Löschen"].map { app.descendants(matching: .any)[$0].firstMatch }
+    sleep(1)
+    shot("Langer Druck")
+    XCTAssertTrue(names.allSatisfy(\.exists))
+    XCTAssertEqual(Set(names.map { Int($0.frame.midY) }).count, 1, "alles nebeneinander")
+    XCTAssertEqual(count(), 1, "der Druck zeichnet nicht")
+    twice.tap()
+    sleep(1)
+    XCTAssertEqual(count(), 2)
+    shot("Dupliziert")
+  }
+  func testTitleHint() {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .landscapeLeft
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test"]
+    app.launch()
+    let canvas = app.otherElements["Zeichenfläche"].firstMatch
+    XCTAssertTrue(canvas.waitForExistence(timeout: 20))
+    if !app.buttons["Neue Seite"].firstMatch.exists { app.buttons["Seiten ein- oder ausklappen"].firstMatch.tap() }
+    app.buttons["Neue Seite"].firstMatch.tap()
+    app.buttons["Text"].firstMatch.tap()
+    canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)).tap()
+    app.typeText("Redoxreaktionen")
+    app.buttons["Fertig"].firstMatch.tap()
+    if !app.buttons["Neue Seite"].firstMatch.exists { app.buttons["Seiten ein- oder ausklappen"].firstMatch.tap() }
+    let hint = app.buttons["Titel übernehmen: Redoxreaktionen"].firstMatch
+    XCTAssertTrue(hint.waitForExistence(timeout: 15))
+    shot("Titelvorschlag")
+    hint.tap()
+    XCTAssertTrue(hint.waitForNonExistence(timeout: 5), "benannt, kein Vorschlag mehr")
+    shot("Titel übernommen")
+  }
   func testPortrait() {
     XCUIDevice.shared.orientation = .portrait
     let app = XCUIApplication()

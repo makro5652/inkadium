@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AquaGlyph: View {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
   let name: String
   var size: CGFloat = 22
   static let images: [String: NSImage] = {
@@ -38,7 +38,7 @@ struct AquaGlyph: View {
   }
 }
 struct AquaChrome: View {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
 
   @Environment(\.colorScheme) var scheme
   var body: some View {
@@ -60,7 +60,7 @@ struct AquaChrome: View {
   }
 }
 struct Gel: View {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
 
   var radius: CGFloat = 16
   var body: some View {
@@ -88,7 +88,7 @@ struct Gel: View {
   }
 }
 struct AquaButton: ButtonStyle {
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.fontWeight(.semibold).foregroundStyle(.white).shadow(

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @main struct InkadiumPad: App {
   @AppStorage("AquaTheme") var appearance = "Aqua"
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
   @Environment(\.scenePhase) var phase
   @StateObject var m = Board(
     root: CommandLine.arguments.contains("-Test")
@@ -69,7 +69,7 @@ import UniformTypeIdentifiers
 // Part of the palette menu, since there is no settings window.
 struct PadSettings: View {
   @AppStorage("AquaTheme") var appearance = "Aqua"
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
   @AppStorage(PadInput.key) var finger = true
   var body: some View {
     Picker("Darstellung", selection: $appearance) {

@@ -6,7 +6,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
 #if os(macOS)
 @main struct Inkadium: App {
   @AppStorage("AquaTheme") var appearance = "Aqua"
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
   var scheme: ColorScheme? {
     if design == "Revu" { return .dark }
     return appearance == "System" ? nil : (appearance == "Dunkel" ? .dark : .light)
@@ -144,7 +144,7 @@ struct Desk: View {
   @State var jump = false
   @State var archive = false
   @State var preview: PDFDocument?
-  @AppStorage("NWDesign") var design = "Aqua Modern"
+  @AppStorage("NWDesign") var design = "Kompakt"
   @State var fullScreen = false
   @State var narrow = false
   @State var tight = false  // The course buttons need the room of the labels.

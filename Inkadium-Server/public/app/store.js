@@ -388,14 +388,14 @@ export function canMove(id, parent) {
   if (!kind || id === state.book) return false;
   return !t.nodes.has(id) || (kind !== "Abschnitt" && !t.chain(parent).some((n) => n.id === id));
 }
-export function move(id, parent, before) {
+export function move(id, parent, before, under) {
   if (id === before || !canMove(id, parent)) return false;
   const e = entries.get(id), P = parent.toUpperCase(), t = tree(state.book);
   if (e.kind === "node") {
     change(state.book, [[id, "node", { ...e.body, node: { ...e.body.node, parent: P } }], sorted(state.book, [id], { before })]);
     return true;
   }
-  const above = before ? t.above(before) : [];
+  const above = under ? [under, ...t.above(under)] : before ? t.above(before) : [];
   if (above.includes(id)) return false;
   // Subpages come along.
   const list = [id, ...t.order.filter((x) => t.above(x).includes(id))];

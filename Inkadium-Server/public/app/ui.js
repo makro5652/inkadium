@@ -219,7 +219,10 @@ function drawTree() {
     ondragend: () => ((dragged = null), root.querySelectorAll(".into,.before").forEach((x) => x.classList.remove("into", "before"))),
     ondragover: (e) => {
       if (!dragged || dragged === id) return;
-      const into = t.nodes.has(id) && (S.page(dragged) || e.offsetY > 12) && S.canMove(dragged, id);
+      const low = e.clientY - e.currentTarget.getBoundingClientRect().top > 11, page = S.page(id);
+      const into = page
+        ? low && S.page(dragged) && !page.course && !S.page(dragged).course && !t.above(id).includes(dragged)
+        : (S.page(dragged) || low) && S.canMove(dragged, id);
       if (!into && !beside(dragged, id)) return;
       e.preventDefault();
       e.currentTarget.classList.toggle("into", !!into);
@@ -229,7 +232,7 @@ function drawTree() {
     ondrop: (e) => {
       e.preventDefault();
       if (!dragged) return;
-      if (e.currentTarget.classList.contains("into")) S.move(dragged, id), (board.open[id] = true);
+      if (e.currentTarget.classList.contains("into")) S.move(dragged, S.page(id) ? home(id) : id, undefined, S.page(id) && id), (board.open[id] = true);
       else if (beside(dragged, id)) S.move(dragged, S.page(id) ? home(id) : t.nodes.get(id).parent, id);
       T.refresh();
     },

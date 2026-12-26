@@ -112,11 +112,13 @@ function ring(p, r) {
 }
 function drawLaser() {
   const now = performance.now();
-  laser = laser.filter((l) => !l.end || now - l.end < 700);
+  // Whole sentences stay while somebody goes on writing, then everything fades together.
+  const age = laser.every((l) => l.end) ? now - Math.max(...laser.map((l) => l.end)) - 2000 : 0;
+  if (age >= 700 || laser[0].page !== state.page) laser = laser.filter((l) => !l.end);
   oc.save();
   oc.lineCap = oc.lineJoin = "round";
   for (const l of laser) {
-    const alpha = l.end ? 1 - (now - l.end) / 700 : 1, line = (w, c, a) => {
+    const alpha = 1 - Math.max(0, age) / 700, line = (w, c, a) => {
       oc.globalAlpha = alpha * a;
       oc.strokeStyle = oc.fillStyle = c;
       oc.lineWidth = w / view.z;
@@ -137,7 +139,7 @@ function drawLaser() {
       }
   }
   oc.restore();
-  if (laser.some((l) => l.end)) repaint();
+  if (laser.length && laser.every((l) => l.end)) repaint();
 }
 
 // MARK: View. Above and to the left of the start view a second swipe is needed.
@@ -372,7 +374,7 @@ function panning(e, p) {
 function begin(e, p) {
   const t = board.tool;
   if (t === "Laser") {
-    const l = [p];
+    const l = Object.assign([p], { page: state.page });
     laser.push(l);
     return { many: true, move: (q) => l.push(q), end: () => (l.end = performance.now()), cancel: () => (l.end = 0.001) };
   }

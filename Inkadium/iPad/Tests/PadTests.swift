@@ -277,6 +277,29 @@ import XCTest
     XCTAssertTrue(m.pasteItems())
     XCTAssertEqual(m.page.items.map(\.value), ["Kopie", "Kopie"])
   }
+  func testLongPressMenu() {
+    var line = Item(kind: .rect, box: CGRect(x: 200, y: 200, width: 100, height: 100))
+    line.ink.width = 2
+    m.insert(line)
+    m.selection = []
+    XCTAssertFalse(canvas.input.pick(CGPoint(x: 500, y: 500)), "neben dem Objekt")
+    XCTAssertTrue(canvas.input.pick(CGPoint(x: 190, y: 250)), "ein Finger trifft nicht genau")
+    XCTAssertEqual(canvas.input.actions.map(\.title), ["Kopieren", "Ausschneiden", "Duplizieren", "Löschen"])
+    let run = { (n: Int) in self.canvas.input.actions[n].performWithSender(nil, target: nil) }
+    run(0)
+    XCTAssertEqual(m.copied.count, 1)
+    run(2)
+    XCTAssertEqual(m.page.items.count, 2)
+    XCTAssertEqual(m.selection, [m.page.items[1].id])
+    run(3)
+    XCTAssertEqual(m.page.items.map(\.id), [line.id])
+    XCTAssertTrue(canvas.input.pick(CGPoint(x: 200, y: 250)))
+    run(1)
+    XCTAssertTrue(m.page.items.isEmpty)
+    m.page.items = [line]
+    m.page.items[0].locked = true
+    XCTAssertFalse(canvas.input.pick(CGPoint(x: 200, y: 250)), "gesperrt")
+  }
   func testExampleLessonLoads() {
     m.example()
     XCTAssertNil(m.error)

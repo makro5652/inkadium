@@ -339,7 +339,7 @@ final class Canvas: NSView {
       c.setStrokeColor(NSColor.systemBlue.cgColor)
       c.stroke(b, width: 1 / z)
     }
-    trail.draw(c, z, dot: laser)
+    if trail.page == m.page.id { trail.draw(c, z, dot: laser) }
   }
   static let eraser = 10.0  // Radius on screen.
   func hit(_ p: CGPoint) -> Item? {
@@ -530,7 +530,7 @@ final class Canvas: NSView {
     case .erase: erase(p)
     case .laser:
       laser = p
-      trail = LaserTrail(points: [p])
+      trail.begin(p, on: m.page.id)
     case .frame: m.insert(Item(kind: .frame, box: CGRect(origin: p, size: a4)))
     case .triangle, .square, .pentagon, .hexagon:
       draft = Polygons.outline(m.tool.sides!, p, p, m.ink)

@@ -73,8 +73,10 @@ extension Desk {
     // A section dropped on a section is sorted in front of it.
     return m.outline.nodes[id] != nil && m.move(id, to: n.parent, before: n.id)
   }
-  func drop(_ items: [String], on page: Sheet) -> Bool {
+  // On the upper edge of a row a page is sorted in front, below that it becomes a subpage.
+  @discardableResult func drop(_ items: [String], on page: Sheet, into: Bool) -> Bool {
     guard let id = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+    if into, m.outline.nodes[id] == nil { return m.move(id, to: page.node, under: page.id) }
     return m.move(id, to: page.node, before: page.id)
   }
   @ViewBuilder func createMenu(in parent: UUID?) -> some View {
@@ -102,6 +104,9 @@ extension Desk {
     Button("Verschieben nach …") { m.pick = .move(n.id) }
     Button("Nach oben") { m.shiftNode(n.id, -1) }
     Button("Nach unten") { m.shiftNode(n.id, 1) }
+    }
+    if n.kind == .book {
+      Button(m.pinnedBooks.contains(n.tag) ? "Heft lösen" : "Heft anheften") { m.togglePin(n.tag) }
     }
     if tag == nil { Button("Duplizieren") { m.duplicateNode(n.id) } }
     if tag == nil && m.outline.shelf(n.id)?.id == n.id && n.kind == .book { Button("Abgleich …") { syncing = true } }
@@ -157,6 +162,42 @@ extension Desk {
   }
   func folderRow(_ n: Node, count: Int) -> some View {
     nodeRow(n, count: count).padding(4)
+  }
+}
+
+struct PageDrop: ViewModifier {
+  let nests: Bool
+  let done: (String, Bool) -> Void
+  @State private var into: Bool?  // Nil: nothing is held over the row.
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .top) {
+        if into == false { Capsule().fill(teal).frame(height: 3).offset(y: -2).allowsHitTesting(false) }
+      }
+      .overlay {
+        if into == true { RoundedRectangle(cornerRadius: 9).strokeBorder(teal, lineWidth: 2).allowsHitTesting(false) }
+      }
+      .onDrop(of: [.utf8PlainText], delegate: Target(nests: nests, into: $into, done: done))
+  }
+  private struct Target: DropDelegate {
+    let nests: Bool
+    @Binding var into: Bool?
+    let done: (String, Bool) -> Void
+    private func below(_ info: DropInfo) -> Bool { nests && info.location.y > 11 }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+      if into != below(info) { into = below(info) }
+      return DropProposal(operation: .move)
+    }
+    func dropExited(info: DropInfo) { into = nil }
+    func performDrop(info: DropInfo) -> Bool {
+      let nest = below(info)
+      into = nil
+      guard let item = info.itemProviders(for: [.utf8PlainText]).first else { return false }
+      _ = item.loadObject(ofClass: String.self) { text, _ in
+        if let text { DispatchQueue.main.async { done(text, nest) } }
+      }
+      return true
+    }
   }
 }
 

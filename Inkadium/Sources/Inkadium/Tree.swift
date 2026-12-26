@@ -373,9 +373,11 @@ extension Board {
   }
   // Moves a page or node to the end of a container or in front of a sibling.
   @discardableResult
-  func move(_ id: UUID, to parent: UUID?, before sibling: UUID? = nil, confirmed: Bool = false) -> Bool {
+  func move(
+    _ id: UUID, to parent: UUID?, before sibling: UUID? = nil, under page: UUID? = nil, confirmed: Bool = false
+  ) -> Bool {
     guard id != sibling, canMove(id, to: parent) else { return false }
-    let above = sibling.map { outline.above($0) } ?? []
+    let above = page.map { [$0] + outline.above($0) } ?? sibling.map { outline.above($0) } ?? []
     guard !above.contains(id) else { return false }
     if moveCourse(id, to: parent, before: sibling) { return true }
     // Leaving a synchronised notebook means disappearing from the other devices.
@@ -387,10 +389,11 @@ extension Board {
       question = Question(
         title: "„\(to?.title ?? "Oberste Ebene")“ wird nicht abgeglichen. „\(title(of: id) ?? "")“ bleibt dann nur auf diesem Gerät und wandert auf den anderen ins Archiv.",
         button: "Trotzdem verschieben",
-        action: { [weak self] in self?.move(id, to: parent, before: sibling, confirmed: true) })
+        action: { [weak self] in self?.move(id, to: parent, before: sibling, under: page, confirmed: true) })
       return true
     }
     defer { if courseTag(parent) != nil { courseChanged?() } }
+    if let p = lib.pages.first(where: { $0.id == page }) { unfold(p) }
     rearrange {
       if let i = $0.nodes?.firstIndex(where: { $0.id == id }) {
         var n = $0.nodes!.remove(at: i)

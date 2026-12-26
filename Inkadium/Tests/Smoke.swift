@@ -125,7 +125,16 @@ import PDFKit
     expect(trail.strength() == 1)
     let now = Date.now
     trail.released = now
-    expect(abs(trail.strength(now + LaserTrail.fade / 2) - 0.5) < 0.01 && trail.strength(now + 9) == 0)
+    expect(trail.strength(now + LaserTrail.hold) == 1)  // Still there after lifting.
+    expect(abs(trail.strength(now + LaserTrail.hold + LaserTrail.fade / 2) - 0.5) < 0.01 && trail.strength(now + 9) == 0)
+    // The next letter keeps the ones before it. Another page starts anew.
+    let (one, two) = (UUID(), UUID())
+    trail.begin(.zero, on: one)
+    trail.released = now
+    trail.begin(CGPoint(x: 5, y: 5), on: one)
+    expect(trail.earlier == [[.zero]] && trail.strength(now + 99) == 1)
+    trail.begin(.zero, on: two)
+    expect(trail.earlier.isEmpty && trail.points == [.zero])
     print("Eigene Farbe je Stift, Kurven und Laserspur OK")
   }
   static func writerMatchesEncoder() throws {
