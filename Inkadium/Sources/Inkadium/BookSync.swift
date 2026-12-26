@@ -760,6 +760,12 @@ extension School {
   }
   // Signs in again without asking for the password, if this device was allowed to.
   @discardableResult func resume() async throws -> Bool {
+    // The access from before the server moved goes along.
+    if server == ServerMove.new, let token = DeviceKey.read(ServerMove.old) {
+      if DeviceKey.read(server) == nil { DeviceKey.write(server, token) }
+      if DeviceKey.read(server) != nil { DeviceKey.write(ServerMove.old, nil) }
+      UserDefaults.standard.set(server, forKey: "Kursserver")
+    }
     guard let token = DeviceKey.read(server) else { return false }
     do {
       let d = try await call("resume", ["token": token])

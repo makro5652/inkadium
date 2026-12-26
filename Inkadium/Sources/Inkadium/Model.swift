@@ -389,6 +389,7 @@ final class Board: ObservableObject {
       ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Tafelwerk")
     self.root = root
+    var moved = false
     do {
       if custom != nil
         && (!FileManager.default.fileExists(atPath: file.path)
@@ -404,7 +405,12 @@ final class Board: ObservableObject {
       }
       try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
       if FileManager.default.fileExists(atPath: file.path) {
-        let (loaded, data) = try LibraryWriter.load(file)
+        var (loaded, data) = try LibraryWriter.load(file)
+        if let next = ServerMove.library(data) {
+          loaded = try JSONDecoder().decode(Library.self, from: next)
+          data = next
+          moved = true
+        }
         guard !loaded.pages.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         lib = loaded
         if loaded.nodes == nil {
@@ -426,6 +432,7 @@ final class Board: ObservableObject {
       }
       adopt()
       purgeArchive()
+      if moved { save() }
     } catch {
       damaged = true
       self.error = "Speicherproblem. Original bleibt geschützt. " + error.localizedDescription

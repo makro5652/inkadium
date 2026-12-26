@@ -50,10 +50,10 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
 @MainActor final class School: ObservableObject {
   weak var board: Board?
   @Published var syncStatus = ""
-  static let home = "https://inkadium.de"
+  static let home = ServerMove.new
   static let missing = "Nicht in deinem Tarif enthalten"
   // Address of the last sign-in. Without one the app never contacts a server by itself.
-  static var saved: String? { UserDefaults.standard.string(forKey: "Kursserver") }
+  static var saved: String? { UserDefaults.standard.string(forKey: "Kursserver").map(ServerMove.address) }
   @Published var server = School.saved ?? School.home
   @Published var user = JSON()
   @Published var license = JSON()  // Empty with a server before 1.0: nothing is restricted.

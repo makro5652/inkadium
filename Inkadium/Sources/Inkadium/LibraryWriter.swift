@@ -184,6 +184,25 @@ final class LibraryWriter {
     return result
   }
 }
+// The server has a new address since 1.2. Accounts in the library are named after it: "server|user|".
+enum ServerMove {
+  static let old = "https://notizwerk.clawclaw.cloud", new = "https://inkadium.de"
+  static func address(_ s: String) -> String { s == old || s.hasPrefix(old + "/") ? new : s }
+  // Nil if nothing has to change. Text on pages stays as it is, only accounts have the bar behind the address.
+  static func library(_ data: Data) -> Data? {
+    var result = data
+    for slash in ["\\/", "/"] {
+      let from = Data((old.replacingOccurrences(of: "/", with: slash) + "|").utf8)
+      let to = Data((new.replacingOccurrences(of: "/", with: slash) + "|").utf8)
+      var place = result.startIndex
+      while let hit = result.range(of: from, in: place..<result.endIndex) {
+        result.replaceSubrange(hit, with: to)
+        place = hit.lowerBound + to.count
+      }
+    }
+    return result == data ? nil : result
+  }
+}
 extension Library {
   fileprivate var pageList: [Sheet]? {
     get { pages }

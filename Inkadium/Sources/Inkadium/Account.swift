@@ -27,7 +27,7 @@ struct SignIn: View {
   private var server: String {
     var s = address.trimmingCharacters(in: .whitespacesAndNewlines)
     while s.hasSuffix("/") { s.removeLast() }
-    return s.isEmpty ? School.home : s
+    return s.isEmpty ? School.home : ServerMove.address(s)
   }
   var body: some View {
     ScrollView {

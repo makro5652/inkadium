@@ -244,6 +244,25 @@ import PDFKit
       print("Neue Seite am Ort und im Aussehen OK")
     }
 
+    // Accounts follow the server to its new address, text on pages does not.
+    do {
+      let place = tmp.appendingPathComponent("Umzug")
+      try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+      var before = Library()
+      before.pages[0].name = ServerMove.old + "/heft"
+      before.sync = ["A": BookSync(account: ServerMove.old + "|u|", born: 1, cursor: 5)]
+      before.courseBooks = [ServerMove.old + "|u|c": "Kurs", "https://andere.schule|u|d": "Bleibt"]
+      let file = place.appendingPathComponent("Bibliothek.json")
+      try JSONEncoder().encode(before).write(to: file)
+      _ = Board(root: place)
+      let after = try LibraryWriter.load(file).library  // Already saved.
+      precondition(after.sync == ["A": BookSync(account: "https://inkadium.de|u|", born: 1, cursor: 5)])
+      precondition(after.courseBooks == ["https://inkadium.de|u|c": "Kurs", "https://andere.schule|u|d": "Bleibt"])
+      precondition(after.pages[0].name == ServerMove.old + "/heft")
+      precondition(ServerMove.address("https://notizwerk.clawclaw.cloud/") == "https://inkadium.de")
+      print("Neue Serveradresse OK")
+    }
+
     // Subpages.
     do {
       let b = Board(root: tmp.appendingPathComponent("Unterseiten"))
