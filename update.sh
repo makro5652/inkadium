@@ -17,8 +17,8 @@ old=$(docker inspect -f '{{.Image}}' "$container")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/image.tar.gz"; rmdir "$tmp"' EXIT
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-d83f43c50447/inkadium-amd64.tar.gz -o "$tmp/image.tar.gz"
-echo "f12cbca14762558c3ad1a73bfc66975d0e65867f1ba1972dbc0c286ac9dcd0e4  $tmp/image.tar.gz" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-b06a3680d0dd/inkadium-amd64.tar.gz -o "$tmp/image.tar.gz"
+echo "bf79802b4d488b1735135687d690439fab3f2fb3562f5048c4799c3c2c74ee23  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
 # Bis 1.6 fehlte dem Container ein Ordner für Zwischendateien.
