@@ -116,6 +116,7 @@ extension Desk {
           m.finishInline()
           jump = true
         }.keyboardShortcut("k", modifiers: [.command, .shift])
+        if !narrow { compactUndo }
       } else {
         Spacer()
         Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
@@ -135,6 +136,14 @@ extension Desk {
         .padding(.top, -min(8, max(0, topInset - 24)))
       #endif
       .background(compactBar.ignoresSafeArea(edges: .top))
+  }
+
+  // Next to the search. Where the top bar is missing or tight, with the tools.
+  @ViewBuilder var compactUndo: some View {
+    icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }.disabled(
+      m.past.isEmpty && !m.editingInline)
+    icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }.disabled(
+      m.future.isEmpty && !m.editingInline)
   }
 
   var compactTabs: some View {
@@ -332,10 +341,7 @@ extension Desk {
         shapeMenu
         insertMenu
         compactTool(.laser)
-        icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }.disabled(
-          m.past.isEmpty && !m.editingInline)
-        icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }.disabled(
-          m.future.isEmpty && !m.editingInline)
+        if m.focusMode || m.privacy || narrow { compactUndo }
         PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
           .help("Stiftfarbe")
       }.padding(2)
