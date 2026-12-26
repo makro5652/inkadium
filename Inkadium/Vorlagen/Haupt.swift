@@ -1,5 +1,5 @@
 import AppKit
-// vorschau <Ordner> | einspielen <Lernbilder.inkadium> <Bibliotheksordner>
+// vorschau <Ordner> | beigaben <Vorlagen.json> | bedienen <leerer Ordner>
 @main struct Haupt {
   static func bogen(_ url: URL, _ list: [(String, [Item], CGSize?)], _ cols: Int, _ w: Double, _ h: Double) throws {
     let rows = (list.count + cols - 1) / cols
@@ -20,7 +20,8 @@ import AppKit
     try r.representation(using: .png, properties: [:])!.write(to: url)
   }
   static func main() throws {
-    let a = CommandLine.arguments, fm = FileManager.default, neu = Vorlagen.alle(), sticker = Motive.sticker()
+    let a = CommandLine.arguments, fm = FileManager.default
+    var neu = Vorlagen.alle(), sticker = Motive.sticker()
     precondition(Set(neu.map(\.name)).count == neu.count && Set(sticker.map(\.name)).count == sticker.count)
     precondition(neu.allSatisfy { $0.items.allSatisfy { !$0.locked && [.rect, .oval, .line, .arrow, .text, .table].contains($0.kind) && !($0.kind == .table && $0.group != nil) } })
     for s in neu { for t in s.items { let r = CGRect(origin: .zero, size: s.paper.size); if !r.contains(t.box) { print("ragt hinaus:", s.name, t.kind, t.value.prefix(30), t.box) } } }
@@ -30,9 +31,18 @@ import AppKit
       try bogen(o.appendingPathComponent("sticker.png"), sticker.map { ($0.name, $0.items, nil) }, 10, 190, 160)
       print(neu.count, "Vorlagen,", sticker.count, "Sticker"); return
     }
-    if a[1] == "bedienen" {  // Uses every template of a library copy like a person would.
+    if a[1] == "beigaben" {  // The file every app carries.
+      let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+      struct Alles: Encodable { let templates: [Sheet], stickers: [Sticker] }
+      // The app recognizes copies in older libraries by their id, so ids stay for good.
+      let vorher = fm.fileExists(atPath: a[2]) ? try Beigaben.load(URL(fileURLWithPath: a[2]).deletingLastPathComponent()) : Beigaben()
+      for i in neu.indices { if let alt = vorher.templates.first(where: { $0.name == neu[i].name }) { neu[i].id = alt.id } }
+      for i in sticker.indices { if let alt = vorher.stickers.first(where: { $0.name == sticker[i].name }) { sticker[i].id = alt.id } }
+      try e.encode(Alles(templates: neu, stickers: sticker)).write(to: URL(fileURLWithPath: a[2])); return
+    }
+    if a[1] == "bedienen" {  // Uses every template like a person would.
       let m = Board(root: URL(fileURLWithPath: a[2])); var n = 0
-      for s in m.lib.templates ?? [] {
+      for s in neu {
         m.restore(s); m.tool = .select
         for old in m.page.items where !m.page.items.isEmpty {
           guard let vorher = m.page.items.first(where: { $0.id == old.id }) else { fatalError("weg: \(s.name)") }
@@ -43,31 +53,8 @@ import AppKit
         }
         m.selection = Set(m.page.items.map(\.id)); m.delete(); precondition(m.page.items.isEmpty, "Rest: \(s.name)")
       }
-      print("bedient:", m.lib.templates?.count ?? 0, "Vorlagen,", n, "Objekte"); return
+      print("bedient:", neu.count, "Vorlagen,", n, "Objekte"); return
     }
-    let e = JSONEncoder(); e.outputFormatting = .sortedKeys
-    let root = URL(fileURLWithPath: a[3]), m = Board(root: root)
-    guard !m.damaged else { fatalError("Bibliothek beschädigt") }
-    let old = m.lib, ids = Set(old.pages.map(\.id)), nodes = Set((old.nodes ?? []).map(\.id)), own = try m.stickers()
-    if fm.fileExists(atPath: a[2]), !(old.nodes ?? []).contains(where: { $0.parent == nil && $0.title.hasPrefix("Lernbilder") }) {
-      let s = try Backup.open(URL(fileURLWithPath: a[2])); defer { try? fm.removeItem(at: s.folder) }
-      try m.merge(s.folder)
-      for i in m.lib.nodes!.indices where !nodes.contains(m.lib.nodes![i].id) && m.lib.nodes![i].parent == nil {
-        m.lib.nodes![i].title = "Lernbilder"; m.lib.colors = (m.lib.colors ?? [:]).merging([m.lib.nodes![i].tag: "00A991"]) { _, n in n }
-      }
-    }
-    // Templates of this set are replaced, own ones stay.
-    let namenNeu = Set(neu.map(\.name)), eigene = (old.templates ?? []).filter { !namenNeu.contains($0.name) }
-    m.lib.templates = eigene + neu
-    let namen = Set(own.map(\.name))
-    guard m.changeStickers({ $0 += sticker.filter { !namen.contains($0.name) } }) else { fatalError(m.error ?? "") }
-    m.save()
-    let n = Board(root: root)
-    guard m.status == "Gesichert", try e.encode(n.lib.pages.filter { ids.contains($0.id) }) == e.encode(old.pages),
-      try e.encode((n.lib.nodes ?? []).filter { nodes.contains($0.id) }) == e.encode(old.nodes ?? []),
-      try e.encode(Array((n.lib.templates ?? []).prefix(eigene.count))) == e.encode(eigene),
-      try Array(n.stickers().prefix(own.count)) == own else { fatalError("alte Inhalte verändert: \(m.status)") }
-    let lost = Backup.media(n.lib).filter { !fm.fileExists(atPath: n.assets.appendingPathComponent($0).path) }
-    print("fertig: Seiten", old.pages.count, "->", n.lib.pages.count, "| Vorlagen", n.lib.templates?.count ?? 0, "| Sticker", try n.stickers().count, "| fehlende Medien", lost.count)
+    fatalError("vorschau, beigaben oder bedienen")
   }
 }

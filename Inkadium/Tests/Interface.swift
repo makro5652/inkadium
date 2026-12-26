@@ -259,7 +259,16 @@ import SwiftUI
     for (mode, dark) in [("hell", false), ("dunkel", true)] {
       window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
       for (width, size) in [("breit", CGSize(width: 600, height: 560)), ("schmal", CGSize(width: 360, height: 620))] {
-        for (name, content) in [("Sticker", AnyView(StickerPanel(m: m))), ("Handschrift", AnyView(TranscriptPanel(m: m, transcript: t)))] {
+        let extra = try Beigaben.load(URL(fileURLWithPath: "Beigaben"))
+        guard extra.templates.count >= 46, extra.stickers.count >= 68, extra.groups.count == Set(extra.groups.map(\.name)).count,
+          extra.own(extra.templates + [Sheet(name: "Eigene")]).map(\.name) == ["Eigene"],
+          extra.missing(in: [extra.stickers[0]]).count == extra.stickers.count - 1,
+          extra.templates.allSatisfy({ !$0.items.contains(where: \.locked) })
+        else {
+          print("FEHLER: mitgelieferte Vorlagen und Sticker")
+          exit(1)
+        }
+        for (name, content) in [("Sticker", AnyView(StickerPanel(m: m, extra: extra))), ("Handschrift", AnyView(TranscriptPanel(m: m, transcript: t)))] {
           let host = NSHostingView(rootView: content.tint(teal).environment(\.colorScheme, dark ? .dark : .light).background(Color(nsColor: .windowBackgroundColor)))
           host.frame = CGRect(origin: .zero, size: size)
           window.setContentSize(size)

@@ -10,7 +10,7 @@ struct DrawingSheets: ViewModifier {
 }
 extension Desk {
   @ViewBuilder var stickerItems: some View {
-    Button("Eigene Sticker …") { m.stickerPanel = true }
+    Button("Alle Sticker …") { m.stickerPanel = true }
     Button("Auswahl als Sticker speichern …") { m.promptSticker() }
       .disabled(m.stickerSelection.isEmpty)
   }
@@ -35,6 +35,7 @@ extension Desk {
 
 struct StickerPanel: View {
   let m: Board
+  var extra = Beigaben.app
   @Environment(\.dismiss) var dismiss
   @State var list = [Sticker]()
   @State var search = ""
@@ -42,13 +43,15 @@ struct StickerPanel: View {
   @State var renaming: Sticker?
   @State var removing: Sticker?
   @State var name = ""
-  var shown: [Sticker] {
-    list.filter { search.isEmpty || $0.name.localizedStandardContains(search) }
+  func found(_ all: [Sticker]) -> [Sticker] {
+    all.filter { search.isEmpty || $0.name.localizedStandardContains(search) }
   }
   var body: some View {
+    let shown = found(list)
+    let included = found(extra.missing(in: list))
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("Eigene Sticker").font(.title2.bold())
+        Text("Sticker").font(.title2.bold())
         Spacer()
         Button("Schließen") { dismiss() }.keyboardShortcut(.cancelAction)
       }
@@ -57,7 +60,7 @@ struct StickerPanel: View {
         Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
           .textSelection(.enabled)
         Spacer()
-      } else if shown.isEmpty {
+      } else if shown.isEmpty && included.isEmpty {
         Text(
           list.isEmpty
             ? "Noch keine eigenen Sticker. Wähle etwas auf der Seite aus und dann im Menü „Sticker“ die Zeile „Auswahl als Sticker speichern“."
@@ -67,7 +70,12 @@ struct StickerPanel: View {
       } else {
         ScrollView {
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
-            ForEach(shown) { cell($0) }
+            if !shown.isEmpty {
+              Section { ForEach(shown) { cell($0, own: true) } } header: { heading("Eigene") }
+            }
+            if !included.isEmpty {
+              Section { ForEach(included) { cell($0, own: false) } } header: { heading("Mitgeliefert") }
+            }
           }
         }
       }
@@ -111,7 +119,10 @@ struct StickerPanel: View {
     name = sticker.name
     renaming = sticker
   }
-  func cell(_ sticker: Sticker) -> some View {
+  func heading(_ text: String) -> some View {
+    Text(text).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+  }
+  func cell(_ sticker: Sticker, own: Bool) -> some View {
     VStack(spacing: 4) {
       Button {
         dismiss()
@@ -122,13 +133,15 @@ struct StickerPanel: View {
       HStack(spacing: 2) {
         Text(sticker.name).font(.callout).lineLimit(1)
         Spacer(minLength: 0)
-        Menu {
-          Button("Umbenennen …") { rename(sticker) }
-          Button("Löschen …", role: .destructive) { removing = sticker }
-        } label: {
-          Image(systemName: "ellipsis.circle").frame(minWidth: 28, minHeight: 28)
-        }.menuStyle(.button).buttonStyle(.plain).fixedSize()
-          .accessibilityLabel("\(sticker.name) bearbeiten")
+        if own {
+          Menu {
+            Button("Umbenennen …") { rename(sticker) }
+            Button("Löschen …", role: .destructive) { removing = sticker }
+          } label: {
+            Image(systemName: "ellipsis.circle").frame(minWidth: 28, minHeight: 28)
+          }.menuStyle(.button).buttonStyle(.plain).fixedSize()
+            .accessibilityLabel("\(sticker.name) bearbeiten")
+        }
       }
     }
   }

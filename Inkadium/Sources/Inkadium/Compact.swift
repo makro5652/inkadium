@@ -244,8 +244,7 @@ extension Desk {
       }
       Divider()
       Menu {
-        Button("Seite als Vorlage speichern") { m.template() }
-        ForEach(m.lib.templates ?? []) { s in Button(s.name) { m.restore(s) } }
+        templateItems
       } label: {
         Label("Vorlagen", systemImage: "doc.on.doc")
       }

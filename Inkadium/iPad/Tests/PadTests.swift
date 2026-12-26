@@ -155,6 +155,10 @@ import XCTest
     m.offset = CGPoint(x: 90, y: 40)
     try await checkTiles("neue Seite A4")
   }
+  func testAppBringsTemplatesAndStickers() {
+    XCTAssertGreaterThanOrEqual(Beigaben.app.templates.count, 46)
+    XCTAssertGreaterThanOrEqual(Beigaben.app.stickers.count, 68)
+  }
   func testObjectChangesAreFound() {
     let a = (0..<6).map { Item(kind: .rect, box: CGRect(x: $0, y: 0, width: 5, height: 5)) }
     XCTAssertTrue(PadTiles.changes(a, a).new.isEmpty)
