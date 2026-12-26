@@ -155,7 +155,7 @@ extension Board {
       if let grid = t.cells { grid.apply(to: &t) }
       if page.paper != .free {
         t.box.origin.x = max(10, min(t.box.minX, page.paper.size.width - t.box.width - 10))
-        t.box.origin.y = max(10, min(t.box.minY, page.paper.size.height - t.box.height - 10))
+        t.box.origin.y = max(10, min(t.box.minY, page.size.height - t.box.height - 10))
       }
     }
     let s = GridSession(t, at: activeCell)

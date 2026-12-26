@@ -2,11 +2,12 @@ import SwiftUI
 
 // What is drawn of a sheet, independent of the board. The iPad draws it on background threads.
 struct PageScene {
-  var paper: Paper, grid: Grid, tint: String?, items: [Item], playing: UUID?
+  var paper: Paper, sheets = 1, grid: Grid, tint: String?, items: [Item], playing: UUID?
+  var size: CGSize { Sheet(paper: paper, sheets: sheets).size }
   // Expects sheet coordinates. Draws only what touches the area.
   @discardableResult func draw(_ paint: Paint, _ c: CGContext, _ area: CGRect, _ z: CGFloat) -> Bool
   {
-    let r = paper == .free ? area : CGRect(origin: .zero, size: paper.size)
+    let r = paper == .free ? area : CGRect(origin: .zero, size: size)
     let visible = area.intersection(r)
     guard !visible.isNull else { return false }
     c.clip(to: r)
@@ -27,6 +28,14 @@ struct PageScene {
           "Privat", CGPoint(x: t.bounds.minX, y: t.bounds.minY - 16 / z), 12 / z, .systemOrange,
           true)
       }
+    }
+    // Where one sheet ends and the next begins. Only on screen.
+    for i in 1..<max(1, paper == .free ? 1 : sheets) {
+      let y = CGFloat(i) * paper.size.height
+      guard visible.insetBy(dx: 0, dy: -24 / z).contains(CGPoint(x: visible.midX, y: y)) else { continue }
+      c.setFillColor(NSColor(hex: "9AA7B5").cgColor)
+      c.fill(CGRect(x: 0, y: y - 1 / z, width: r.width, height: 2 / z))
+      paint.label("Blatt \(i + 1)", CGPoint(x: r.width - 52 / z, y: y + 4 / z), 11 / z, NSColor(hex: "7B8794"))
     }
     return true
   }
@@ -52,7 +61,7 @@ final class Canvas: NSView {
   var needsWarpCheckpoint = true
   var symmetryCenter: CGPoint {
     m.page.paper == .free
-      ? world(bounds.center) : CGRect(origin: .zero, size: m.page.paper.size).center
+      ? world(bounds.center) : m.page.rect(m.page.index(at: world(bounds.center).y)).center
   }
   var mirrorMode: String { m.studio && m.annotated == nil ? m.symmetry : "Aus" }
   let m: Board
@@ -225,7 +234,7 @@ final class Canvas: NSView {
       return t
     }
     return PageScene(
-      paper: s.paper, grid: s.grid, tint: s.tint, items: items, playing: m.playing)
+      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing)
   }
   // Selection, guides and the unfinished stroke, on top of the sheet.
   func paintOverlay(_ c: CGContext, forClass: Bool) {
@@ -402,7 +411,7 @@ final class Canvas: NSView {
     }
     guard
       m.tool == .select || m.page.paper == .free
-        || CGRect(origin: .zero, size: m.page.paper.size).contains(p)
+        || CGRect(origin: .zero, size: m.page.size).contains(p)
     else { return }
     if m.tool != .select { m.selection = [] }
     if [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {

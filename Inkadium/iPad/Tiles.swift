@@ -116,10 +116,11 @@ final class PadTiles {
       for t in change.old + change.new { invalidate(t.bounds.insetBy(dx: -24, dy: -24)) }
     }
     scene.paper = m.page.paper
+    scene.sheets = m.page.count
     scene.grid = m.page.grid
     scene.tint = m.page.tint
     scene.playing = m.playing
-    if old.paper != scene.paper || old.grid != scene.grid || old.tint != scene.tint
+    if old.paper != scene.paper || old.sheets != scene.sheets || old.grid != scene.grid || old.tint != scene.tint
       || old.playing != scene.playing
     {
       invalidate(nil)
@@ -197,14 +198,14 @@ final class PadTiles {
       scene.paper == .free
       ? canvas.bounds
       : CGRect(
-        x: m.offset.x, y: m.offset.y, width: scene.paper.size.width * m.scale,
-        height: scene.paper.size.height * m.scale)
+        x: m.offset.x, y: m.offset.y, width: scene.size.width * m.scale,
+        height: scene.size.height * m.scale)
   }
 
   private func spots(_ area: CGRect, _ l: Level) -> [Spot] {
     let part =
       scene.paper == .free
-      ? area : area.intersection(CGRect(origin: .zero, size: scene.paper.size))
+      ? area : area.intersection(CGRect(origin: .zero, size: scene.size))
     guard !part.isNull, !part.isEmpty else { return [] }
     let step = Self.side / l.scale
     let (x0, x1) = (Int(floor(part.minX / step)), Int(floor(part.maxX / step)))
@@ -388,7 +389,7 @@ final class PadOverlay: UIView {
     let m = canvas.m
     c.translateBy(x: m.offset.x, y: m.offset.y)
     c.scaleBy(x: m.scale, y: m.scale)
-    if m.page.paper != .free { c.clip(to: CGRect(origin: .zero, size: m.page.paper.size)) }
+    if m.page.paper != .free { c.clip(to: CGRect(origin: .zero, size: m.page.size)) }
     for t in held { canvas.paint.draw(t, m.playing == t.id) }
     if !canvas.moving.isEmpty {
       for t in m.page.items where m.selection.contains(t.id) && m.page.visible(t) {

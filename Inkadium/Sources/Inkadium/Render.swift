@@ -269,7 +269,7 @@ extension Board {
       $0.box
     }
     if !frames.isEmpty { return frames }
-    if sheet.paper != .free { return [CGRect(origin: .zero, size: sheet.paper.size)] }
+    if sheet.paper != .free { return (0..<sheet.count).map(sheet.rect) }
     let b = sheet.extent
     return [b.isNull ? CGRect(origin: .zero, size: a4) : b.insetBy(dx: -18, dy: -18)]
   }

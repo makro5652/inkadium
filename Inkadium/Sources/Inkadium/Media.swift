@@ -50,15 +50,17 @@ extension Board {
     guard item.bounds.width * factor >= 10, item.bounds.width * factor < 100000 else { return }
     changeMedia(item.id) { $0 = item.around(item.box.center, factor: factor) }
   }
-  func resolvePDF(_ embedded: Bool) {
+  func resolvePDF(_ place: PDFPlace) {
     guard !incoming.isEmpty else { return }
     let request = incoming.removeFirst()
     if let i = lib.pages.firstIndex(where: { $0.id == request.pageID }), i != current { go(i) }
-    do { try load(request.url, at: request.point, embedded: embedded) } catch {
+    do { try load(request.url, at: request.point, pdf: place) } catch {
       self.error = error.localizedDescription
     }
   }
 }
+// Where the pages of a PDF go: one object, a page for each, one page with sheets, sheets of this page.
+enum PDFPlace { case object, pages, onePage, here }
 struct PendingPDF {
   let url: URL, pageID: UUID, point: CGPoint
 }

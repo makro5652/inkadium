@@ -294,11 +294,10 @@ extension Desk {
       ForEach(Grid.allCases, id: \.self) { g in Button(g.rawValue) { m.edit { $0.grid = g } } }
       Divider()
       ForEach(Paper.allCases, id: \.self) { p in
-        Button(p.rawValue) {
-          m.edit { $0.paper = p }
-          m.standardView()
-        }
+        Button(p.rawValue) { m.setPaper(p) }
       }
+      Divider()
+      sheetItems
     }
     HStack(spacing: 2) {
       PaletteButton(

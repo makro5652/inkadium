@@ -373,7 +373,7 @@ function opened(page, data) {
   const e = { page, body, rev: data.rev, files: data.files, undo: [], redo: [], sheets: data.shown ? JSON.parse(data.shown.sheets) : [] };
   const app = "Zum Beschreiben Inkadium auf Mac oder iPad auf 0.23 aktualisieren und dort einmal abgleichen.";
   const wait = "Inkadium bereitet diese Seite noch auf. Öffne die App auf Mac oder iPad und warte kurz, dann kannst du hier schreiben.";
-  if (!(body.v <= 2) || !Array.isArray(body.page?.items) || !sizes[body.page.paper]) return { ...e, locked: "Diese Seite lässt sich nur in der App beschreiben." };
+  if (!(body.v <= 3) || !Array.isArray(body.page?.items) || !sizes[body.page.paper]) return { ...e, locked: "Diese Seite lässt sich nur in der App beschreiben." };
   if (body.page.assignment || body.page.course) return { ...e, locked: "Aufgaben lassen sich hier nur ansehen." };
   if (body.page.off?.includes("Notizen")) return { ...e, locked: "Die Ebene „Notizen“ ist ausgeblendet. Zum Schreiben in der App einblenden." };
   if (data.picture && !data.shown) return { ...e, locked: app };
@@ -472,7 +472,7 @@ async function send(e) {
       }
       // Somebody wrote on it in the meantime, for example the iPad. Both changes stay.
       const data = await api("webPage", { book: mine, id: e.page.id }), body = JSON.parse(data.body);
-      if (!(body.v <= 2)) throw Error("Die Seite wurde mit einer neueren App geändert. Bitte neu laden.");
+      if (!(body.v <= 3)) throw Error("Die Seite wurde mit einer neueren App geändert. Bitte neu laden.");
       const theirs = body.page.items, own = e.body.page;
       if (own.name !== e.name) body.page.name = own.name;
       else e.name = body.page.name;

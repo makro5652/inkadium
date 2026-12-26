@@ -304,12 +304,13 @@ extension Board {
       width: result.width, height: result.height)
     if draft.original == nil && page.paper != .free {
       let paper = page.paper.size
+      let sheet = page.rect(page.index(at: t.box.midY))
       guard result.width <= paper.width - 16, result.height <= paper.height - 16 else {
         throw MathError(
           "Formel zu groß für dieses Blatt. Schriftgröße verringern oder mit newline umbrechen.")
       }
       t.box.origin.x = min(max(8, t.box.minX), paper.width - result.width - 8)
-      t.box.origin.y = min(max(8, t.box.minY), paper.height - result.height - 8)
+      t.box.origin.y = min(max(sheet.minY + 8, t.box.minY), sheet.maxY - result.height - 8)
     }
     if let old = draft.original {
       guard let i = page.items.firstIndex(where: { $0.id == old.id && !$0.locked }) else {

@@ -15,7 +15,6 @@ extension Board {
   func receive(_ urls: [URL], at p: CGPoint) {
     finishInline()
     for (i, u) in urls.enumerated() {
-      let embed = false
       if u.pathExtension.lowercased() == "pdf" {
         incoming.append(
           PendingPDF(
@@ -24,14 +23,13 @@ extension Board {
         continue
       }
       do {
-        try load(
-          u, at: CGPoint(x: p.x + CGFloat(i * 28), y: p.y + CGFloat(i * 28)), embedded: embed)
+        try load(u, at: CGPoint(x: p.x + CGFloat(i * 28), y: p.y + CGFloat(i * 28)))
       } catch {
         self.error = u.lastPathComponent + " – " + error.localizedDescription
       }
     }
   }
-  func load(_ u: URL, at p: CGPoint, embedded: Bool = false) throws {
+  func load(_ u: URL, at p: CGPoint, pdf place: PDFPlace = .pages) throws {
     let type = UTType(filenameExtension: u.pathExtension) ?? .data
     let fileName = UUID().uuidString + "." + u.pathExtension
     let path = assets.appendingPathComponent(fileName)
@@ -40,7 +38,7 @@ extension Board {
       guard let pdf = PDFDocument(url: u), !pdf.isLocked, pdf.pageCount > 0 else {
         throw CocoaError(.fileReadCorruptFile)
       }
-      if embedded {
+      if place == .object {
         guard let first = pdf.page(at: 0) else { throw CocoaError(.fileReadCorruptFile) }
         let size = first.bounds(for: .cropBox).size
         guard min(size.width, size.height) > 0 else { throw CocoaError(.fileReadCorruptFile) }
@@ -54,16 +52,18 @@ extension Board {
             value: title, asset: fileName, pdfCount: pdf.pageCount))
         return
       }
+      if place != .pages {
+        try sheets(pdf, u, path, title, here: place == .here)
+        return
+      }
       var batch = [Sheet]()
       for n in 0..<pdf.pageCount {
         guard let pg = pdf.page(at: n) else { throw CocoaError(.fileReadCorruptFile) }
         let size = pg.bounds(for: .cropBox).size
         let paper: Paper = size.width > size.height ? .landscape : .portrait
-        let z = min(paper.size.width / size.width, paper.size.height / size.height)
-        let b = CGRect(
-          x: (paper.size.width - size.width * z) / 2, y: (paper.size.height - size.height * z) / 2,
-          width: size.width * z, height: size.height * z)
-        let bg = Item(kind: .pdf, box: b, asset: fileName, index: n + 1, locked: true)
+        let bg = Item(
+          kind: .pdf, box: Self.fitted(size, CGRect(origin: .zero, size: paper.size)), asset: fileName,
+          index: n + 1, locked: true)
         batch.append(
           Sheet(
             book: page.book, name: "\(title) · \(n+1)", paper: paper, grid: .plain, items: [bg],
@@ -98,6 +98,102 @@ extension Board {
           kind: .image, box: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h),
           asset: fileName))
     }
+  }
+  static func fitted(_ size: CGSize, _ r: CGRect) -> CGRect {
+    let z = min(r.width / max(1, size.width), r.height / max(1, size.height))
+    return CGRect(
+      x: r.midX - size.width * z / 2, y: r.midY - size.height * z / 2, width: size.width * z,
+      height: size.height * z)
+  }
+
+  // MARK: Several sheets on one page
+
+  // The sheets of a distributed page belong to the teacher.
+  var fixedSheets: Bool {
+    readOnly || page.course.map { $0.correcting || (!$0.tag.staff && $0.tag.fixed) } ?? false
+  }
+  var canAddSheets: Bool { page.paper != .free && !fixedSheets }
+  private func sheets(_ pdf: PDFDocument, _ from: URL, _ path: URL, _ title: String, here: Bool) throws {
+    guard !here || canAddSheets else { throw SchoolError("Hier lassen sich keine Blätter hinzufügen.") }
+    let list = (0..<pdf.pageCount).compactMap { pdf.page(at: $0) }
+    guard list.count == pdf.pageCount else { throw CocoaError(.fileReadCorruptFile) }
+    // The page as it is read, a rotated one lies on its side.
+    let sizes = list.map { p -> CGSize in
+      let s = p.bounds(for: .cropBox).size
+      return p.rotation % 180 == 0 ? s : CGSize(width: s.height, height: s.width)
+    }
+    var s = page
+    if !here {
+      s = Sheet(book: page.book, name: title, grid: .plain, node: page.node)
+      s.paper = sizes[0].width > sizes[0].height ? .landscape : .portrait
+    }
+    // An empty last sheet gets used.
+    let last = s.rect(s.count - 1)
+    let first = s.items.contains { $0.bounds.intersects(last) } ? s.count : s.count - 1
+    s.count = first + list.count
+    s.items += sizes.enumerated().map { n, size in
+      Item(
+        kind: .pdf, box: Self.fitted(size, s.rect(first + n)), asset: path.lastPathComponent, index: n + 1,
+        locked: true)
+    }
+    let text = ([s.pdfText ?? ""] + list.map { $0.string ?? "" }).filter { !$0.isEmpty }
+    s.pdfText = text.isEmpty ? nil : text.joined(separator: "\n")
+    try FileManager.default.copyItem(at: from, to: path)
+    if here {
+      edit { $0 = s }
+      show(first)
+    } else {
+      add(s)
+    }
+    tool = .pen
+  }
+  func show(_ sheet: Int) {
+    offset.y = max(50, (canvas?.coveredTop ?? 0) + 18) - page.rect(sheet).minY * scale
+  }
+  func addSheet() {
+    finishInline()
+    guard canAddSheets else { return }
+    edit { $0.count += 1 }
+    show(page.count - 1)
+  }
+  // Takes out the sheet in the middle of the view with everything on it. The others move up.
+  func removeSheet() {
+    finishInline()
+    guard canAddSheets, page.count > 1 else { return }
+    let i = page.index(at: middle.y)
+    let sheet = page.rect(i)
+    selection = []
+    let old = page
+    edit { s in
+      s.items.removeAll { old.index(at: $0.bounds.midY) == i }
+      for k in s.items.indices where s.items[k].bounds.midY >= sheet.maxY {
+        s.items[k].box.origin.y -= sheet.height
+      }
+      s.count -= 1
+    }
+    show(min(i, page.count - 1))
+    notice = "Blatt \(i + 1) entfernt"
+  }
+  func setPaper(_ paper: Paper) {
+    finishInline()
+    let fixed = fixedSheets
+    edit { s in
+      let old = s
+      s.paper = paper
+      if paper == .free {
+        s.sheets = nil
+      } else if old.paper == .free {
+        // Everything written on the endless page stays visible.
+        let low = old.extent.isNull ? 0 : old.extent.maxY - 1
+        s.count = fixed ? 1 : min(100, max(1, Int(ceil(low / paper.size.height))))
+      } else {
+        for k in s.items.indices {
+          let i = old.index(at: s.items[k].bounds.midY)
+          s.items[k].box.origin.y += CGFloat(i) * (paper.size.height - old.paper.size.height)
+        }
+      }
+    }
+    standardView()
   }
   func paste() {
     if pasteItems() { return }

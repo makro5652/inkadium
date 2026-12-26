@@ -600,12 +600,15 @@ extension Desk {
         "Papier",
         selection: Binding(
           get: { m.page.paper },
-          set: { p in
-            m.edit { $0.paper = p }
-            m.standardView()
-          })
+          set: { m.setPaper($0) })
       ) { ForEach(Paper.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
         .labelsHidden()
+      if m.page.paper != .free {
+        VStack(alignment: .leading) {
+          Text(m.page.count == 1 ? "1 Blatt" : "\(m.page.count) Blätter")
+          HStack { sheetItems }.buttonStyle(.bordered)
+        }
+      }
       Picker(
         "Raster",
         selection: Binding(get: { m.page.grid }, set: { g in m.edit { $0.grid = g } })
@@ -727,14 +730,7 @@ extension Desk {
       if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id).panel() }
       if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id).panel() }
       if let pending = m.incoming.first {
-        HStack {
-          Image(systemName: "doc.richtext")
-          Text(pending.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-          Spacer()
-          Button("Als Objekt") { m.resolvePDF(true) }.buttonStyle(.borderedProminent)
-          Button("Als neue Seiten") { m.resolvePDF(false) }
-          Button("Abbrechen") { m.incoming.removeFirst() }
-        }.padding(.horizontal, 16).padding(.vertical, 8).panel()
+        pdfBar(pending).padding(.horizontal, 16).padding(.vertical, 8).panel()
       }
       if let word = m.writing {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }

@@ -226,6 +226,7 @@ extension Board {
     plain.items = ownItems(s)
     plain.tint = s.tint
     plain.off = s.off
+    plain.sheets = s.sheets
     plain.tags = c?.tag.staff == false ? c?.answers.joined(separator: "\u{1}") : nil
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]

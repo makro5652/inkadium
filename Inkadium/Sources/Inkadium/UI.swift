@@ -35,6 +35,9 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
       CommandGroup(replacing: .newItem) {
         Group {
           Button("Neue Seite") { m.newPage() }.keyboardShortcut("n")
+          Button("Blatt hinzufügen") { m.addSheet() }.keyboardShortcut(
+            "n", modifiers: [.command, .option]
+          ).disabled(!m.canAddSheets)
           Button("Sichern") { m.save() }.keyboardShortcut("s")
           Button("Probestunde laden") { m.example() }
           Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
@@ -195,14 +198,7 @@ struct Desk: View {
           if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id) }
           if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id) }
           if let pending = m.incoming.first {
-            HStack {
-              Image(systemName: "doc.richtext")
-              Text(pending.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-              Spacer()
-              Button("Als Objekt") { m.resolvePDF(true) }.buttonStyle(.borderedProminent)
-              Button("Als neue Seiten") { m.resolvePDF(false) }
-              Button("Abbrechen") { m.incoming.removeFirst() }
-            }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
+            pdfBar(pending).padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
           if !m.privacy && !m.focusMode {
             CourseBar(m: m, school: school)
@@ -534,6 +530,33 @@ struct Desk: View {
     m.privacy.toggle()
     m.stop()
   }
+  func pdfBar(_ pending: PendingPDF) -> some View {
+    let name = Label(pending.url.lastPathComponent, systemImage: "doc.richtext").lineLimit(1)
+      .truncationMode(.middle)
+    return ViewThatFits(in: .horizontal) {
+      HStack {
+        name.frame(minWidth: 120, alignment: .leading)
+        Spacer()
+        HStack { pdfChoices }.fixedSize()
+      }
+      VStack(alignment: .leading) {
+        name
+        ScrollView(.horizontal, showsIndicators: false) { HStack { pdfChoices }.fixedSize() }
+      }
+    }
+  }
+  @ViewBuilder var pdfChoices: some View {
+    Button("Als Objekt") { m.resolvePDF(.object) }.buttonStyle(.borderedProminent)
+    if m.canAddSheets { Button("In diese Seite") { m.resolvePDF(.here) } }
+    Button("Als eine Seite") { m.resolvePDF(.onePage) }
+    Button("Als einzelne Seiten") { m.resolvePDF(.pages) }
+    Button("Abbrechen") { m.incoming.removeFirst() }
+  }
+  @ViewBuilder var sheetItems: some View {
+    Button("Blatt hinzufügen") { m.addSheet() }.disabled(!m.canAddSheets)
+    Button("Dieses Blatt entfernen") { m.removeSheet() }
+      .disabled(!m.canAddSheets || m.page.count < 2)
+  }
   @ViewBuilder var exportItems: some View {
     Button("PDF-Vorschau") {
       m.finishInline()
@@ -720,12 +743,10 @@ struct Desk: View {
           Menu {
             Section("Format") {
               ForEach(Paper.allCases, id: \.self) { p in
-                Button((p == m.page.paper ? "✓ " : "") + p.rawValue) {
-                  m.edit { $0.paper = p }
-                  m.standardView()
-                }
+                Button((p == m.page.paper ? "✓ " : "") + p.rawValue) { m.setPaper(p) }
               }
             }
+            Section("Blätter") { sheetItems }
             Section("Raster") {
               ForEach(Grid.allCases, id: \.self) { g in
                 Button((g == m.page.grid ? "✓ " : "") + g.rawValue) { m.edit { $0.grid = g } }

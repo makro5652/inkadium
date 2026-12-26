@@ -159,6 +159,16 @@ import XCTest
     XCTAssertGreaterThanOrEqual(Beigaben.app.templates.count, 46)
     XCTAssertGreaterThanOrEqual(Beigaben.app.stickers.count, 68)
   }
+  func testSecondSheetCanBeWrittenOn() {
+    m.addSheet()
+    m.show(1)
+    m.tool = .pen
+    let count = m.page.items.count
+    drag(CGPoint(x: 100, y: 300), CGPoint(x: 300, y: 320))
+    XCTAssertEqual(m.page.count, 2)
+    XCTAssertEqual(m.page.items.count, count + 1)
+    XCTAssertGreaterThan(m.page.items.last!.box.minY, a4.height)
+  }
   func testObjectChangesAreFound() {
     let a = (0..<6).map { Item(kind: .rect, box: CGRect(x: $0, y: 0, width: 5, height: 5)) }
     XCTAssertTrue(PadTiles.changes(a, a).new.isEmpty)

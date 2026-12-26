@@ -444,6 +444,73 @@ import PDFKit
     expect(try Data(contentsOf: m.stickerFile) == junk)
     print("Eigene Sticker: Speichern, Neustart, Einfügen, Medienschutz und beschädigte Datei OK")
   }
+  // Several A4 sheets on one page: add, import, remove, change the paper, export, sync.
+  static func sheets(_ tmp: URL) throws {
+    let m = Board(root: tmp.appendingPathComponent("Blaetter"))
+    let mark = { (y: CGFloat) in Item(kind: .rect, box: CGRect(x: 100, y: y, width: 50, height: 50)) }
+    let h = a4.height
+    m.page = Sheet(name: "Mehrere", paper: .portrait, items: [mark(100)])
+    let (pages, id) = (m.lib.pages.count, m.page.id)
+    expect(m.page.sheets == nil && m.printRects(m.page) == [CGRect(origin: .zero, size: a4)])
+    let plain = String(data: try SyncBody(page: m.page).encoded(), encoding: .utf8)!
+    expect(plain.contains("\"v\":1") && !plain.contains("sheets"))
+    m.addSheet()
+    m.addSheet()
+    expect(m.page.count == 3 && m.lib.pages.count == pages && m.page.id == id)
+    m.page.items += [mark(h + 100), mark(2 * h + 100)]
+    let pdf = tmp.appendingPathComponent("Blaetter.pdf")
+    try m.exportPDF(pdf, [m.page])
+    expect(PDFDocument(url: pdf)?.pageCount == 3)
+    let body = try SyncBody(page: m.page).encoded()
+    expect(String(data: body, encoding: .utf8)!.contains("\"v\":3"))
+    expect(try SyncBody.decode(body).page == m.page)
+    // The same place on every sheet after a change of the format, and back.
+    let before = m.page
+    m.setPaper(.landscape)
+    expect(m.page.count == 3 && abs(m.page.items[2].box.minY - 2 * a4.width - 100) < 0.01)
+    m.setPaper(.portrait)
+    expect(zip(m.page.items, before.items).allSatisfy { abs($0.box.minY - $1.box.minY) < 0.01 })
+    m.setPaper(.free)
+    expect(m.page.sheets == nil && m.printRects(m.page).count == 1)
+    m.setPaper(.portrait)
+    expect(m.page.count == 3)
+    // Takes the sheet in view with its content, the next one moves up.
+    m.show(1)
+    expect(m.page.index(at: m.middle.y) == 1)
+    m.removeSheet()
+    expect(m.page.count == 2 && m.page.items.count == 2 && abs(m.page.items[1].box.minY - h - 100) < 0.01)
+    m.undo()
+    expect(m.page.count == 3 && m.page.items.count == 3)
+    // A PDF on the sheets of this page: after the content, an empty last sheet is used.
+    m.addSheet()
+    m.incoming = [PendingPDF(url: pdf, pageID: id, point: .zero)]
+    m.resolvePDF(.here)
+    expect(m.error == nil && m.page.id == id && m.lib.pages.count == pages && m.page.count == 6)
+    let parts = m.page.items.filter { $0.kind == .pdf }
+    expect(parts.map(\.index) == [1, 2, 3] && parts.allSatisfy(\.locked))
+    expect(zip(parts, 3...5).allSatisfy { m.page.rect($1).insetBy(dx: -0.1, dy: -0.1).contains($0.box) })
+    m.undo()
+    expect(m.page.count == 4)
+    // Or as one new page.
+    m.incoming = [PendingPDF(url: pdf, pageID: id, point: .zero)]
+    m.resolvePDF(.onePage)
+    expect(m.error == nil && m.lib.pages.count == pages + 1 && m.page.count == 3 && m.page.paper == .portrait)
+    expect(m.page.name == "Blaetter")
+    m.incoming = [PendingPDF(url: pdf, pageID: m.page.id, point: .zero)]
+    m.resolvePDF(.pages)
+    expect(m.lib.pages.count == pages + 4)
+    // Endless pages have no sheets, distributed ones keep theirs.
+    m.page = Sheet(paper: .free)
+    m.addSheet()
+    expect(m.page.sheets == nil)
+    var tag = CourseTag(account: "s|a", course: "k", staff: false, area: "student", owner: "a")
+    tag.fixed = true
+    m.page = Sheet(paper: .portrait)
+    m.page.course = CoursePage(tag: tag, loaded: 1)
+    m.addSheet()
+    expect(!m.readOnly && m.page.count == 1)
+    print("Mehrere Blätter je Seite OK")
+  }
   static func handwriting(_ tmp: URL) throws {
     let m = Board(root: tmp.appendingPathComponent("handschrift"))
     // Block letters, written like with a pen.
@@ -753,6 +820,7 @@ import PDFKit
     try changesSurviveCrash()
     try crop(tmp)
     try stickers(tmp)
+    try sheets(tmp)
     try handwriting(tmp)
     let undo = Board(root: tmp.appendingPathComponent("undo"))
     undo.edit { $0.items = [Item(kind: .rect, box: CGRect(x: 0, y: 0, width: 20, height: 20))] }
@@ -976,7 +1044,7 @@ import PDFKit
     precondition(linkDoc.page(at: 0)!.annotations.count == 1)
     print("Teilstückradierer, rotierter Strich und PDF-Link geprüft")
     let board = Board(root: tmp.appendingPathComponent("Mac05"))
-    try board.load(pdf, at: CGPoint(x: 270, y: 290), embedded: true)
+    try board.load(pdf, at: CGPoint(x: 270, y: 290), pdf: .object)
     precondition(board.lib.pages.count == 1 && board.page.items.count == 1)
     let media = board.page.items[0]
     precondition(media.media && media.pdfCount == 2 && !media.locked)

@@ -78,7 +78,7 @@ extension Board {
     var goal = middle
     if page.paper != .free {
       goal.x = min(max(goal.x, 0), page.paper.size.width)
-      goal.y = min(max(goal.y, 0), page.paper.size.height)
+      goal.y = min(max(goal.y, 0), page.size.height)
     }
     let group = sticker.items.count > 1 ? UUID() : nil
     let items = sticker.items.map { old in

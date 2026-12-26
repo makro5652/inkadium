@@ -14,8 +14,8 @@ struct BookSync: Codable, Equatable {
 }
 // One entry on the server. Raise the version when a new field must not get lost in older apps.
 struct SyncBody: Codable {
-  static let version = 2
-  var v = 1  // 2: a subpage. Everything else stays readable for older apps.
+  static let version = 3
+  var v = 1  // 2: a subpage. 3: several sheets. Everything else stays readable for older apps.
   var node: Node?, color: String?
   var page: Sheet?
   var card: Card?
@@ -25,7 +25,7 @@ struct SyncBody: Codable {
     let e = JSONEncoder()
     e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     var body = self
-    body.v = page?.parent == nil ? 1 : 2
+    body.v = page?.sheets != nil ? 3 : page?.parent != nil ? 2 : 1
     return try e.encode(body)
   }
   static func decode(_ data: Data) throws -> SyncBody {

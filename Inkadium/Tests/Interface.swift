@@ -627,6 +627,21 @@ import SwiftUI
     try await capture("Baum")
     window.setContentSize(NSSize(width: 960, height: 620))
     try await capture("Baum-schmal")
+    let sample = PendingPDF(
+      url: URL(fileURLWithPath: "../Testmaterial/Arbeitsblatt.pdf"), pageID: m.page.id, point: .zero)
+    let (lib, at, node, tool, selection) = (m.lib, m.current, m.place, m.tool, m.selection)
+    m.page = Sheet(book: m.page.book, name: "Mehrere Blätter", paper: .portrait, node: m.page.node)
+    m.addSheet()
+    m.incoming = [sample]
+    try await capture("Blaetter-schmal")
+    m.resolvePDF(.here)
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    try await capture("Blaetter")
+    window.setContentSize(NSSize(width: 960, height: 620))
+    m.incoming = []
+    m.lib = lib
+    m.go(at)
+    (m.place, m.tool, m.selection) = (node, tool, selection)
     window.setContentSize(NSSize(width: 1280, height: 860))
     // Names are typed in the row itself.
     func field(_ view: NSView) -> NSTextField? {

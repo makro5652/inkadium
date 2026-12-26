@@ -191,11 +191,24 @@ struct Sheet: Identifiable, Codable, Equatable {
   var off: [String]?
   var pdfText: String?
   var tint: String?, star: Bool?, tags: String?
+  var sheets: Int?  // A4 sheets below each other, nil: one.
   var extent: CGRect {
     items.filter { visible($0) && !$0.hidden && $0.kind != .frame }.reduce(CGRect.null) {
       $0.union($1.bounds)
     }
   }
+}
+// The sheets of an A4 page follow each other without a gap, so strokes may cross the edge.
+extension Sheet {
+  var count: Int {
+    get { max(1, sheets ?? 1) }
+    set { sheets = newValue > 1 ? newValue : nil }
+  }
+  var size: CGSize { CGSize(width: paper.size.width, height: paper.size.height * CGFloat(count)) }
+  func rect(_ i: Int) -> CGRect {
+    CGRect(origin: CGPoint(x: 0, y: CGFloat(i) * paper.size.height), size: paper.size)
+  }
+  func index(at y: CGFloat) -> Int { min(count - 1, max(0, Int(y / paper.size.height))) }
 }
 struct PageShare: Codable, Equatable {
   var account: String, course: String, section: String, remote: String, rev: Int, signature: String
@@ -500,7 +513,7 @@ final class Board: ObservableObject {
   func edit(_ f: (inout Sheet) -> Void) {
     var s = page
     f(&s)
-    if readOnly && (s.items != page.items || s.paper != page.paper || s.grid != page.grid) {
+    if readOnly && (s.items != page.items || s.paper != page.paper || s.sheets != page.sheets || s.grid != page.grid) {
       refuse()
       return
     }
@@ -632,7 +645,7 @@ final class Board: ObservableObject {
   }
   func fit() {
     let size = canvas?.bounds.size ?? CGSize(width: 900, height: 700)
-    var b = CGRect(origin: .zero, size: page.paper.size)
+    var b = CGRect(origin: .zero, size: page.size)
     if page.paper == .free {
       b = page.items.filter { page.visible($0) && (!privacy || !$0.hidden) }.reduce(CGRect.null) {
         $0.union($1.bounds)
