@@ -136,13 +136,13 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await visitor.js("dispatchEvent(new Event('hashchange'))");
   await visitor.see("gilt nicht oder ist abgelaufen", "#notice");
   // Pages from the app are pictures, with links between them.
-  const word = await teacher.js(`(async()=>{
+  const [word, single] = await teacher.js(`(async()=>{
     const call=async(op,d={})=>{const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Inkadium':'1'},body:JSON.stringify({op,api:2,...d})});const v=await r.json();if(!r.ok)throw Error(op+v.error);return v};
     const c=document.createElement('canvas');c.width=1240;c.height=1754;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#174';x.font='90px sans-serif';x.fillText('Propan',120,200);x.fillRect(120,240,600,8);
     const course=location.hash.slice(1).split('/')[0],page=(title,links=[])=>({course,kind:'page',title,parent,pages:[{title,image:c.toDataURL('image/png')}],links});
     const parent=(await call('createNode',{course,area:'library',kind:'section',title:'Gase'})).id;
     const a=(await call('createNode',page('Propan'))).id;await call('createNode',page('Butan',[{page:0,x:.1,y:.1,w:.5,h:.1,target:a}]));
-    return (await call('setCode',{id:parent,expires:Math.floor(Date.now()/1000)+600})).code})()`);
+    const expires=Math.floor(Date.now()/1000)+600;return (await call('setCode',{id:parent,expires})).code+' '+(await call('setCode',{id:a,expires})).code})()`).then((c) => c.split(" "));
   await visitor.open();
   await visitor.open("code#" + word);
   await visitor.until("document.querySelector('.sheet img')?.naturalWidth===1240");
@@ -153,6 +153,16 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await visitor.js("document.querySelector('.sheet a').click()");
   await visitor.see("Propan", "#view h1");
   assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
+  // One shared worksheet alone is large enough to read.
+  await visitor.open();
+  await visitor.open("code#" + single);
+  await visitor.until("document.querySelector('.sheet img')?.naturalWidth===1240");
+  assert.ok(await visitor.js("document.querySelector('.sheet').clientWidth>=1000"), "Ein geteiltes Blatt ist groß genug");
+  await visitor.shot("code-blatt");
+  await visitor.press("+ Größer");
+  assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
+  assert.ok(await visitor.js("(()=>{const b=document.querySelector('.sheets');return b.scrollLeft>10&&Math.abs(b.scrollWidth-b.clientWidth-2*b.scrollLeft)<4})()"), "Die Mitte bleibt im Bild");
+  await visitor.shot("code-blatt-gross");
   await teacher.press("Nutzer", "nav");
   await teacher.see("Ben Muster", "#hits");
   assert.equal(await teacher.js("!!document.querySelector('[data-form=createUser]')"), false);

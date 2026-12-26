@@ -244,9 +244,11 @@ async function go(page, close = true) {
   }
 }
 async function size(by) {
+  const box = $(".sheets"), middle = (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth;
   zoom = Math.min(4, Math.max(0.5, zoom * by));
   if (coded) widen();
   else if (doc || ed) await draw();
+  box.scrollLeft = middle * box.scrollWidth - box.clientWidth / 2;  // Cuts both edges alike, not only the right one.
 }
 async function center() {
   await size(1 / zoom);
