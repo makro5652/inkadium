@@ -289,6 +289,9 @@ summary:hover {
   grid-template-columns: 262px minmax(0, 1fr);
   gap: 26px;
 }
+.grid:has(> aside[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
 aside {
   position: sticky;
   top: 14px;

@@ -187,6 +187,7 @@ function widen() {
   const box = $(".sheets");
   for (const s of box.querySelectorAll(".sheet")) s.style.width = Math.min(box.clientWidth, 1000) * zoom + "px";
 }
+addEventListener("resize", () => coded && $(".sheets .sheet") && widen());
 const step = (by) => {
   const next = sorted[sorted.indexOf(cur) + by];
   if (next) go(next);

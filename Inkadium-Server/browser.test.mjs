@@ -124,6 +124,12 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   assert.ok((await visitor.text()).includes("sichtbar bis") || (await visitor.text()).includes("SICHTBAR BIS"));
   assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
   await visitor.shot("code-besuch");
+  // A single page has no list beside it and gets the whole width, also when it is enlarged.
+  await cmd("browsingContext.setViewport", { context: visitor.context, viewport: { width: 1300, height: 900 } });
+  await visitor.press("+ Größer");
+  assert.ok(await visitor.js("document.querySelector('.sheets').clientWidth>1000"), "Die Seite nutzt die Breite");
+  assert.ok(await visitor.js("document.documentElement.scrollWidth<=innerWidth"));
+  await visitor.shot("code-besuch-breit");
   await teacher.press("Code aktiv …");
   await teacher.js("document.querySelector('dialog [name=end]').checked=true");
   await teacher.press("Übernehmen", "dialog");
