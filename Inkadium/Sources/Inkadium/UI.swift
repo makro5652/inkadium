@@ -724,7 +724,7 @@ struct Desk: View {
           }
           Divider().frame(height: 22).padding(.horizontal, 4)
           Menu(m.autoShapes ? "Formen ✓" : "Formen") {
-            Toggle("Freihand erkennen", isOn: $m.autoShapes)
+            Toggle("Auch ohne Stillhalten erkennen", isOn: $m.autoShapes)
             ForEach([Tool.triangle, .square, .pentagon, .hexagon], id: \.self) { shape in
               Button(shape.rawValue) { m.tool = shape }
             }
@@ -897,7 +897,7 @@ struct Desk: View {
         }
         Text("mm")
       }
-      Toggle("Formen erkennen", isOn: $m.autoShapes)
+      Toggle("Formen auch ohne Stillhalten erkennen", isOn: $m.autoShapes)
       Toggle(penPressure, isOn: $m.pressure).onChange(of: m.pressure) { _, value in
         m.ink.pressure = value
       }

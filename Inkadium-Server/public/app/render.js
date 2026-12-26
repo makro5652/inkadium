@@ -179,6 +179,11 @@ const outline = (t) =>
       if (isStroke(t)) new StrokeCurve(pts).trace(path);
       else pts.forEach((a, i) => (i ? path.lineTo(...a) : path.moveTo(...a)));
       if (pts.length === 1 || (pts.length === 2 && p[0] === q[0] && p[1] === q[1])) path.lineTo(p[0] + 0.01, p[1]);
+      if (t.kind === "Linie" && t.value === "Koordinatensystem" && pts.length === 12) {
+        const [x, y] = [pts[1], pts[8]];
+        for (const [e, a, b, c, d] of [[x, -11, 13, -2, 24], [x, -2, 13, -11, 24], [y, -23, 2, -18, 10], [y, -13, 2, -21, 17]])
+          path.moveTo(e[0] + a, e[1] + b), path.lineTo(e[0] + c, e[1] + d);
+      }
       if (t.kind === "Pfeil") {
         const a = Math.atan2(q[1] - p[1], q[0] - p[0]), l = Math.max(12, t.ink.width * 4);
         for (const d of [-0.48, 0.48]) path.moveTo(...q), path.lineTo(q[0] - l * Math.cos(a + d), q[1] - l * Math.sin(a + d));

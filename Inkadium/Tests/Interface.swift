@@ -747,6 +747,30 @@ import SwiftUI
     precondition(m.page.items.count == count + 5)
     precondition(Set(m.page.items.map(\.id)).count == m.page.items.count)
     m.symmetry = "Aus"
+    // Holding the pen still turns the stroke into a shape. Pulling on resizes it, lifting off keeps it.
+    let brush = (m.tool, m.ink, m.autoShapes)
+    m.tool = .pen
+    m.ink = Ink()
+    m.autoShapes = false
+    func ring(_ i: Int) -> CGPoint {
+      let a = Double(i) / 40 * 2 * .pi
+      return CGPoint(x: 200 + 60 * cos(a), y: 200 + 60 * sin(a))
+    }
+    for (hold, pull) in [(false, 0.0), (true, 0), (true, 60)] {
+      canvas.mouseDown(with: event(.leftMouseDown, ring(0).x, ring(0).y))
+      for i in 1...40 { canvas.mouseDragged(with: event(.leftMouseDragged, ring(i).x, ring(i).y)) }
+      if hold { try await Task.sleep(nanoseconds: 700_000_000) }
+      precondition((canvas.draft?.kind == .oval) == hold)
+      if pull > 0 { canvas.mouseDragged(with: event(.leftMouseDragged, 260 + pull, 200)) }
+      canvas.mouseUp(with: event(.leftMouseUp, 260 + pull, 200))
+      let made = m.page.items.removeLast()
+      precondition(made.kind == (hold ? .oval : .pen))
+      if hold {
+        let wide = made.box.width * m.scale
+        precondition(abs(wide - (pull > 0 ? 240 : 120)) < 8, "Breite \(wide)")
+      }
+    }
+    (m.tool, m.ink, m.autoShapes) = brush
     func middle(_ type: CGEventType, _ x: Double, _ y: Double) -> NSEvent {
       NSEvent(
         cgEvent: CGEvent(

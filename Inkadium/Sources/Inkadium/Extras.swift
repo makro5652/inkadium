@@ -161,25 +161,7 @@ extension Board {
     t.finish()
     insert(t)
   }
-  func axes() {
-    let p = middle
-    var lines = [Item]()
-    func line(_ a: CGPoint, _ b: CGPoint, _ arrow: Bool) {
-      var t = Item(kind: arrow ? .arrow : .line, ink: ink, points: [a, b])
-      t.finish()
-      lines.append(t)
-    }
-    line(CGPoint(x: p.x - 145, y: p.y), CGPoint(x: p.x + 145, y: p.y), true)
-    line(CGPoint(x: p.x, y: p.y + 145), CGPoint(x: p.x, y: p.y - 145), true)
-    for i in -6...6 where i != 0 {
-      let d = CGFloat(i * 20)
-      line(CGPoint(x: p.x + d, y: p.y - 4), CGPoint(x: p.x + d, y: p.y + 4), false)
-      line(CGPoint(x: p.x - 4, y: p.y + d), CGPoint(x: p.x + 4, y: p.y + d), false)
-    }
-    edit { $0.items += lines }
-    tool = .select
-    selection = Set(lines.map { $0.id })
-  }
+  func axes() { insert(Item.axes(at: middle, ink)) }
 }
 extension Board {
   static let types: [String: [Tool]] = [

@@ -73,6 +73,9 @@ final class Canvas: NSView {
   var cropGrip: CropGrip?
   var hovered: UUID?, reopen: (UUID, NSRange)?
   var trail = LaserTrail()
+  // The shape a stroke became because the pen was held still, and where that was.
+  var snapped: (shape: Item, at: CGPoint)?
+  private var rest: Timer?, restAt = CGPoint.zero
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
     moving = [Item](), resizing = false, space = false, panning = false, erasing = false
   #if !os(macOS)
@@ -304,7 +307,7 @@ final class Canvas: NSView {
     }
     if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
       if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
-      if m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
+      if snapped == nil && m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
       paint.drafting = true
       defer { paint.drafting = false }
       for var item in t.reflected(mirrorMode, around: symmetryCenter) {
@@ -312,7 +315,7 @@ final class Canvas: NSView {
         paint.draw(item)
       }
     }
-    if !forClass, shift {
+    if !forClass, shift, snapped == nil {
       var angle: CGFloat?
       if let t = draft, t.kind == .line || t.kind == .arrow, let q = t.points.last, q != start {
         angle = atan2(q.y - start.y, q.x - start.x)
@@ -583,12 +586,16 @@ final class Canvas: NSView {
     } else if marquee != nil {
       marquee = dragRect(p)
     } else if draft != nil {
-      if let n = m.tool.sides {
+      if snapped != nil {
+        last = pos
+        draft = resized(p)
+      } else if let n = m.tool.sides {
         draft = Polygons.outline(n, start, p, m.ink)
       } else if draft!.isStroke {
         last = pos
         draft!.points.append(p)
         draft?.tiltWidths?.append(inputStrength(e))
+        awaitRest(pos)
       } else if [.line, .arrow].contains(draft!.kind) {
         last = pos
         draft!.points = [start, shift ? AngleGuide.endpoint(from: start, to: p) : p]
@@ -610,7 +617,7 @@ final class Canvas: NSView {
   #if os(macOS)
   override func flagsChanged(with event: NSEvent) {
     shift = event.modifierFlags.contains(.shift)
-    if draft?.kind == .line || draft?.kind == .arrow {
+    if snapped == nil, draft?.kind == .line || draft?.kind == .arrow {
       let p = world(last)
       draft?.points = [start, shift ? AngleGuide.endpoint(from: start, to: p) : p]
     }
@@ -643,7 +650,33 @@ final class Canvas: NSView {
     follow = timer
     RunLoop.main.add(timer, forMode: .common)
   }
+  // Holding the pen still at the end of a stroke turns it into the shape it looks like.
+  private func awaitRest(_ pos: CGPoint) {
+    guard rest == nil || hypot(pos.x - restAt.x, pos.y - restAt.y) > 4 else { return }
+    rest?.invalidate()
+    restAt = pos
+    let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in self?.snapShape() }
+    rest = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+  private func snapShape() {
+    guard var t = draft, t.kind == .pen, t.ink.tip == nil, !shift, snapped == nil, m.annotated == nil else { return }
+    t.finish()
+    t.recognizeShape()
+    guard t.kind != .pen else { return }
+    let p = world(last)
+    draft = t.stretched(from: p, to: p)
+    snapped = (draft!, p)
+    needsDisplay = true
+  }
+  // Lifting the pen trembles a little and must not change the size.
+  private func resized(_ p: CGPoint) -> Item? {
+    snapped.map { hypot(p.x - $0.at.x, p.y - $0.at.y) * m.scale < 5 ? $0.shape : $0.shape.stretched(from: $0.at, to: p) }
+  }
   func cancelInput() {
+    rest?.invalidate()
+    rest = nil
+    snapped = nil
     follow?.invalidate()
     follow = nil
     grab = nil
@@ -714,7 +747,9 @@ final class Canvas: NSView {
       return
     }
     if var t = draft {
-      if let n = m.tool.sides {
+      if let shape = resized(p) {
+        t = shape
+      } else if let n = m.tool.sides {
         t = Polygons.outline(n, start, p, m.ink)
       } else if t.kind == .line || t.kind == .arrow {
         guard p != start else { return }

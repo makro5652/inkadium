@@ -403,22 +403,39 @@ const force = (e) => Math.max(0.2, Math.min(1.65, e.pressure * 1.5 + 0.15));
 function stroke(e, p) {
   const kind = board.tool, slot = T.ink(), k = { ...slot, width: slot.width * T.factor(kind) };
   const pressed = kind === "Stift" && slot.pressure && e.pointerType === "pen";
-  let points = [p], widths = [force(e)], straight = false, cached;
-  const build = () =>
-    (cached ??= g.mirrored(finish(g.make(kind, [[0, 0], [0, 0]], { points: points.length > 1 ? points : [p, [p[0] + 0.01, p[1]]], ink: k, ...(pressed ? { tiltWidths: points.length > 1 ? widths : [widths[0], widths[0]] } : {}) })), board.mirror, middleOf()));
+  let points = [p], widths = [force(e)], straight = false, cached, shape = null, grab = p, at = p, timer, spot = null;
+  const raw = () => finish(g.make(kind, [[0, 0], [0, 0]], { points: points.length > 1 ? points : [p, [p[0] + 0.01, p[1]]], ink: k, ...(pressed ? { tiltWidths: points.length > 1 ? widths : [widths[0], widths[0]] } : {}) }));
+  // Lifting the pen trembles a little and must not change the size.
+  const sized = () => (g.dist(grab, at) * view.z < 5 ? shape : g.stretched(shape, grab, at));
+  const build = () => (cached ??= g.mirrored(shape ? sized() : raw(), board.mirror, middleOf()));
+  // Holding the pen still at the end of a stroke turns it into the shape it looks like.
+  const rest = () => {
+    const t = raw(), found = straight || k.tip ? t : g.recognized(t);
+    if (found === t) return;
+    [shape, grab, at, cached] = [found, points.at(-1), points.at(-1), null];
+    redraw();
+  };
   return {
     many: true, items: build,
     move(q, m) {
-      straight = m.shiftKey;
       cached = null;
+      if (shape) return (at = q);
+      straight = m.shiftKey;
+      if (!spot || g.dist(q, spot) * view.z > 4) {
+        spot = q;
+        clearTimeout(timer);
+        timer = setTimeout(rest, 500);
+      }
       if (straight) return (points = [p, g.straight(p, q)]), (widths = [widths[0], widths[0]]);
       if (g.dist(q, points.at(-1)) * view.z < 0.7) return;
       points.push(q);
       widths.push(force(m));
     },
+    cancel: () => clearTimeout(timer),
     end() {
+      clearTimeout(timer);
       cached = null;
-      T.add(build().map((t) => (board.recognize ? g.recognized(t) : t)), { choose: false });
+      T.add(build().map((t) => (board.recognize && !shape ? g.recognized(t) : t)), { choose: false });
     },
   };
 }

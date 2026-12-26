@@ -410,12 +410,17 @@ extension Desk {
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
       .frame(width: 44, height: 44).help(title).accessibilityLabel(title)
   }
+  @ViewBuilder var placedShapes: some View {
+    menuRow("Raute", "diamond") { m.polygon("Raute") }
+    menuRow("Parallelogramm", "skew") { m.polygon("Parallelogramm") }
+    menuRow("Koordinatensystem", "chart.xyaxis.line") { m.axes() }
+  }
   var shapeMenu: some View {
     let shapes = [Tool.line, .arrow, .rect, .oval, .triangle, .square, .pentagon, .hexagon]
     return toolMenu(
       "Formen", shapes.contains(m.tool) ? m.tool.icon : "square.on.circle", shapes.contains(m.tool)
     ) {
-      Toggle("Freihand erkennen", isOn: $m.autoShapes)
+      Toggle("Auch ohne Stillhalten erkennen", isOn: $m.autoShapes)
       Divider()
       ForEach(shapes, id: \.self) { t in
         Button {
@@ -424,8 +429,7 @@ extension Desk {
           Label(t.rawValue, systemImage: t.icon)
         }
       }
-      ForEach(["Raute", "Parallelogramm"], id: \.self) { s in Button(s) { m.polygon(s) } }
-      Button("Koordinatensystem") { m.axes() }
+      placedShapes
     }
   }
   var insertMenu: some View {

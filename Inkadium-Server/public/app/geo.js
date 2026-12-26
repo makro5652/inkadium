@@ -159,10 +159,9 @@ export function polygon(n, a, b, ink) {
 export function shape(name, [x, y], ink) {
   const at = (list) => list.map(([a, b]) => [x + a, y + b]);
   if (name === "Koordinatensystem") {
-    const lines = [path("Pfeil", at([[-145, 0], [145, 0]]), ink), path("Pfeil", at([[0, 145], [0, -145]]), ink)];
-    for (let i = -6; i <= 6; i++)
-      if (i) lines.push(path("Linie", at([[i * 20, -4], [i * 20, 4]]), ink), path("Linie", at([[-4, i * 20], [4, i * 20]]), ink));
-    return lines;
+    // One line in a single stroke, like the app draws it. The letters come with the drawing.
+    const points = at([[-140, 0], [140, 0], [129, -6], [140, 0], [129, 6], [140, 0], [0, 0], [0, 140], [0, -140], [-6, -129], [0, -140], [6, -129]]);
+    return [{ ...path("Linie", points, { ...ink, enabled: false }), value: name }];
   }
   const p = name === "Raute" ? [[0, -65], [85, 0], [0, 65], [-85, 0]] : [[-40, -45], [90, -45], [40, 45], [-90, 45]];
   return [path("Stift", at([...p, p[0]]), { ...ink, enabled: false })];
@@ -350,6 +349,15 @@ export function recognized(t) {
   const off = (f) => norm.reduce((s, p) => s + Math.abs(f(p) - 1), 0) / norm.length;
   const [oval, rect] = [off(([x, y]) => Math.hypot(x, y)), off(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))];
   return Math.min(oval, rect) < 0.11 ? { ...plain, kind: oval < rect ? "Ellipse" : "Rechteck", points: [] } : t;
+}
+
+// A recognised shape while the pen stays down: the end of a line follows, everything else grows from its middle.
+export function stretched(t, a, b) {
+  const [[x, y], [w, h]] = t.box, world = t.points.map((p) => [p[0] + x, p[1] + y]);
+  if (t.kind === "Linie" && world.length === 2) return finish({ ...t, points: [world[0], [world[1][0] + b[0] - a[0], world[1][1] + b[1] - a[1]]] });
+  const c = [x + w / 2, y + h / 2], f = Math.max(0.05, dist(b, c) / Math.max(1, dist(a, c)));
+  const next = { ...t, box: [[c[0] - (w / 2) * f, c[1] - (h / 2) * f], [w * f, h * f]] };
+  return world.length ? finish({ ...next, points: world.map((p) => [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f]) }) : next;
 }
 
 // MARK: Cropping

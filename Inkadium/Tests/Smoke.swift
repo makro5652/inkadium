@@ -1139,6 +1139,26 @@ import PDFKit
     ring.finish()
     ring.recognizeShape()
     precondition(ring.kind == .oval)
+    // The coordinate system is one object. Its letters lie inside its box, so nothing is cut off.
+    let axes = Item.axes(at: CGPoint(x: 200, y: 200), Ink())
+    let frame = CGRect(origin: .zero, size: axes.box.size)
+    precondition(axes.axesLetters.count == 4 && axes.axesLetters.joined().allSatisfy(frame.contains))
+    precondition(axes.closedPath == nil && abs(axes.box.midX - 200) < 0.01 && abs(axes.box.midY - 200) < 0.01)
+    let side = Item.axes(at: .zero, Ink()).stretched(from: CGPoint(x: 100, y: 0), to: CGPoint(x: 50, y: 0))
+    precondition(abs(side.box.width - (axes.box.width / 2 + 1.25)) < 0.01)
+    let picture = NSImage(size: CGSize(width: 760, height: 380), flipped: true) { r in
+      NSColor.white.setFill()
+      r.fill()
+      Paint(tmp).draw(axes)
+      var turned = axes
+      turned.box.origin.x += 360
+      turned.sx = 0.7
+      turned.angle = 0.3
+      Paint(tmp).draw(turned)
+      return true
+    }
+    try NSBitmapImageRep(data: picture.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+      .write(to: URL(fileURLWithPath: "../../work/Achsen.png"))
     let root8 = tmp.appendingPathComponent("Navigation")
     let nav = Board(root: root8)
     nav.lib.pages = (0..<1000).map {

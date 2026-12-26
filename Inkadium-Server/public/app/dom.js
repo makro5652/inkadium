@@ -20,6 +20,8 @@ const paths = {
   undo: "M9 6L4 10l5 4M4 10h10a5 5 0 0 1 0 10h-3", redo: "M15 6l5 4-5 4M20 10H10a5 5 0 0 0 0 10h3", search: "M10.5 4a6.5 6.5 0 1 0 .1 0M15.5 15.5L21 21",
   screen: "M3 5h18v12H3zM9 21h6M12 17v4", more: "M12 3a9 9 0 1 0 .1 0M8 12h.01M12 12h.01M16 12h.01", select: "M7 3l11 11h-6l-2 6z", lasso: "M12 5c5 0 8 2 8 5s-3 5-8 5-8-2-8-5 3-5 8-5M8 14c-2 2 0 4 2 3s1-3-1-3-1 5-4 6",
   hand: "M8 12V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v9a6 6 0 0 1-11 3l-3-5a1.5 1.5 0 0 1 2.5-1.5L8 14",
+  Linie: "M5 19L19 5", Pfeil: "M5 19L19 5M10 5h9v9", Rechteck: "M3 6h18v12H3z", Ellipse: "M3 12a9 6 0 1 0 18 0a9 6 0 1 0-18 0", Dreieck: "M12 4l9 16H3z", Quadrat: "M5 5h14v14H5z",
+  Fünfeck: "M12 3l9 7-3.5 10.5h-11L3 10z", Sechseck: "M7 4h10l5 8-5 8H7l-5-8z", Raute: "M12 3l8 9-8 9-8-9z", Parallelogramm: "M8 6h13l-5 12H3z", Koordinatensystem: "M3 12h18M18 9l3 3-3 3M12 21V3M9 6l3-3 3 3",
   marker: "M5 20h14M9 15l-2 2h4l8-9-3-3-8 8zM14 7l3 3", eraser: "M4 14l9-9 6 6-9 9H8zM8 10l6 6", shapes: "M9 3a6 6 0 1 0 .1 0M10 10h11v11H10z", insert: "M12 3a9 9 0 1 0 .1 0M12 8v8M8 12h8",
   laser: "M12 5a7 7 0 1 0 .1 0M12 2v6M12 16v6M2 12h6M16 12h6", brush: "M20 4c-5 2-8 5-10 9l2 2c4-2 6-5 8-11M9 14c-3 0-3 3-5 5 3 1 7 1 7-3", ball: "M4 20l3-1L19 7l-2-2L5 17z",
   felt: "M6 20l2-6 8-10 4 4-10 8zM8 14l3 3", close: "M6 6l12 12M18 6L6 18", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7", up: "M6 15l6-6 6 6", star: "M12 4l2.4 5.2 5.6.7-4.1 3.9 1.1 5.7-5-2.8-5 2.8 1.1-5.7L4 9.9l5.6-.7z",

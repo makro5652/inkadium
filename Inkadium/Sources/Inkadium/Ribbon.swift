@@ -254,11 +254,9 @@ extension Desk {
       ForEach(
         [Tool.line, .arrow, .rect, .oval, .triangle, .square, .pentagon, .hexagon], id: \.self
       ) { t in
-        Button(t.rawValue) { m.tool = t }
+        menuRow(t.rawValue, t.icon) { m.tool = t }
       }
-      ForEach(["Raute", "Parallelogramm"], id: \.self) { s in Button(s) { m.polygon(s) }
-      }
-      Button("Koordinatensystem") { m.axes() }
+      placedShapes
     }
     tile("waveform", "Audio") { m.choose(.audio) }
     tile(m.recording ? "stop.circle.fill" : "mic", "Aufnahme") { m.record() }

@@ -25,7 +25,7 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
     const [x, y] = JSON.parse(await p.js("JSON.stringify((r=>[r.left,r.top])(document.querySelector('.stage').getBoundingClientRect()))"));
     const at = ([a, b]) => ({ x: Math.round(x + a), y: Math.round(y + b) });
     await cmd("input.performActions", { context: p.context, actions: [{ type: "pointer", id: "m", actions: [
-      { type: "pointerMove", ...at(points[0]) }, { type: "pointerDown", button: 0 }, ...points.slice(1).map((q) => ({ type: "pointerMove", ...at(q), duration: 60 })), { type: "pointerUp", button: 0 }] }] });
+      { type: "pointerMove", ...at(points[0]) }, { type: "pointerDown", button: 0 }, ...points.slice(1).map((q) => (typeof q === "number" ? { type: "pause", duration: q } : { type: "pointerMove", ...at(q), duration: 60 })), { type: "pointerUp", button: 0 }] }] });
   };
   // The overview lists every synced notebook, without a picture view, and opens the chosen one here.
   const second = crypto.randomUUID();
@@ -73,12 +73,28 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await cmd("input.performActions", { context: p.context, actions: [{ type: "key", id: "k", actions: [..."Kraft\uE006Weg"].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }]) }] });
   await p.js("[...document.querySelectorAll('.float button')].find(b=>b.textContent==='Fertig').click()");
   await saved();
+  // Holding the pen still turns the stroke into a shape, pulling on makes it bigger.
+  await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
+  const square = [[500, 300], [550, 301], [600, 300], [601, 350], [600, 400], [550, 401], [500, 400], [501, 350], [500, 303]];
+  await draw(...square);
+  await draw(...square, 800);
+  await draw(...square, 800, [450, 253]);
+  await p.js("document.querySelector('[aria-label=Formen]').click()");
+  await p.until("document.querySelector('.menu')");
+  await p.shot("app-formen");
+  await p.js("[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim()==='Koordinatensystem').click()");
+  await p.until("document.querySelector('.saved').textContent==='Sichere …'");
+  await saved();
   await p.shot("app-hell");
   await p.js("location.reload()");
   await p.until("document.querySelector('.bookhead')?.innerText.includes('Physik')");
   const list = (await p.call("books")).books.find((b) => b.title === "Physik");
   const [physik] = await load(list);
   assert.ok(physik.body.page.items.some((x) => x.value === "Kraft\nWeg"));
+  const [free, held, pulled, axes, ...rest] = physik.body.page.items.slice(-4);
+  assert.deepEqual([free, held, pulled, axes].map((x) => x.kind), ["Stift", "Linie", "Linie", "Linie"]);
+  assert.ok(Math.abs(pulled.box[1][0] / held.box[1][0] - 2) < 0.1, "doppelt so breit");
+  assert.deepEqual([axes.value, axes.points.length, rest.length], ["Koordinatensystem", 12, 0]);
   assert.equal((await load(list, "order")).length, 1);
   // Subpages through the menu of a row: create, nest, fold, move up, delete the page above.
   const indents = () => p.js("[...document.querySelectorAll('.tree .page')].map(r=>r.style.marginLeft).join()");

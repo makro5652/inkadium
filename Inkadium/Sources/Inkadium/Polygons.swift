@@ -1,5 +1,52 @@
 import SwiftUI
 
+// A coordinate system is one line in a single stroke, so it moves, turns and stretches as a whole.
+// Only the letters x and y are drawn in addition. Older versions show the line without them.
+extension Item {
+  static let axesMark = "Koordinatensystem"
+  static func axes(at c: CGPoint, _ style: Ink) -> Item {
+    let path: [(CGFloat, CGFloat)] = [
+      (-140, 0), (140, 0), (129, -6), (140, 0), (129, 6), (140, 0), (0, 0),
+      (0, 140), (0, -140), (-6, -129), (0, -140), (6, -129),
+    ]
+    var t = Item(
+      kind: .line, ink: style, points: path.map { CGPoint(x: c.x + $0.0, y: c.y + $0.1) }, value: axesMark)
+    t.ink.enabled = false
+    t.ink.tip = nil
+    t.finish()
+    return t
+  }
+  // The strokes of the letters, in the coordinates of the points.
+  var axesLetters: [[CGPoint]] {
+    guard kind == .line, value == Self.axesMark, points.count == 12 else { return [] }
+    let (x, y) = (points[1], points[8])
+    func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x + dx, y: p.y + dy) }
+    return [
+      [at(x, -11, 13), at(x, -2, 24)], [at(x, -2, 13), at(x, -11, 24)],
+      [at(y, -23, 2), at(y, -18, 10)], [at(y, -13, 2), at(y, -21, 17)],
+    ]
+  }
+  // A recognised shape while the pen stays down: the end of a line follows, everything else grows from its middle.
+  func stretched(from a: CGPoint, to b: CGPoint) -> Item {
+    var t = self
+    let world = points.map { CGPoint(x: $0.x + box.minX, y: $0.y + box.minY) }
+    if kind == .line, world.count == 2 {
+      t.points = [world[0], CGPoint(x: world[1].x + b.x - a.x, y: world[1].y + b.y - a.y)]
+      t.finish()
+      return t
+    }
+    let c = box.center
+    let f = max(0.05, Polygons.distance(b, c) / max(1, Polygons.distance(a, c)))
+    t.box = CGRect(
+      x: c.x - box.width / 2 * f, y: c.y - box.height / 2 * f, width: box.width * f, height: box.height * f)
+    if !world.isEmpty {
+      t.points = world.map { CGPoint(x: c.x + ($0.x - c.x) * f, y: c.y + ($0.y - c.y) * f) }
+      t.finish()
+    }
+    return t
+  }
+}
+
 enum Polygons {
   static func distance(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
   static func regular(_ n: Int, _ center: CGPoint, _ radius: Double, _ phase: Double) -> [CGPoint] {
