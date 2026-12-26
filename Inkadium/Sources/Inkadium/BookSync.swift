@@ -90,6 +90,8 @@ struct SyncDot: View {
     guard let board, let school, online else { return [:] }
     return (board.lib.sync ?? [:]).filter { $0.value.account == school.account }
   }
+  var all: Bool { online && board?.lib.syncAll != nil && board?.lib.syncAll == school?.account }
+  private var denied = Set<String>(), listed = Date.distantPast
 
   // MARK: When
 
@@ -145,7 +147,7 @@ struct SyncDot: View {
     static let wake = "de.tafelwerk.inkadium.abgleich"
     // The system decides when, at the earliest after a quarter of an hour.
     static func plan() {
-      guard current?.active.isEmpty == false else { return }
+      guard let current, current.all || !current.active.isEmpty else { return }
       let request = BGAppRefreshTaskRequest(identifier: wake)
       request.earliestBeginDate = Date(timeIntervalSinceNow: 900)
       try? BGTaskScheduler.shared.submit(request)
@@ -163,9 +165,9 @@ struct SyncDot: View {
   func tick() {
     look()
     #if os(macOS)
-      stayAlert(!active.isEmpty)
+      stayAlert(all || !active.isEmpty)
     #endif
-    guard let board, !running, !halted, !active.isEmpty, idle else { return }
+    guard let board, !running, !halted, all || !active.isEmpty, idle else { return }
     if board.generation != seen {
       seen = board.generation
       changedAt = .now
@@ -182,7 +184,7 @@ struct SyncDot: View {
   // The app is about to be suspended, or is back.
   func hurry() {
     checked = .distantPast
-    guard !active.isEmpty else { return }
+    guard all || !active.isEmpty else { return }
     let end = awake()
     Task {
       await run()
@@ -210,6 +212,8 @@ struct SyncDot: View {
     if again {
       halted = false
       refused = []
+      denied = []
+      listed = .distantPast
       if pictureFailed != nil { pictured = -1 }
     }
     defer {
@@ -224,6 +228,7 @@ struct SyncDot: View {
       end()
     }
     do {
+      try await join()
       let start = board.generation
       for _ in 0..<5 {
         try await fetch()
@@ -258,12 +263,57 @@ struct SyncDot: View {
     used = (d["used"] as? NSNumber)?.doubleValue ?? 0
     quota = (d["quota"] as? NSNumber)?.doubleValue ?? 0
   }
+  // Also takes over notebooks that belonged to another account so far. Their copy there stays as it is.
+  func turnAll(_ on: Bool) async throws {
+    guard let board, let school, online, !board.damaged else { return }
+    board.lib.syncAll = on ? school.account : nil
+    if on {
+      board.lib.syncOff = nil
+      board.lib.sync = board.lib.sync?.filter { $0.value.account == school.account }
+    }
+    board.changed()
+    await run()
+    try await refresh()
+  }
+  // Switches on what is missing: new notebooks of this device at once, those of others now and then.
+  private func join() async throws {
+    guard all, let board, let school, !board.damaged, school.allows("sync") else { return }
+    func missing(_ id: String) -> Bool {
+      board.lib.sync?[id] == nil && board.lib.syncOff?.contains(id) != true && !denied.contains(id)
+    }
+    let o = board.outline
+    var list = (board.lib.nodes ?? []).filter { $0.kind == .book && $0.course == nil && o.shelf($0.id)?.id == $0.id }
+      .map { (id: key($0.id), title: $0.title) }
+    if Date.now.timeIntervalSince(listed) > 300 {
+      remote = try await school.call("books").rows("books")
+      listed = .now
+    }
+    let here = Set(list.map(\.id))
+    list += remote.map { (id: $0.text("id").uppercased(), title: $0.text("title")) }.filter { !here.contains($0.id) }
+    list.removeAll { !missing($0.id) }
+    guard !list.isEmpty else { return }
+    try keepSafe(board)
+    for (id, title) in list {
+      do {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let d = try await school.call("bookOn", ["book": id.lowercased(), "title": name.isEmpty ? "Ohne Titel" : String(name.prefix(300))])
+        guard let born = d["born"] as? Int else { throw SchoolError("Serverantwort ungültig.") }
+        // Switched meanwhile by hand.
+        guard all, missing(id) else { continue }
+        board.lib.sync = (board.lib.sync ?? [:]).merging([id: BookSync(account: school.account, born: born)]) { old, _ in old }
+        board.changed()
+      } catch let error where SchoolError.refused(error) {
+        denied.insert(id)  // No room in the plan. The others still go.
+      }
+    }
+  }
   func turnOn(_ id: UUID, _ title: String) async throws {
     guard let board, let school, !board.damaged else { return }
     try keepSafe(board)
     let d = try await school.call("bookOn", ["book": key(id).lowercased(), "title": title])
     guard let born = d["born"] as? Int else { throw SchoolError("Serverantwort ungültig.") }
     board.lib.sync = (board.lib.sync ?? [:]).merging([key(id): BookSync(account: school.account, born: born)]) { $1 }
+    board.lib.syncOff?.removeAll { $0 == key(id) }
     board.changed()
     await run()
     try await refresh()
@@ -272,6 +322,7 @@ struct SyncDot: View {
     guard let board, let school else { return }
     if everywhere { _ = try await school.call("bookOff", ["book": key(id).lowercased()]) }
     board.lib.sync?[key(id)] = nil
+    board.lib.syncOff = (board.lib.syncOff ?? []) + [key(id)]
     if board.lib.sync?.isEmpty == true { board.lib.sync = nil }
     board.changed()
     try await refresh()
@@ -323,6 +374,7 @@ struct SyncDot: View {
     for id in gone {
       let title = board.lib.nodes?.first { $0.id.uuidString == id }?.title
       board.lib.sync?[id] = nil
+      board.lib.syncOff = (board.lib.syncOff ?? []) + [id]
       if let title { board.notice = "„\(title)“ wird nicht mehr abgeglichen. Es bleibt auf diesem Gerät" }
       board.changed()
     }
@@ -406,7 +458,7 @@ struct SyncDot: View {
     var own = board.generation
     let states = active
     let scan = scan
-    var list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
+    let list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
       let o = Outline(lib)
       var list = [Outgoing]()
       for (book, state) in states {
@@ -428,21 +480,26 @@ struct SyncDot: View {
       return list.sorted { ($0.book, $0.rank, $0.id.uuidString) < ($1.book, $1.rank, $1.id.uuidString) }
     }.value.filter { $0.media.isDisjoint(with: refused) }
     guard !list.isEmpty else { return true }
-    let known = try await upload(list.reduce(into: Set<String>()) { $0.formUnion($1.media) })
-    // Without room for new media everything else still goes out.
-    list.removeAll { !$0.media.isDisjoint(with: refused) }
     let folder = bases(board)
     var clean = true
     var rest = list[...]
     var sent = 0
     while let first = rest.first {
       // A few megabytes at a time, one notebook after the other.
-      var size = 0
-      let part = rest.prefix { e in
+      // Media go right before their pages, so that nothing has to wait for all of them.
+      var (size, media) = (0, Set<String>())
+      var part = Array(rest.prefix { e in
         size += e.body?.count ?? 0
-        return e.book == first.book && (size < 6_000_000 || e.id == first.id)
-      }.prefix(1000)
+        media.formUnion(e.media)
+        return e.book == first.book && (size < 6_000_000 && media.count <= 40 || e.id == first.id)
+      }.prefix(1000))
       rest = rest.dropFirst(part.count)
+      sent += part.count
+      let known = try await upload(
+        part.reduce(into: Set<String>()) { $0.formUnion($1.media) }, "Seiten werden gesendet · \(sent) von \(list.count)")
+      // Without room for new media everything else still goes out.
+      part.removeAll { !$0.media.isDisjoint(with: refused) }
+      if part.isEmpty { continue }
       let title = lib.nodes?.first { $0.id.uuidString == first.book }?.title
       var args: JSON = [
         "book": first.book.lowercased(), "born": states[first.book]!.born,
@@ -482,7 +539,6 @@ struct SyncDot: View {
       }
       try await keep(part.compactMap { e in e.body.map { (e.id, $0) } }, folder)
       clean = clean && all
-      sent += part.count
       progress = Double(sent) / Double(list.count)
     }
     return clean
@@ -491,9 +547,9 @@ struct SyncDot: View {
   // MARK: Media
 
   // Uploads what the server lacks. Returns the hash of every file that exists here.
-  private func upload(_ names: Set<String>) async throws -> [String: String] {
+  private func upload(_ names: Set<String>, _ title: String) async throws -> [String: String] {
     guard let board, let school, !names.isEmpty else { return [:] }
-    status = "Medien werden geprüft …"
+    status = title
     let (files, folder) = (files, board.assets)
     let known = try await Task.detached(priority: .utility) { try files.hashes(names, folder) }.value
     var missing = [(hash: String, offset: Int)]()
@@ -505,7 +561,7 @@ struct SyncDot: View {
       chunk = d["chunk"] as? Int ?? chunk
     }
     let place = Dictionary(known.map { ($1, folder.appendingPathComponent($0)) }, uniquingKeysWith: { a, _ in a })
-    try await transfer(missing, "Medien werden gesendet") { [chunk] item in
+    try await transfer(missing, title + " · Medien") { [chunk] item in
       guard let url = place[item.hash] else { return }
       let handle = try FileHandle(forReadingFrom: url)
       defer { try? handle.close() }

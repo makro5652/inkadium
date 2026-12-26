@@ -21,7 +21,8 @@ curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/
 echo "4c1b31e37d0733bc3a3e89c7c90397742480bdb87344b8e335a6b060a22a10b5  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
-docker compose exec -T app node backup.mjs > "$file.part"
+# Bis 1.6 fehlte dem Container ein Ordner für Zwischendateien.
+docker compose exec -T -e SQLITE_TMPDIR=/data app node backup.mjs > "$file.part"
 test -s "$file.part"
 mv "$file.part" "$file"
 echo "Sicherung unter $PWD/$file"

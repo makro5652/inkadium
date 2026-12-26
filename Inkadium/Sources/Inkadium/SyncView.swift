@@ -1,6 +1,6 @@
 import SwiftUI
 
-// One switch per notebook. Nothing leaves the device before its switch is on.
+// One switch for all notebooks and one for each. Nothing leaves the device before a switch is on.
 struct SyncPanel: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
@@ -32,7 +32,7 @@ struct SyncPanel: View {
         Button("Fertig") { show = false }.keyboardShortcut(.cancelAction)
       }
       Text(
-        "Eingeschaltete Hefte sind auf allen deinen Geräten gleich. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät."
+        "Eingeschaltete Hefte sind auf allen deinen Geräten gleich. Alle anderen bleiben nur auf diesem Gerät."
       ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       if sync.online {
         HStack(spacing: 10) {
@@ -40,6 +40,14 @@ struct SyncPanel: View {
           Text(sync.status).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
         if school.license.number("books") != nil { Text("Hefte in deinem Tarif: " + school.booksText).font(.callout) }
+        Toggle(isOn: Binding(get: { sync.all }, set: { on in act(nil) { try await sync.turnAll(on) } })) {
+          VStack(alignment: .leading) {
+            Text("Alle Hefte abgleichen").font(.headline)
+            Text("Auch neue, die von deinen anderen Geräten und die bisher zu einem anderen Konto gehörten.")
+              .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.toggleStyle(.switch).disabled(!school.allows("sync") || sync.running)
+          .padding(12).background(teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         if let p = sync.progress {
           ProgressView(value: p)
           Text("Du kannst das Fenster schließen und weiterarbeiten, der Abgleich läuft im Hintergrund weiter.")

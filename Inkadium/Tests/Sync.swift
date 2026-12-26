@@ -50,6 +50,39 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   t.finish()
   return t
 }
+// One switch for everything: new notebooks, those of other devices and those of another account.
+@MainActor func everything(_ password: String) async throws {
+  let c = Device("Alles"), d = Device("Alles 2")
+  defer { for x in [c, d] { try? FileManager.default.removeItem(at: x.dir) } }
+  try await c.login("lehrer", password)
+  try await d.login("lehrer", password)
+  let first = c.m.newNode(.book, "Erstes", in: nil)!, other = c.m.newNode(.book, "Anderes Konto", in: nil)!
+  _ = c.add("Eins", in: first)
+  _ = c.add("Zwei", in: other)
+  c.m.lib.sync = [other.uuidString: BookSync(account: "https://x|y|", born: 3)]
+  await c.run()
+  check(!c.sync.isOn(first) && c.sync.foreign(other), "Ohne Schalter bleibt alles, wie es ist")
+  try await c.sync.turnAll(true)
+  check(c.sync.isOn(first) && c.sync.isOn(other) && !c.sync.foreign(other), "Alle Hefte eingeschaltet")
+  try await d.sync.turnAll(true)
+  check(d.page("Eins") != nil && d.page("Zwei") != nil, "Alles auf dem zweiten Gerät")
+  let later = d.m.newNode(.book, "Später", in: nil)!
+  _ = d.add("Drei", in: later)
+  await d.sync.run(again: false)
+  check(d.sync.isOn(later), "Neues Heft von selbst")
+  await c.run()
+  check(c.page("Drei") != nil, "Neues Heft kommt an")
+  try await c.sync.turnOff(first, everywhere: true)
+  await d.run()
+  await d.run()
+  await c.run()
+  check(!c.sync.isOn(first) && !d.sync.isOn(first) && d.page("Eins") != nil, "Ausgeschaltet bleibt ausgeschaltet")
+  try await d.sync.turnOn(first, "Erstes")
+  await d.run()
+  check(d.sync.isOn(first), "Wieder einzeln eingeschaltet")
+  for id in (d.m.lib.sync ?? [:]).keys { try await d.sync.turnOff(UUID(uuidString: id)!, everywhere: true) }
+  print("✓ Alle Hefte")
+}
 // What the licence refuses is not asked again and again, and nothing here gets lost.
 @MainActor func licence(_ old: School, _ password: String) async throws {
   check(School().server == School.home && School.saved == nil, "Voreingestellter Server")
@@ -424,6 +457,8 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     await b.run()
     check(!b.sync.isOn(bio) && b.page("Zellkern") != nil && b.m.error == nil, "Überall beendet, Inhalt bleibt")
     print("✓ Schalter")
+
+    try await everything(password)
     try await licence(a.school, password)
 
     // An older app does not touch what a newer one wrote.

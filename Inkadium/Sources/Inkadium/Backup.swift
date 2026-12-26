@@ -504,6 +504,7 @@ extension Board {
       if !renamed.isEmpty { incoming.renameMedia(renamed) }
       let stickers = stagedStickers(staged.folder, renamed)
       var next = Library.restored(incoming, over: lib)
+      next.syncAll = nil
       next.sync = nil  // An old state must not pass for the current one of the server.
       next.adopt()
       try disk.sync { try writer.save(next, to: file, whole: true) }
