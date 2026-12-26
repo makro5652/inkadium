@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Notizwerk 0.6 – Erstinstallation auf einem Linux-AMD64-VPS
+# Inkadium 0.6 – Erstinstallation auf einem Linux-AMD64-VPS
 set -euo pipefail
 umask 077
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
@@ -16,7 +16,7 @@ directory=/opt/notizwerk
 [[ ! -e "$directory" ]] || fail "Vorhandene Installation unter $directory bleibt unverändert."
 active=$(docker ps -aq --filter label=com.docker.compose.project=notizwerk)
 volumes=$(docker volume ls -q --filter label=com.docker.compose.project=notizwerk)
-[[ -z "$active$volumes" ]] || fail "Notizwerk-Container oder Datenvolume vorhanden. Abbruch zum Schutz der Daten."
+[[ -z "$active$volumes" ]] || fail "Inkadium-Container oder Datenvolume vorhanden. Abbruch zum Schutz der Daten."
 mode=${1:-standalone}
 case "$mode" in
   standalone)
@@ -32,7 +32,7 @@ case "$mode" in
     for flag in '--providers.docker=true' '--entrypoints.web.address=:80' '--entrypoints.websecure.address=:443' '--certificatesresolvers.letsencrypt.acme.storage='; do
       grep -iFq -- "$flag" <<<"$args" || fail "Traefik-Einstellung nicht gefunden: $flag"
     done
-    echo "Traefik erkannt. Notizwerk nutzt 127.0.0.1:18746. Die Ports 80 und 443 bleiben bei Traefik."
+    echo "Traefik erkannt. Inkadium nutzt 127.0.0.1:18746. Die Ports 80 und 443 bleiben bei Traefik."
     ;;
   *) fail "Aufruf: bash install.sh [--traefik]" ;;
 esac
@@ -51,7 +51,7 @@ read -rsp "Passwort wiederholen › " repeat
 printf '\n'
 [[ "$secret" == "$repeat" && ${#secret} -ge 12 && ${#secret} -le 128 && $secret != *CHANGE_ME* ]] || fail "Passwörter prüfen."
 unset repeat
-release=https://github.com/makro5652/notizwerk/releases/download/server-69d0fd7f81a2
+release=https://github.com/makro5652/inkadium/releases/download/server-69d0fd7f81a2
 mkdir -p /opt
 tmp=$(mktemp -d /opt/.notizwerk.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -106,9 +106,9 @@ unset secret
 # Nach Erstanlage den Container ohne Passwort in der Umgebung neu erstellen.
 docker compose up -d --force-recreate --pull never --wait --wait-timeout 180
 docker compose ps
-printf '\nNotizwerk gestartet · https://%s · Konto admin\n' "$domain"
+printf '\nInkadium gestartet · https://%s · Konto admin\n' "$domain"
 if [[ $mode == --traefik ]]; then
-  curl -fsS --max-time 8 http://127.0.0.1:18746/health | grep -q '"ok":true' || fail "Lokaler Notizwerk-Test fehlgeschlagen. Bitte docker compose logs app prüfen."
+  curl -fsS --max-time 8 http://127.0.0.1:18746/health | grep -q '"ok":true' || fail "Lokaler Inkadium-Test fehlgeschlagen. Bitte docker compose logs app prüfen."
 fi
 if curl -fsS --max-time 8 --retry 3 --retry-all-errors "https://$domain/health" | grep -q '"ok":true'; then
   echo "HTTPS geprüft."

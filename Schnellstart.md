@@ -1,6 +1,6 @@
-# Notizwerk 1.0 · Mac-Unterrichtspilot
+# Inkadium 1.0 · Mac-Unterrichtspilot
 
-Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Notizwerk.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
+Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Inkadium.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
 ## Malen mit dem Pinselstudio
 
@@ -46,7 +46,7 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 
 ## Mit oder ohne Konto
 
-Notizwerk läuft vollständig ohne Konto und nimmt dann keine Verbindung zum Server auf. Bei einer neuen Bibliothek fragt die App einmal: **Nur auf diesem Gerät** oder **Anmelden …**. Später geht beides unter **Konto …** (Kompakt: **Mehr**, sonst **Ansicht**, oder über die Suche).
+Inkadium läuft vollständig ohne Konto und nimmt dann keine Verbindung zum Server auf. Bei einer neuen Bibliothek fragt die App einmal: **Nur auf diesem Gerät** oder **Anmelden …**. Später geht beides unter **Konto …** (Kompakt: **Mehr**, sonst **Ansicht**, oder über die Suche).
 
 - Anmelden mit E-Mail-Adresse oder Benutzername, in Einrichtungen auch `name@kuerzel`. Ein Startpasswort zuerst im Browser ändern.
 - **Konto erstellen** öffnet die Registrierung im Browser, sobald sie geöffnet ist.
@@ -130,13 +130,13 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 ## Neu in 0.6
 
-**Speichern** · Beim Arbeiten schreibt Notizwerk nur, was sich geändert hat, in die Datei `Aenderungen.jsonl` neben `Bibliothek.json`. Beim Beenden und mit ⌘S entsteht wieder eine vollständige `Bibliothek.json`. Nach einem Absturz werden die Änderungen beim nächsten Start übernommen. Wer den Ordner von Hand kopiert, nimmt beide Dateien mit oder beendet Notizwerk vorher.
+**Speichern** · Beim Arbeiten schreibt Inkadium nur, was sich geändert hat, in die Datei `Aenderungen.jsonl` neben `Bibliothek.json`. Beim Beenden und mit ⌘S entsteht wieder eine vollständige `Bibliothek.json`. Nach einem Absturz werden die Änderungen beim nächsten Start übernommen. Wer den Ordner von Hand kopiert, nimmt beide Dateien mit oder beendet Inkadium vorher.
 
-**Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Notizwerk-Bibliothek** an. Notizwerk kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
+**Speicherort** · Mit ⌘, die Einstellungen öffnen. „Speicherordner wählen“ legt im gewählten Ziel einen neuen Unterordner **Inkadium-Bibliothek** an. Inkadium kopiert Hefte, Medien und gespeicherte Stände im Hintergrund und prüft die Kopien. Bis zum Abschluss bleibt der vorige Speicherort aktiv. Warten, bis „Kopie geprüft“ erscheint. Bestehende Bibliotheken werden nicht überschrieben. Die alte Kopie bleibt stehen. Beim Einsatz eines externen Laufwerks dieses vor dem Start verbinden. Die bisherigen Daten unter Application Support/Tafelwerk werden bei der Umbenennung weiterverwendet.
 
-**Kursnotizbücher** · Die [Serveranleitung](Notizwerk-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. In der App oben **Kurse** wählen und die gleiche Adresse eintragen. Der Ablauf steht unter [Kursnotizbuch](#kursnotizbuch).
+**Kursnotizbücher** · Die [Serveranleitung](Inkadium-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. In der App oben **Kurse** wählen und die gleiche Adresse eintragen. Der Ablauf steht unter [Kursnotizbuch](#kursnotizbuch).
 
-**Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Notizwerk merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
+**Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Inkadium merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
 
 ## Direkt im Dokument arbeiten
 
@@ -168,7 +168,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelklicken. Plus und Minus verändern die Ansicht. Stift, Marker und Radierer arbeiten auf dem Medium. Die Markierungen sind pro Blatt gespeichert und bewegen sich mit dem Objekt. „Fertig“ führt zur Auswahl zurück. Die Lupen am ausgewählten Objekt verändern seine tatsächliche Größe. Normale Tafelstriche außerhalb des Beschriftungsmodus bleiben unabhängig vom Bild. Anmerkungen teilen die Sichtbarkeit des jeweiligen Objekts.
 
-**Bild zuschneiden** (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Notizwerk zeigen das ganze Bild.
+**Bild zuschneiden** (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Inkadium zeigen das ganze Bild.
 
 **Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Vielecke „Formen → Freihand erkennen“ aktivieren und mit dem normalen Stift einen geschlossenen Umriss in einem Zug zeichnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
 
@@ -218,7 +218,7 @@ Für die Werkzeugtasten zuerst auf die Zeichenfläche klicken. Bei schmalem Fens
 
 ## Speichern und Grenzen
 
-Notizwerk speichert standardmäßig unter ~/Library/Application Support/Tafelwerk. Beim ersten Öffnen einer bestehenden Bibliothek mit dieser Version wird der bisherige Datenstand einmal als Stand-vor-0.6.json im selben Ordner kopiert. Die Bibliothek liegt in Bibliothek.json, die Originaldateien im Unterordner Medien. ⌘S speichert sofort. Warte vor dem Beenden auf „Gesichert“. Über Export → Alle Notizbücher sichern entsteht eine Datei „Notizwerk-Datum.notizwerk“ (ohne Passwort). „Sicherung laden“ öffnet sie oder einen alten Sicherungsordner und fragt: „Als Kopie hinzufügen“ ergänzt die aktiven Seiten und Lernkarten, „Alles ersetzen“ holt deine privaten Notizbücher samt Vorlagen, Versionen und Archiv zurück. Kursnotizbücher bleiben dabei, der bisherige Stand liegt als Stand-vor-Import-….json im Speicherordner. Medien können auch nach Entfernen einer Seite im lokalen Ordner verbleiben.
+Inkadium speichert standardmäßig unter ~/Library/Application Support/Tafelwerk. Beim ersten Öffnen einer bestehenden Bibliothek mit dieser Version wird der bisherige Datenstand einmal als Stand-vor-0.6.json im selben Ordner kopiert. Die Bibliothek liegt in Bibliothek.json, die Originaldateien im Unterordner Medien. ⌘S speichert sofort. Warte vor dem Beenden auf „Gesichert“. Über Export → Alle Notizbücher sichern entsteht eine Datei „Inkadium-Datum.notizwerk“ (ohne Passwort). „Sicherung laden“ öffnet sie oder einen alten Sicherungsordner und fragt: „Als Kopie hinzufügen“ ergänzt die aktiven Seiten und Lernkarten, „Alles ersetzen“ holt deine privaten Notizbücher samt Vorlagen, Versionen und Archiv zurück. Kursnotizbücher bleiben dabei, der bisherige Stand liegt als Stand-vor-Import-….json im Speicherordner. Medien können auch nach Entfernen einer Seite im lokalen Ordner verbleiben.
 
 Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wichtige Stunden Originalunterlagen und ein zusätzliches PDF bereithalten. Es gibt keine verschlüsselte Bibliothek und keinen garantierten Schutz vor Bildschirmspiegelung. Die App ist lokal signiert und nicht für die öffentliche Verteilung notarisiert.
 

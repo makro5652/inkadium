@@ -1,7 +1,7 @@
 name: Mac-App
 on:
   push:
-    paths: ["Notizwerk/**", "Notizwerk-Server/**", "Testmaterial/**", ".github/workflows/mac.yml"]
+    paths: ["Inkadium/**", "Inkadium-Server/**", "Testmaterial/**", ".github/workflows/mac.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,11 +17,11 @@ jobs:
       - name: iPad-App bauen und testen
         run: |
           command -v xcodegen || brew install xcodegen
-          cd Notizwerk/iPad
-          NOTIZWERK_TEAM= xcodegen generate
+          cd Inkadium/iPad
+          INKADIUM_TEAM= xcodegen generate
           id=$(xcrun simctl list devices available | grep -m1 -E '^ +iPad' | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -project NotizwerkPad.xcodeproj -scheme NotizwerkPad -destination "id=$id" \
-            -only-testing:NotizwerkPadTests CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/ipad.log" 2>&1 \
+          xcodebuild test -project InkadiumPad.xcodeproj -scheme InkadiumPad -destination "id=$id" \
+            -only-testing:InkadiumPadTests CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/ipad.log" 2>&1 \
             || { grep -E 'error:|failed' "$RUNNER_TEMP/ipad.log" | sort -u | head -40; exit 1; }
           grep Executed "$RUNNER_TEMP/ipad.log"
         shell: bash -eo pipefail {0}
@@ -34,29 +34,29 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --omit=optional
-        working-directory: Notizwerk-Server
+        working-directory: Inkadium-Server
       - name: Zeichnen, Speichern und Export
-        run: ./Notizwerk/Tests/check.command
+        run: ./Inkadium/Tests/check.command
       - name: Ordner, Links und Archiv
-        run: ./Notizwerk/Tests/tree.command
+        run: ./Inkadium/Tests/tree.command
       - name: Kursabgleich mit dem Server
-        run: ./Notizwerk/Tests/course.command
+        run: ./Inkadium/Tests/course.command
       - name: Abgleich privater Hefte
-        run: ./Notizwerk/Tests/sync.command
+        run: ./Inkadium/Tests/sync.command
       - name: Sichern und Laden
-        run: ./Notizwerk/Tests/backup.command
+        run: ./Inkadium/Tests/backup.command
       - name: Oberfläche und Eingaben
-        run: ./Notizwerk/Tests/interface.command "$RUNNER_TEMP/ansichten"
+        run: ./Inkadium/Tests/interface.command "$RUNNER_TEMP/ansichten"
       - name: App bauen
         run: |
-          ./Notizwerk/build.command
-          codesign --verify --strict Notizwerk.app
+          ./Inkadium/build.command
+          codesign --verify --strict Inkadium.app
           mkdir -p "$RUNNER_TEMP/paket"
-          ditto -c -k --keepParent Notizwerk.app "$RUNNER_TEMP/paket/Notizwerk-Mac.zip"
+          ditto -c -k --keepParent Inkadium.app "$RUNNER_TEMP/paket/Inkadium-Mac.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Notizwerk-Mac
-          path: ${{ runner.temp }}/paket/Notizwerk-Mac.zip
+          name: Inkadium-Mac
+          path: ${{ runner.temp }}/paket/Inkadium-Mac.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:

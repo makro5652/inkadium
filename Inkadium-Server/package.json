@@ -1,0 +1,1 @@
+{"name":"inkadium-kurse","version":"1.0.0","private":true,"license":"UNLICENSED","type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"nodemailer":"11.4.0","pdfjs-dist":"5.4.624"}}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/aqua/modern.svg" type="image/svg+xml" />
+    <title>Inkadium · Kursnotizbücher</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <b><img class="logo" alt="" src="/aqua/notebook.svg" />Inkadium</b>
+      <nav></nav>
+      <div class="styles">
+        <select id="design" aria-label="Design wählen" title="Design wählen">
+          <option value="modern">Aqua Modern</option>
+          <option value="classic">Aqua Klassik</option>
+          <option value="revu">Revu</option>
+        </select>
+        <button id="theme" aria-label="Farbschema wechseln"></button>
+      </div>
+    </header>
+    <div id="notice" role="status"></div>
+    <main>Lade Kursnotizbücher …</main>
+  </body>
+</html>

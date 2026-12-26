@@ -1,4 +1,4 @@
-# OneNote und Goodnotes · Abgleich mit Notizwerk 0.19
+# OneNote und Goodnotes · Abgleich mit Inkadium 0.19
 
 Grundlage sind die in OneNote auf dem Mac sichtbaren Registerkarten, die drei Screenshots und die vom Nutzer bereitgestellte Goodnotes-Liste. „Enthalten“ beschreibt den implementierten Umfang. Das Prüfprotokoll steht im Schnellstart. Die offenen Punkte sind Entwicklungsarbeit und keine zugesicherten Funktionen.
 
@@ -21,4 +21,4 @@ Grundlage sind die in OneNote auf dem Mac sichtbaren Registerkarten, die drei Sc
 2. Große Hefte durch inkrementelle Speicherung und begrenzte Zeichencaches beschleunigen. Wiederherstellung der vollständigen Bibliothek und Druckvorschau ausbauen.
 3. Editierbare Fachinhalte, Handschriftwerkzeuge, Präsentation und barrierearme Tastaturnavigation vervollständigen.
 4. Apple-Pencil-Eingabe und iPad-Oberfläche über den gemeinsamen Dokumentkern ergänzen. Synchronisation mit Versionskonflikten gesondert testen. Für Android ein stabiles Lesepaket definieren.
-5. Externe Integrationen und KI-Funktionen separat mit Datenfluss, Offline-Verhalten, Berechtigungen und Kosten planen. Tarifgrenzen der Referenzprodukte sind keine Vorgabe für Notizwerk.
+5. Externe Integrationen und KI-Funktionen separat mit Datenfluss, Offline-Verhalten, Berechtigungen und Kosten planen. Tarifgrenzen der Referenzprodukte sind keine Vorgabe für Inkadium.

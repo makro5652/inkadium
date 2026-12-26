@@ -1,0 +1,106 @@
+name: InkadiumPad
+options:
+  bundleIdPrefix: de.tafelwerk
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.2"
+    CURRENT_PROJECT_VERSION: "28"
+    TARGETED_DEVICE_FAMILY: "2"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: "${INKADIUM_TEAM}"
+targets:
+  InkadiumPad:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Sources/Inkadium
+      - path: Kit.swift
+      - path: Text.swift
+      - path: Input.swift
+      - path: Tiles.swift
+      - path: App.swift
+      - path: Assets.xcassets
+      - path: ../Aqua
+        type: folder
+        buildPhase: resources
+      - path: ../../Testmaterial
+        type: folder
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Inkadium
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [de.tafelwerk.inkadium.abgleich]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSMicrophoneUsageDescription: Inkadium nimmt nach deinem Start Audio für die aktuelle Unterrichtsseite auf.
+        NSLocalNetworkUsageDescription: Inkadium verbindet sich mit deinem Kursserver im lokalen Netz.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: de.tafelwerk.inkadium.sicherung
+            UTTypeDescription: Inkadium-Sicherung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [inkadium]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: de.tafelwerk.notizwerk.sicherung
+            UTTypeDescription: Notizwerk-Sicherung
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [notizwerk]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad  # Never change: a new one is a new, empty app.
+        PRODUCT_NAME: Inkadium
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Devices give the main thread 1 MB, the simulator 8 MB. Building the large SwiftUI
+        # types of the shared views needs more than 1 MB and crashed at launch.
+        OTHER_LDFLAGS: "-Wl,-stack_size,0x1000000"
+        ENABLE_DEBUG_DYLIB: NO  # Only a main executable accepts a stack size.
+  InkadiumPadTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: InkadiumPad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Inkadium.app/Inkadium
+        BUNDLE_LOADER: $(TEST_HOST)
+  InkadiumPadUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: InkadiumPad
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.notizwerk.ipad.uitests
+schemes:
+  InkadiumPad:
+    build:
+      targets:
+        InkadiumPad: all
+        InkadiumPadTests: [test]
+        InkadiumPadUITests: [test]
+    test:
+      targets: [InkadiumPadTests, InkadiumPadUITests]

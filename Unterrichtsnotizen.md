@@ -1,4 +1,4 @@
-# Notizwerk · Produkt- und Entwicklungsplan
+# Inkadium · Produkt- und Entwicklungsplan
 
 **Stand 0.6.** Der native Mac-Editor arbeitet lokal. Für Kursaufgaben gibt es zusätzlich eine Browseroberfläche und einen selbst gehosteten Kursdienst. Abschnittsverteilung und manueller Abgleich sind im Pilot enthalten. Nächste Schritte sind der Test auf einem getrennten Docker-Host mit Testdaten, Last- und Wiederherstellungsprüfungen und der verlustfreie Abgleich editierbarer Dokumentobjekte. iPad und Android bleiben spätere Ausbaustufen. Die folgenden Szenarien beschreiben das Zielbild.
 
