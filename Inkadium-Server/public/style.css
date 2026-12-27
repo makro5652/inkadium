@@ -1699,3 +1699,28 @@ mark {
 .todo {
   border-color: #e0a63c;
 }
+
+.jump { margin-bottom: 12px; }
+.jump > summary { color: var(--dim); font-size: .9rem; cursor: pointer; }
+.jump[open] > summary { margin-bottom: 10px; }
+.reviewGrid > article, .workGrid > article { min-width: 0; }
+.reviewNote textarea { width: 100%; resize: vertical; }
+.reviewNote #feedback { min-height: 9rem; }
+.reviewNote #noteStatus { display: block; margin: 6px 0; }
+.reviewNote button { margin-block: 3px; }
+.tools #rub { width: auto; max-width: 100%; }
+@media screen and (min-width: 1180px) {
+  .reviewGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 33%);
+    gap: 14px;
+    align-items: start;
+  }
+  .reviewNote { position: sticky; top: 10px; max-height: calc(100svh - 20px); overflow: auto; }
+  .reviewNote h2 { margin-top: 18px; }
+  .reviewGrid .paper { max-height: 72svh; }
+}
+@media print {
+  .jump, .reviewNote button, #noteStatus { display: none; }
+}
+.sheet canvas { scroll-margin-top: 150px; }

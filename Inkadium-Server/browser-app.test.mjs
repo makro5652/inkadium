@@ -40,6 +40,15 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await p.js("[...document.querySelectorAll('a.own')].find(a=>a.innerText.includes('Biologie')).click()");
   await p.until("document.querySelector('.tree .page.on')");
   await saved();
+  await p.press("Mehr", ".topright");
+  await p.press("Werkzeugleiste anpassen", ".menu");
+  await p.press("Laser", ".menu");
+  await p.until("!document.querySelector('.tools [title=Laser]')");
+  await p.press("Mehr", ".topright");
+  await p.press("Werkzeugleiste anpassen", ".menu");
+  await p.press("Zurücksetzen", ".menu");
+  await p.until("document.querySelector('.tools [title=Laser]')");
+
   await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
   await draw([300, 500], [380, 540], [460, 500]);
   await p.until("document.querySelector('.saved').textContent==='Sichere …'");

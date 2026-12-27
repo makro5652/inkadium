@@ -55,7 +55,12 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await teacher.open("#" + course + "/" + acid);
   await teacher.press("Verteilen …");
   assert.equal(await teacher.js("document.querySelector('dialog [name=time]').value"), "23:59");
-  await teacher.js(`(()=>{const d=document.querySelector('dialog');d.querySelector('[name=all]').checked=true;d.querySelector('[name=date]').value='${date(1)}'})()`);
+  await teacher.js(`(()=>{const d=document.querySelector('dialog');d.querySelector('[name=all]').click();d.querySelector('[name=date]').value='${date(1)}'})()`);
+  await teacher.see("3 von 3", "dialog output");
+  await teacher.js("document.querySelector('dialog [name=users]').click()");
+  await teacher.see("2 von 3", "dialog output");
+  assert.ok(await teacher.js("document.querySelector('dialog [name=all]').indeterminate"));
+  await teacher.js("document.querySelector('dialog [name=all]').click()");
   await teacher.shot("verteilen-frist");
   await teacher.press("Weiter", "dialog");
   await teacher.see("Frist:", "dialog");
@@ -69,8 +74,27 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await anna.press("Öffnen", "#view");
   await anna.until("document.querySelector('canvas.edit')");
   await anna.see("morgen", "#view");
+  // Interrupt only the save request. A local draft must survive and retry on reconnect.
+  await anna.js(`window.realFetch = window.fetch; window.fetch = (url, opts) =>
+    opts?.body && JSON.parse(opts.body).op === "save" ? Promise.reject(new TypeError("offline")) : window.realFetch(url, opts); true`);
   await set(anna, "#answers", "Essig und Zitrone");
-  await anna.js("document.querySelector('#answers').oninput()");
+  await anna.see("Lokal gesichert", "#status");
+  await anna.js("window.fetch=window.realFetch; window.dispatchEvent(new Event('online'))");
+  await anna.see("Gesichert", "#status");
+  // A second interruption followed by a complete reload in the same tab.
+  await anna.js(`window.fetch = (url, opts) => opts?.body && JSON.parse(opts.body).op === "save"
+    ? Promise.reject(new TypeError("offline")) : window.realFetch(url, opts); true`);
+  await set(anna, "#answers", "Entwurf nach Neustart");
+  await anna.see("Lokal gesichert", "#status");
+  await anna.js("window.oldPage=true; location.reload()");
+  await anna.until("!window.oldPage && document.querySelector('#answers')?.value === 'Entwurf nach Neustart'");
+  await anna.see("Gesichert", "#status");
+  await set(anna, "#answers", "Essig und Zitrone");
+  await anna.press("Leiste …");
+  await anna.js("document.querySelector('dialog [value=print]').click()");
+  await anna.press("Übernehmen", "dialog");
+  assert.ok(await anna.js("document.querySelector('[data-do=print]').hidden"));
+  await anna.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}))");
   await anna.see("Gesichert", "#status");
   await anna.press("Abgeben");
   await anna.see("abgegeben", "#view");
@@ -113,6 +137,10 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   assert.equal(await teacher.js("document.querySelector('#feedback').value"), "Sauber begründet, weiter so.");
   const first = (await teacher.js("location.hash")).split("/")[1];
   assert.equal((await teacher.call("page", { id: first })).correction.content[0].strokes.length, 1, "Korrektur gesichert");
+  await teacher.js("window.oldPage=true; location.reload()");
+  await teacher.until("!window.oldPage && !!document.querySelector('#feedback')");
+  assert.equal(await teacher.js("document.querySelector('#feedback').value"), "Sauber begründet, weiter so.");
+  assert.ok(await teacher.js("document.querySelector('.reviewNote').getBoundingClientRect().left >= document.querySelector('.paper').getBoundingClientRect().right"));
   // Delete a snippet, and broken stored data does no harm.
   await teacher.js("document.querySelector('[data-do=unsnippet]').click()");
   await teacher.until("!document.querySelector('.snippet')");

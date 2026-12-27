@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   const { directory, password, person, enter, cmd, errors } = await browser(t);
   const admin = await person("admin");
+  await admin.shot("anmeldung");
   await admin.fill("login", { login: "admin", password });
   await admin.press("Nutzer", "nav");
   for (const [login, name, role] of [["lehrer", "Frau Beispiel", "teacher"], ["anna", "Anna Muster", "student"], ["ben", "Ben Muster", "student"]]) {
@@ -37,7 +38,7 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   const page = await teacher.js("location.hash");
   // Distribute to the group, check the list first.
   await teacher.press("Verteilen …");
-  await teacher.js("document.querySelector('dialog [name=groups]').checked=true");
+  await teacher.js("document.querySelector('dialog [name=groups]').click()");
   await teacher.shot("verteilen");
   await teacher.press("Weiter", "dialog");
   await teacher.see("Anna Muster", "dialog");
@@ -54,6 +55,17 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await anna.press("Öffnen", "#view");
   await anna.until("document.querySelector('canvas.edit')");
   await anna.line();
+  const key = (key, ctrlKey = false) => anna.js(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:"${key}",ctrlKey:${ctrlKey},bubbles:true}))`);
+  await key("e");
+  await anna.until("!document.querySelector('#rub').hidden");
+  await anna.drag([.4,.11], [.4,.35]);
+  await key("s", true);
+  await anna.see("Gesichert", "#status");
+  const id = (await anna.js("location.hash")).split("/")[1];
+  assert.equal((await anna.call("page", { id })).content[0].strokes.length, 2);
+  await key("z", true);
+  await anna.until("document.querySelector('#status').textContent==='Sichere …'");
+  await key("b");
   await anna.js("(()=>{const a=document.querySelector('#answers');a.value='C2H6';a.oninput()})()");
   await anna.see("Gesichert", "#status");
   await anna.press("Abgeben");
@@ -96,6 +108,7 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   await anna.see("Mitschrift", "#view h2");
 
   const phone = await person("anna", 390, 800);
+  await phone.shot("mobil");
   await phone.fill("login", { login: "anna", password: password + "!" });
   await phone.see("Mein Heft");
   assert.ok(await phone.js("document.documentElement.scrollWidth<=innerWidth"), "Nichts ragt über den Rand");

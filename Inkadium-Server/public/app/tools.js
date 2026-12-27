@@ -21,6 +21,7 @@ export const board = {
   paper: "Endlos", grid: "Punkte", headings: true, penOnly: false, open: {}, pins: [], recent: [], last: {},
   text: { size: 22, face: "System", color: "000000", bold: false, italic: false, underline: false },
   ...saved, erase: "Teilstück",
+  hiddenTools: Array.isArray(saved.hiddenTools) ? saved.hiddenTools : [],
   inks: { Stift: penInk("Füller"), Marker: penInk("Filzstift"), Textmarker: penInk("Textmarker"), ...saved.inks },
   privacy: false, focus: false, recording: null, editor: null, playing: null,
 };

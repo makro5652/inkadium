@@ -338,9 +338,9 @@ extension Desk {
         compactTool(.marker, .pen)
         compactTool(.erase, .erase)
         compactTool(.text, .text)
-        shapeMenu
-        insertMenu
-        compactTool(.laser)
+        if showShapes { shapeMenu }
+        if showInsert { insertMenu }
+        if showLaser { compactTool(.laser) }
         if m.focusMode || m.privacy || narrow { compactUndo }
         PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
           .help("Stiftfarbe")
@@ -666,6 +666,12 @@ extension Desk {
           ForEach(visualStyles, id: \.self) { Text($0) }
         }.labelsHidden().fixedSize()
       }
+      Menu("Werkzeugleiste anpassen") {
+        Toggle("Formen", isOn: $showShapes)
+        Toggle("Einfügen", isOn: $showInsert)
+        Toggle("Laser", isOn: $showLaser)
+        Button("Zurücksetzen") { showShapes = true; showInsert = true; showLaser = true }
+      }
       Picker("Darstellung", selection: $appearance) {
         Text("Hell").tag("Aqua")
         Text("Dunkel").tag("Dunkel")
@@ -722,10 +728,7 @@ extension Desk {
         if let job = m.page.assignment {
           Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
         }
-        if m.status.contains("fehler") || m.status.contains("gesperrt") {
-          Label(m.status, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            .lineLimit(1).padding(.horizontal, 8)
-        }
+        if !m.privacy { saveIndicator(compact: true) }
         LessonClock(ask: $timerAsked)
         syncLight
         icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }

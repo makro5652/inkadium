@@ -349,6 +349,13 @@ function moreMenu(a) {
     ["Exportieren", [["Seite als PDF", () => P.exportPDF(), off], ["Heft als PDF", () => P.exportPDF(true), off], ["Seite als Bild", P.exportPNG, off], ["Text der Seite", P.exportText, off]]],
     ["Drucken", [["Diese Seite", () => P.print(), off], ["Ganzes Heft", () => P.print(true), off]]], "-",
     ["Vorlagen …", () => P.templates(a), { icon: "copy", ...off }], ["Versionen …", () => P.versions(a), { icon: "clock", ...off }], ["Archiv …", P.openArchive, { icon: "archive" }], ["Lernkarten", P.study, { icon: "cards", disabled: !state.book }], "-",
+    ["Werkzeugleiste anpassen", [
+      ...["Formen", "Einfügen", "Laser"].map((name) => {
+        const visible = !board.hiddenTools.includes(name);
+        return [name, () => T.set({ hiddenTools: visible ? [...board.hiddenTools, name] : board.hiddenTools.filter((n) => n !== name) }), { checked: visible }];
+      }),
+      "-", ["Zurücksetzen", () => T.set({ hiddenTools: [] })],
+    ]],
     ["Unterrichtstimer", () => timerMenu(a), { icon: "timer" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Abgleich", () => P.account(signOut), { icon: "sync" }],
   ]);
 }
@@ -369,7 +376,9 @@ function eraserMenu(a) {
 const basic = () => [
   toolBtn("Auswahl", "select"), toolBtn("Lasso", "lasso"), toolBtn("Hand", "hand"), toolBtn("Stift", "pen"), toolBtn("Textmarker", "marker"),
   btn("eraser", "Radierer · noch einmal für Arten und Größe", (e) => (board.tool === "Radierer" ? eraserMenu(e.currentTarget) : T.tool("Radierer")), { on: board.tool === "Radierer" }), btn("", "Text", () => T.tool("Text"), { text: "Aa", on: board.tool === "Text", cls: "aa" }),
-  btn("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }), btn("insert", "Einfügen", (e) => insertMenu(e.currentTarget)), toolBtn("Laser", "laser"),
+  !board.hiddenTools.includes("Formen") && btn("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }),
+  !board.hiddenTools.includes("Einfügen") && btn("insert", "Einfügen", (e) => insertMenu(e.currentTarget)),
+  (!board.hiddenTools.includes("Laser") || board.tool === "Laser") && toolBtn("Laser", "laser"),
 ];
 const named = (i, label, run, o) => btn(i, label, run, { text: label, cls: "named", ...o });
 const rows = {
@@ -419,7 +428,7 @@ let toolKey = "";
 function drawTools() {
   const box = $(".tools"), s = board.tab === "Start" ? looks() : 0, p = T.current();
   // Rebuilding under the pointer would break sliders and focus.
-  const key = JSON.stringify([board.tab, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
+  const key = JSON.stringify([board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
   if (key === toolKey) return;
   toolKey = key;
   const at = [...box.children].indexOf(document.activeElement), left = box.scrollLeft;

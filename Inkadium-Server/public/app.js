@@ -1,3 +1,4 @@
+import { cut, recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -200,14 +201,16 @@ async function run(fn) {
   }
 }
 function leave() {
-  if (dirty && !confirm("Ungesicherte Änderungen verwerfen?")) return false;
+  if ((dirty || editor?.note?.pending()) && !confirm("Ungesicherte Änderungen verwerfen?")) return false;
   clearTimeout(timer);
+  if (dirty) editor?.forget();
   dirty = false;
   editor = null;
   return true;
 }
 window.onbeforeunload = (e) => {
-  if (dirty) {
+  if (dirty || editor?.note?.pending()) {
+    editor?.backup();
     e.preventDefault();
     e.returnValue = true;
   }
@@ -276,7 +279,7 @@ async function start(v) {
 // The way into the app, in the browser.
 const inApp = () => license?.features.includes("webapp");
 const webapp = () =>
-  inApp() ? '<a class="button primary webapp" href="/app/">Inkadium im Browser öffnen</a>' : "";
+  inApp() ? '<a class="button primary webapp" href="/app/">Zum Schreibheft</a>' : "";
 // Opens the address of the page. Without a course the server knows where the node is.
 async function follow() {
   let [id, key = ""] = location.hash.slice(1).split("/");
@@ -656,8 +659,7 @@ function snippets() {
 const snippetsHTML = () =>
   `<div class="snippets" role="group" aria-label="Textbausteine">${snippets().map((t, i) =>
     `<span class="snippet"><button type="button" data-do="snippet" data-id="${i}" title="${esc(t)}">${esc(t.length > 60 ? t.slice(0, 57) + "…" : t)}</button><button type="button" data-do="unsnippet" data-id="${i}" aria-label="Textbaustein löschen: ${esc(t)}">✕</button></span>`).join("")}${btn("Als Textbaustein speichern", "keep")}</div>`;
-// Feedback that is typed but not yet sent survives stepping through the submissions.
-const drafts = new Map();
+
 function snippetAction(a, i) {
   const field = $("#feedback"), list = snippets();
   msg();
@@ -770,6 +772,9 @@ async function show() {
     view.innerHTML = !user.org
       ? `<article class="empty">${art}<h2>Deine Notizbücher</h2><p>Schreibe hier im Browser oder in der App auf Mac und iPad. Melde dich dort mit demselben Konto an.</p>${webapp()}</article>`
       : `<article class="empty">${art}<h2>Dein Kursbereich</h2><p>${staff ? "Erstelle deinen ersten Kurs und füge die Klasse hinzu." : "Dir wurde noch kein Kurs zugewiesen."}</p>${webapp()}</article>`;
+    if (staff && license?.features.includes("courses")) {
+      view.insertAdjacentHTML("beforeend", '<article><h2>Erster Kurs</h2><ol><li>Gib dem Kurs einen Namen, etwa „Chemie 9b“.</li><li>Füge unter „Schülerinnen und Schüler“ deine Klasse hinzu.</li><li>Lege in der Inhaltsbibliothek eine Seite an und wähle „Verteilen“.</li></ol>' + btn("Kurs benennen", "firstCourse", "", "primary") + '</article>');
+    }
     return;
   }
   const n = node(cur);
@@ -790,9 +795,9 @@ function crumbs() {
   const pick = (kind, label, options, off) =>
     `<label>${label}<select data-place="${kind}" ${off ? "disabled" : ""}>${options}</select></label>`;
   const listed = archived ? [...courses, { id: cid, title: course.course.title + " (Archiv)" }] : courses;
-  return `<div class="crumbs">${pick("course", "Notizbuch", listed.map((c) => option(c.id, c.title, cid)).join(""))}<span aria-hidden="true">›</span>${
+  return `<details class="jump"><summary>Direkt zu Abschnitt oder Seite</summary><div class="crumbs">${pick("course", "Notizbuch", listed.map((c) => option(c.id, c.title, cid)).join(""))}<span aria-hidden="true">›</span>${
     pick("section", "Abschnitt", option("", "Übersicht", place) + places.map((k) => option(k, trail(k).map(placeName).join(" › "), place)).join(""))}<span aria-hidden="true">›</span>${
-    pick("page", "Seite", option(place, !place ? "Erst Abschnitt wählen" : pages.length ? "Seite wählen" : "Keine Seiten", cur) + pages.map((n) => option(n.id, n.title, cur)).join(""), !pages.length)}</div>`;
+    pick("page", "Seite", option(place, !place ? "Erst Abschnitt wählen" : pages.length ? "Seite wählen" : "Keine Seiten", cur) + pages.map((n) => option(n.id, n.title, cur)).join(""), !pages.length)}</div></details>`;
 }
 function actions(key) {
   const n = node(key);
@@ -960,18 +965,20 @@ async function moveTo(n) {
 async function distribute(n) {
   const people = pupils().filter((m) => !m.disabled);
   if (!people.length) throw Error("Der Kurs hat noch keine Lernenden.");
-  const data = await ask(
+  const choice = ask(
     "„" + n.title + "“ verteilen",
-    `<fieldset><legend>Empfänger</legend>${box("all", "1", "Alle im Kurs")}${course.groups.map((g) => box("groups", g.id, g.title + " (Gruppe)")).join("")}<div class="people">${people.map((m) => box("users", m.id, m.name)).join("")}</div></fieldset>` +
+    `<fieldset><legend>Empfänger · <output aria-live="polite"></output></legend>${box("all", "1", "Alle im Kurs")}${course.groups.map((g) => box("groups", g.id, g.title + " (Gruppe)")).join("")}<div class="people">${people.map((m) => box("users", m.id, m.name)).join("")}</div></fieldset>` +
       (n.kind === "page"
         ? `<label>Zielabschnitt<input name="section" list="targets" required maxlength="150" value="${esc(course.standards[0])}"><datalist id="targets">${course.standards.map((s) => `<option value="${esc(s)}">`).join("")}</datalist></label><p class="muted">Fehlt der Abschnitt in einem Heft, wird er angelegt.</p>`
         : `<p class="muted">Die Gliederung wird oben im Schülerheft mit angelegt.</p>`) +
       dueFields() + '<p class="muted">Ohne Datum gibt es keine Frist.</p>' +
       box("fresh", "1", "Als neue Fassung verteilen, auch wenn schon eine Kopie da ist"),
   );
+  recipients($("dialog"), course.groups);
+  const data = await choice;
   if (!data) return;
   const args = {
-    id: n.id, all: data.has("all"), groups: data.getAll("groups"), users: data.getAll("users"),
+    id: n.id, all: false, groups: [], users: data.getAll("users"),
     section: data.get("section") ?? undefined, fresh: data.has("fresh"), due: dueValue(data),
   };
   const plan = await api("distribute", { ...args, check: true });
@@ -1161,13 +1168,24 @@ async function openPage(data) {
  <div class="row pageActions">${actions(job.id)}</div>
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
- <article><p id="body" class="body"></p><div class="tools">${btn("‹ Vorige", "prev")}<b id="number"></b>${btn("Nächste ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
+ <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Vorige", "prev")}<b id="number"></b>${btn("Nächste ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div>${btn("⌖ Zentrieren", "center", "", "center")}<label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
- ${review ? '<article><h2>Rückmeldung</h2><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(drafts.get(job.id) ?? feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}${statusHTML(job.id)}`;
+ ${review ? '<article class="reviewNote"><h2>Rückmeldung</h2><small id="noteStatus" role="status">Privat bis zur Rückgabe oder zum Abschluss</small><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}</div>${statusHTML(job.id)}`;
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d"),
     ans = $("#answers"),
     status = $("#status");
+  if (review) $(".reviewNote").prepend(ans.closest("label"));
+  const toolbarKey = "inkadium:tools:" + user.id;
+  const extras = { out: "Kleiner", in: "Größer", print: "Drucken", text: "Text" };
+  function customize(hidden) {
+    for (const key of Object.keys(extras)) {
+      const b = $(`.tools [data-do="${key}"]`);
+      if (b) b.hidden = hidden.includes(key);
+    }
+  }
+  const hidden = stored(toolbarKey);
+  if (tools && Array.isArray(hidden)) customize(hidden);
   const layerBox = $("[name=layer]");
   if (layerBox) layerBox.onchange = draw;
   function draw() {
@@ -1243,13 +1261,49 @@ async function openPage(data) {
     draw();
   }
   let correctionRev = correction?.rev ?? 0;
+  const draftKey = "inkadium:work:" + user.id + ":" + job.id;
+  const revision = () => correcting ? job.version + ":" + correctionRev : job.rev;
+  let localTimer;
+  function backup() {
+    clearTimeout(localTimer);
+    if (!dirty) return false;
+    try {
+      // Snapshots are unchanged by the editor and already belong to the server revision.
+      sessionStorage.setItem(draftKey, JSON.stringify({ rev: revision(), rows: layer.map(({ answer, strokes, texts }) => ({ answer, strokes, texts })) }));
+      return true;
+    } catch { return false; }
+  }
+  function forget() {
+    clearTimeout(localTimer);
+    try { sessionStorage.removeItem(draftKey); } catch {}
+  }
+  function restore() {
+    if (!tools) return;
+    let draft;
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey)); } catch { return; }
+    if (!draft) return;
+    if (!Array.isArray(draft.rows) || !draft.rows.every((r) => Array.isArray(r?.strokes) && Array.isArray(r.texts))) return;
+    if (draft.rev !== revision() || draft.rows.length !== layer.length) {
+      status.textContent = "Abweichender Entwurf · ";
+      const link = document.createElement("a");
+      link.textContent = "Kopie sichern";
+      link.download = "Entwurf.json";
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(draft.rows)], { type: "application/json" }));
+      status.append(link);
+      link.onclick = () => setTimeout(() => URL.revokeObjectURL(link.href), 3000);
+      return;
+    }
+    draft.rows.forEach((r, i) => Object.assign(layer[i], r));
+    changed();
+    status.textContent = "Lokaler Entwurf wiederhergestellt";
+  }
   async function save(submit = false) {
     if (saving) throw Error("Speicherung läuft. Bitte kurz warten.");
     saving = true;
     clearTimeout(timer);
     const stamp = version;
     try {
-      status.textContent = "Speichere …";
+      status.textContent = "Sichere …";
       if (submit) {
         ans.readOnly = true;
         canvas.inert = true;
@@ -1262,6 +1316,7 @@ async function openPage(data) {
         Object.assign(job, await api("save", { id: job.id, content, rev: job.rev, submit }));
       if (stamp === version) {
         dirty = false;
+        forget();
         status.textContent = "Gesichert";
       } else changed();
       if (submit) {
@@ -1270,18 +1325,28 @@ async function openPage(data) {
         msg("Abgegeben.");
       }
     } catch (e) {
-      status.textContent = "Nicht gesichert";
-      ans.readOnly = false;
+      const local = backup();
+      status.textContent = local ? "Lokal gesichert · Abgleich ausstehend" : "Nicht gesichert";
+      if (dirty && e instanceof TypeError) {
+        clearTimeout(timer);
+        timer = setTimeout(retry, 8000);
+      }
+      ans.readOnly = !edit;
       canvas.inert = false;
       throw e;
     } finally {
       saving = false;
     }
   }
+  function retry() {
+    if (dirty && !saving && editor?.id === job.id) save().then(() => msg(), (e) => msg(e.message));
+  }
   function changed() {
     dirty = true;
     version++;
-    status.textContent = "Geändert";
+    status.textContent = "Sichere …";
+    clearTimeout(localTimer);
+    localTimer = setTimeout(backup, 250);
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!saving) save().catch((e) => msg(e.message));
@@ -1296,63 +1361,65 @@ async function openPage(data) {
     ];
   };
   const note = $("#feedback");
-  if (note) note.oninput = () => drafts.set(job.id, note.value);
+  const draft = note && feedbackDraft(user.id, job, note, $("#noteStatus"));
   if (edit)
     ans.oninput = () => {
       content[index].answer = ans.value;
       changed();
     };
   if (tools) {
-    canvas.onpointerdown = (e) => {
-      if (locked || !e.isPrimary || e.button !== 0) return;
-      const p = layer[index],
-        [x, y] = point(e),
-        color = $("[type=color]").value;
-      history.push(structuredClone({ strokes: p.strokes, texts: p.texts }));
-      if (history.length > 15) history.shift();
-      if (tool === "text") {
-        const text = $("#insertText").value;
-        if (!text.trim()) {
-          history.pop();
-          $("#insertText").focus();
-          return;
-        }
-        p.texts.push({ x, y, text, color, size: 17 });
-      } else if (tool === "erase") {
-        p.strokes = p.strokes.filter(
-          (s) => !s.points.some(([a, b]) => Math.hypot(a - x, b - y) < 0.025),
-        );
-        p.texts = p.texts.filter(
-          (t) =>
-            Math.abs(t.y - y) > 0.035 ||
-            x < t.x - 0.01 ||
-            x > t.x + 0.02 * t.text.length,
-        );
-      } else {
-        canvas.setPointerCapture(e.pointerId);
-        path = {
-          color,
-          width: +$("[type=range]").value,
-          points: [
-            [x, y],
-            [x, y],
-          ],
-        };
-        p.strokes.push(path);
-      }
-      draw();
+    let pointer, last, frame;
+    function repaint() {
+      frame ??= requestAnimationFrame(() => { frame = null; draw(); });
       changed();
+    }
+    function rub(p, [x, y]) {
+      const size = Number($("#rub").value), radius = size || 10;
+      const { width, height } = canvas.getBoundingClientRect();
+      const steps = Math.max(1, Math.ceil(Math.hypot((x - last[0]) * width, (y - last[1]) * height) / radius));
+      for (let i = 1; i <= steps; i++) {
+        const u = last[0] + (x - last[0]) * i / steps, v = last[1] + (y - last[1]) * i / steps;
+        p.strokes = p.strokes.flatMap((s) => cut(s, u, v, width, height, radius + s.width * width / canvas.width, !size));
+        p.texts = p.texts.filter((t) => {
+          ctx.font = t.size * 2 + "px system-ui";
+          return (t.y - v) * height > radius || (v - t.y) * height > radius + t.size * 2 * height / canvas.height ||
+            (t.x - u) * width > radius || (u - t.x) * width > radius + ctx.measureText(t.text).width * width / canvas.width;
+        });
+      }
+      last = [x, y];
+    }
+    canvas.onpointerdown = (e) => {
+      if (locked || pointer != null || !e.isPrimary || e.button !== 0) return;
+      const p = layer[index], [x, y] = point(e), color = $("[type=color]").value;
+      const text = $("#insertText").value;
+      if (tool === "text" && !text.trim()) return $("#insertText").focus();
+      // Completed strokes and texts never mutate. Keep just the previous arrays for undo.
+      history.push({ strokes: p.strokes.slice(), texts: p.texts.slice() });
+      if (history.length > 15) history.shift();
+      if (tool === "text") p.texts.push({ x, y, text, color, size: 17 });
+      else {
+        pointer = e.pointerId;
+        canvas.setPointerCapture(pointer);
+        if (tool === "erase") {
+          last = [x, y];
+          rub(p, last);
+        } else {
+          path = { color, width: +$("[type=range]").value, points: [[x, y], [x, y]] };
+          p.strokes.push(path);
+        }
+      }
+      repaint();
     };
     canvas.onpointermove = (e) => {
-      if (path && e.isPrimary) {
-        path.points.push(point(e));
-        draw();
-        changed();
-      }
+      if (e.pointerId !== pointer) return;
+      if (path) path.points.push(point(e));
+      else rub(layer[index], point(e));
+      repaint();
     };
-    canvas.onlostpointercapture = () => (path = null);
+    canvas.onlostpointercapture = () => { pointer = path = null; };
   }
   editor = {
+    note: draft, backup, retry, forget,
     saving: () => saving,
     save,
     id: job.id,
@@ -1372,7 +1439,18 @@ async function openPage(data) {
         $(".paper").closest("article").scrollIntoView();
       }
       if (a === "print") window.print();
+      if (a === "custom") {
+        const choices = await ask("Werkzeugleiste", Object.entries(extras).map(([key, label]) =>
+          box("visible", key, label, !$(`.tools [data-do="${key}"]`).hidden)).join("") +
+          "<p>B Stift · E Radierer · T Text · Strg/⌘ Z Rückgängig · Strg/⌘ S Sichern</p>", "Übernehmen");
+        if (!choices) return;
+        const hidden = Object.keys(extras).filter((k) => !choices.getAll("visible").includes(k));
+        if (tool === "text" && hidden.includes("text")) await editor.action("pen");
+        customize(hidden);
+        localStorage.setItem(toolbarKey, JSON.stringify(hidden));
+      }
       if (["pen", "text", "erase"].includes(a)) {
+        $("#rub").hidden = a !== "erase";
         tool = a;
         $("#insertText").hidden = a !== "text";
         if (a === "text") $("#insertText").focus();
@@ -1410,13 +1488,15 @@ async function openPage(data) {
       if (["reviewed", "returned"].includes(a)) {
         if (saving) throw Error("Speicherung läuft. Bitte kurz warten.");
         if (dirty) await save();
-        await api("review", {
-          id: job.id,
-          rev: job.rev,
-          state: a,
-          feedback: $("#feedback").value,
-        });
-        drafts.delete(job.id);
+        note.readOnly = true;
+        try {
+          await api("review", {
+            id: job.id, rev: job.rev, state: a, feedback: note.value,
+          });
+        } finally {
+          note.readOnly = false;
+        }
+        draft?.clear();
         editor = null;
         const source = node(job.id)?.source;
         if (!source) return home();
@@ -1430,6 +1510,7 @@ async function openPage(data) {
     },
   };
   if (job.area !== "student") ans.closest("label").hidden = true;
+  restore();
   await turn(0);
   await markSeen(job.id);
 }
@@ -1499,7 +1580,11 @@ document.onchange = (e) => {
       }
       if (place === "course") await load(value);
       await go(place === "course" ? "" : value);
-      $(`[data-place="${place}"]`)?.focus();
+      const target = $(`[data-place="${place}"]`);
+      if (target) {
+        target.closest("details").open = true;
+        target.focus();
+      }
     });
   }
   if (e.target.id !== "groupFilter") return;
@@ -1510,6 +1595,10 @@ document.onclick = (e) => {
   const b = e.target.closest("[data-do]");
   if (!b) return;
   const { do: a, id } = b.dataset;
+  if (a === "firstCourse") {
+    $(".sidebar").open = true;
+    return $('[data-form=createCourse] input').focus();
+  }
   if (a === "fold") {
     toggle(id);
     return drawTree();
@@ -1524,9 +1613,11 @@ document.onclick = (e) => {
     if (tool) return editor.action(a);
     if (!(await settle())) return;
     if (a === "logout") {
+      if (staff && hasFeedback(user.id) && !confirm("Abmelden? Private Rückmeldungsentwürfe in diesem Browser werden dabei gelöscht.")) return;
       await api(a);
       // Notebooks the web app keeps in this browser go as well.
       await import("/app/store.js").then((s) => s.forgetOthers(null)).catch(() => {});
+      clearFeedback(user.id);
       user = null;
       history.replaceState(null, "", "/");
       return login();
@@ -1653,6 +1744,28 @@ document.onclick = (e) => {
     for (const key of kept) main.querySelector(`[data-key="${key}"]`)?.setAttribute("open", "");
   });
 };
+window.addEventListener("online", () => editor?.retry());
+window.addEventListener("pagehide", () => editor?.backup());
+document.addEventListener("visibilitychange", () => { if (document.hidden) editor?.backup(); });
+document.addEventListener("keydown", (e) => {
+  if (!editor || locked || e.isComposing || e.altKey || $("dialog")) return;
+  const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
+  const typing = e.target.closest("input,textarea,select,[contenteditable=true]");
+  if (mod && key === "s" && $("#rub")) {
+    e.preventDefault();
+    if (!e.repeat && dirty) run(() => editor.save());
+    return;
+  }
+  const action = mod && key === "enter" && !e.shiftKey ? "reviewed" :
+    typing ? null : mod ? (key === "z" && !e.shiftKey ? "undo" : null) :
+    ({ b: "pen", t: "text", e: "erase" })[key];
+  let button = action && $(`#view [data-do="${action}"]`);
+  if (!typing && mod && e.shiftKey && ["ArrowLeft","ArrowRight"].includes(e.key))
+    button = document.querySelectorAll(".peers button")[Number(e.key === "ArrowRight")];
+  if (!button || button.hidden || button.disabled) return;
+  e.preventDefault();
+  if (!e.repeat) button.click();
+});
 window.onpopstate = () => {
   if (user && !user.reset) run(async () => ((await settle()) ? follow() : null));
 };
@@ -1669,9 +1782,9 @@ run(async () => {
 // Follows changes of others. Never replaces forms, drawings or a pending submission.
 let checking = false;
 setInterval(async () => {
-  if (checking || locked || dirty || document.hidden || !user || !cid || !course || !$("#view")) return;
+  if (checking || locked || dirty || editor?.note?.pending() || document.hidden || !user || !cid || !course || !$("#view")) return;
   const before = course, current = editor, stamp = current?.stamp();
-  const idle = () => !locked && !dirty && before === course && current === editor;
+  const idle = () => !locked && !dirty && !editor?.note?.pending() && before === course && current === editor;
   checking = true;
   try {
     const next = await api("course", { course: cid });

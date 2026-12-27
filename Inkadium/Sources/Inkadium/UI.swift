@@ -145,6 +145,9 @@ struct Desk: View {
   @State var archive = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Kompakt"
+  @AppStorage("Inkadium.showLaser") var showLaser = true
+  @AppStorage("Inkadium.showShapes") var showShapes = true
+  @AppStorage("Inkadium.showInsert") var showInsert = true
   @State var fullScreen = false
   @State var narrow = false
   @State var tight = false  // The course buttons need the room of the labels.
@@ -932,6 +935,21 @@ struct Desk: View {
     }
   }
   // Green, yellow or red for the open notebook, in every layout next to the zoom.
+  @ViewBuilder func saveIndicator(compact: Bool) -> some View {
+    let saved = m.status == "Gesichert"
+    let failed = m.status.contains("fehler") || m.status.contains("gesperrt")
+    let title = saved ? "Lokal gesichert" : m.status
+    HStack(spacing: 4) {
+      if m.status == "Sichere …" {
+        ProgressView().controlSize(.small)
+      } else if saved {
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+      } else if failed {
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+      }
+      if !compact || failed { Text(title).lineLimit(1) }
+    }.help(title).accessibilityElement(children: .ignore).accessibilityLabel(title)
+  }
   @ViewBuilder var syncLight: some View {
     if !m.privacy, let id = m.outline.shelf(m.page.node)?.id, let s = sync.light(id) {
       Button {
@@ -986,15 +1004,7 @@ struct Desk: View {
       Spacer()
       if !m.studio { LessonClock() }
       if m.player == nil {
-        if m.status == "Sichere …" {
-          ProgressView().controlSize(.small).accessibilityLabel("Wird gespeichert")
-        } else if m.status == "Gesichert" {
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(
-            true)
-        } else if m.status.contains("fehler") || m.status.contains("gesperrt") {
-          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        }
-        Text(m.status).lineLimit(1).help(m.status)
+        saveIndicator(compact: false)
       }
       icon("minus", "Verkleinern") { m.zoom(0.8) }
       ZoomButton(m: m, level: m.zoomLevel)

@@ -1,5 +1,7 @@
 # Inkadium
 
+**1.6.7** · Stabileres Speichern und einfacheres Korrigieren.
+
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 
 - [Schnellstart](Schnellstart.md)

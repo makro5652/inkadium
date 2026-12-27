@@ -1,4 +1,4 @@
-# Inkadium 1.0 · Mac-Unterrichtspilot
+# Inkadium · Schnellstart
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Inkadium.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
@@ -106,6 +106,16 @@ Solange du angemeldet bist, gleicht die App ungefähr alle zwölf Sekunden ab. G
 Bearbeitbare Objekte liegen nur auf dem Gerät, auf dem eine Seite entstanden ist. Andere Geräte zeigen sie als Bild. Mit **Kopie anlegen** entsteht dort eine eigene Fassung zum Weiterschreiben.
 
 Bisherige Kurshefte aus 0.14 werden beim ersten Abgleich übernommen. Geteilte Seiten stehen danach in der Inhaltsbibliothek. Nicht geteilte Seiten bleiben in einem Heft mit dem Zusatz **(privat)** auf dem Gerät.
+
+## Korrigieren und Werkzeuge anpassen
+
+Die [Korrekturansicht](Vorschau/Korrektur.png) zeigt auf breiten Bildschirmen die Arbeit links und die Rückmeldung rechts. Rückmeldungen bleiben als private Entwürfe auf dem Gerät, bis du die Korrektur abschließt oder die Arbeit zurückgibst. Im Browser löscht das Abmelden diese Entwürfe nach einer Rückfrage.
+
+Bei einer unterbrochenen Verbindung bleiben ungesendete Antworten und Striche im aktuellen Browser-Tab, sofern Speicherplatz verfügbar ist. Lass den Tab bis zur Meldung **Gesichert** offen. Eine verbindliche Abgabe musst du bei einem Fehler erneut bestätigen.
+
+Im Browser wechselst du außerhalb von Textfeldern mit **B**, **E** und **T** zu Stift, Radierer und Text. **Strg/⌘ S** sichert, **Strg/⌘ Z** macht den letzten Zeichen- oder Radierschritt rückgängig. Mit **Strg/⌘ Umschalt ←/→** wechselst du zwischen Abgaben. **Strg/⌘ Enter** schließt die Korrektur ab. Die Kürzel für Wechsel und Abschluss funktionieren auf Mac und iPad mit ⌘.
+
+Im Schreibheft öffnest du **Mehr → Werkzeugleiste anpassen**, auf Mac und iPad im Design Kompakt **Ansicht → Werkzeugleiste anpassen**. Bei Kursaufgaben im Browser wählst du **Leiste …**.
 
 ## Design wechseln
 

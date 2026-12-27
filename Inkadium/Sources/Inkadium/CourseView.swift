@@ -7,6 +7,11 @@ struct CourseBar: View {
   @State var withdrawing = false
   @State var answering = false
   @State var feedback = ""
+  @State var draftKey = ""
+  private func editFeedback(_ value: String) {
+    feedback = value
+    UserDefaults.standard.set(value, forKey: draftKey)
+  }
   @State var copies = false
   @State var submitting = false
   var body: some View {
@@ -39,7 +44,8 @@ struct CourseBar: View {
             }
             if c.tag.staff && c.state == "submitted" && online {
               Button("Rückmeldung …") {
-                feedback = c.feedback
+                draftKey = "Inkadium.feedback|\(c.tag.account)|\(m.page.id)|\(c.version)"
+                feedback = UserDefaults.standard.string(forKey: draftKey) ?? c.feedback
                 copies = true
               }.buttonStyle(.borderedProminent).popover(isPresented: $copies) { review }
             }
@@ -82,11 +88,11 @@ struct CourseBar: View {
     if let i = list.firstIndex(where: { $0.id == m.page.id }) {
       HStack(spacing: 12) {
         Button { go(list[i - 1].id) } label: { Label("Vorige Abgabe", systemImage: "chevron.left") }
-          .disabled(i == 0)
+          .keyboardShortcut(.leftArrow, modifiers: [.command, .shift]).disabled(i == 0)
         Text("\(i + 1) von \(list.count)").monospacedDigit().font(.callout.bold())
         Button { go(list[i + 1].id) } label: {
           HStack { Text("Nächste Abgabe"); Image(systemName: "chevron.right") }
-        }.disabled(i == list.count - 1)
+        }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift]).disabled(i == list.count - 1)
         Spacer(minLength: 0)
         if let due = list[i].due {
           Text("Fällig " + ShortDate.text(due) + (list[i].late ? " · verspätet" : ""))
@@ -146,11 +152,13 @@ struct CourseBar: View {
   var review: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Rückmeldung").font(.headline)
-      TextField("Text für die Schülerin oder den Schüler", text: $feedback, axis: .vertical)
+      TextField("Text für die Schülerin oder den Schüler", text: Binding(get: { feedback }, set: editFeedback), axis: .vertical)
         .lineLimit(4...10).textFieldStyle(.roundedBorder)
+      Text("Privater Entwurf auf diesem Gerät · Versand erst beim Abschließen oder Zurückgeben")
+        .font(.caption).foregroundStyle(.secondary)
       Menu("Textbausteine") {
         ForEach(school.snippets, id: \.self) { s in
-          Button(String(s.prefix(60))) { feedback += (feedback.isEmpty ? "" : " ") + s }
+          Button(String(s.prefix(60))) { editFeedback(feedback + (feedback.isEmpty ? "" : " ") + s) }
         }
         if !school.snippets.isEmpty { Divider() }
         let text = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,14 +175,16 @@ struct CourseBar: View {
       }.fixedSize()
       HStack {
         Button("Überarbeiten lassen") { close("returned") }
-        Button("Korrektur abschließen") { close("reviewed") }.buttonStyle(.borderedProminent)
+        Button("Korrektur abschließen") { close("reviewed") }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
       }
     }.padding().frame(width: 400)
   }
   func close(_ state: String) {
     copies = false
     let id = m.page.id
-    school.review(m, state, feedback) {
+    let key = draftKey, sent = feedback
+    school.review(m, state, sent) {
+      if UserDefaults.standard.string(forKey: key) == sent { UserDefaults.standard.removeObject(forKey: key) }
       // On to the next one that waits.
       if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
     }
@@ -362,8 +372,6 @@ struct DistributeView: View {
   var embedded = false
   @State var dated = false
   @State var due = ShortDate.suggestion()
-  @State var everyone = false
-  @State var groups = Set<String>()
   @State var people = Set<String>()
   @State var search = ""
   @State var section = ""
@@ -406,16 +414,19 @@ struct DistributeView: View {
         }
         ScrollView {
           VStack(alignment: .leading, spacing: 8) {
-            Toggle("Alle im Kurs", isOn: $everyone)
+            let ids = Set(students.map { $0.text("id") })
+            Toggle("Alle im Kurs · \(people.intersection(ids).count) von \(ids.count)", isOn: selected(ids))
             let list = school.detail.rows("groups")
             if !list.isEmpty { Text("Gruppen").font(.headline) }
             ForEach(list.map { $0.text("id") }, id: \.self) { id in
-              Toggle(list.first { $0.text("id") == id }?.text("title") ?? "", isOn: member($groups, id))
+              let group = list.first { $0.text("id") == id }
+              let members = Set(group?["members"] as? [String] ?? []).intersection(ids)
+              Toggle(group?.text("title") ?? "", isOn: selected(members)).disabled(members.isEmpty)
             }
             Text("Einzelne Personen").font(.headline)
             if students.count > 8 { TextField("Namen suchen", text: $search).textFieldStyle(.roundedBorder) }
             ForEach(students.filter { search.isEmpty || $0.text("name").localizedStandardContains(search) }.map { $0.text("id") }, id: \.self) { id in
-              Toggle(students.first { $0.text("id") == id }?.text("name") ?? "", isOn: member($people, id))
+              Toggle(students.first { $0.text("id") == id }?.text("name") ?? "", isOn: selected([id]))
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
         }.frame(height: 230)
@@ -449,7 +460,7 @@ struct DistributeView: View {
           .keyboardShortcut(.cancelAction)
         if plan == nil {
           Button("Weiter") { prepare() }.buttonStyle(.borderedProminent)
-            .disabled(!everyone && groups.isEmpty && people.isEmpty || isPage && section.isEmpty)
+            .disabled(people.isEmpty || isPage && section.isEmpty)
         } else if plan?["count"] as? Int != 0 {
           Button("Verteilen") { send() }.buttonStyle(.borderedProminent)
         }
@@ -460,19 +471,18 @@ struct DistributeView: View {
         section = standards.first ?? "Allgemein"
       }
       .onChange(of: school.cid) { _, _ in
-        groups = []
         people = []
         section = (school.detail["standards"] as? [String])?.first ?? "Allgemein"
       }
   }
-  func member(_ set: Binding<Set<String>>, _ id: String) -> Binding<Bool> {
-    Binding(
-      get: { set.wrappedValue.contains(id) },
-      set: { if $0 { set.wrappedValue.insert(id) } else { set.wrappedValue.remove(id) } })
+  func selected(_ ids: Set<String>) -> Binding<Bool> {
+    Binding(get: { !ids.isEmpty && ids.isSubset(of: people) }, set: { on in
+      if on { people.formUnion(ids) } else { people.subtract(ids) }
+    })
   }
   func arguments(_ id: UUID) -> JSON {
     var args: JSON = [
-      "id": id.uuidString.lowercased(), "all": everyone, "groups": Array(groups),
+      "id": id.uuidString.lowercased(), "all": false, "groups": [String](),
       "users": Array(people), "fresh": fresh,
     ]
     if isPage { args["section"] = section }

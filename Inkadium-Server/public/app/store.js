@@ -1,3 +1,4 @@
+import { clearFeedback, hasFeedback } from "./course-tools.js";
 // Notebooks of the signed-in person: a copy in the browser, kept in step with the server.
 // A page is the JSON of the app. What this code does not know stays in it untouched.
 export const low = (id) => String(id ?? "").toLowerCase();
@@ -604,6 +605,8 @@ async function round() {
     state.status = unsaved() ? "Nicht gesichert" : e.status ? "Abgleich pausiert" : "Ohne Verbindung";
   }
   await flush();
+  if (state.failed && unsaved() && db && !state.warning && !waiting.size)
+    state.status = "Lokal gesichert · Abgleich ausstehend";
   // What was written in the meantime goes at once, after an error later and later.
   // A plan that is used up does not change within seconds.
   if (state.failed) again = state.failed.code === "license" || state.failed.status === 507 ? 600 : Math.min(60, again * 2 || 4);
@@ -806,7 +809,9 @@ export function fileOf(name) {
 export async function signOut() {
   await sync();
   if (unsaved()) throw Error("Es ist noch nicht alles gesichert. Bitte später abmelden.");
+  if (hasFeedback(account) && !confirm("Beim Abmelden werden lokale Rückmeldungsentwürfe gelöscht. Abmelden?")) throw Error("Abmeldung abgebrochen.");
   await api("logout");
+  clearFeedback(account);
   db?.close();
   await forget("notizwerk-" + account).catch(() => {});
 }
