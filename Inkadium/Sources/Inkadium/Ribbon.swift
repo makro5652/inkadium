@@ -436,10 +436,15 @@ extension Desk {
   var eraserBar: some View {
     HStack {
       Picker("Radieren", selection: $m.eraseMode) {
-        ForEach(["Alles", "Teilstück", "Handschrift", "Textmarker", "Formen"], id: \.self) { s in
+        ForEach(["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"], id: \.self) { s in
           Text(s).tag(s)
         }
       }.pickerStyle(.segmented).fixedSize()
+      if m.eraseMode == "Teilstück" {
+        Picker("Größe", selection: $m.eraserSize) {
+          ForEach(Board.eraserSizes, id: \.self) { Text($0).tag($0) }
+        }.pickerStyle(.segmented).fixedSize()
+      }
       if !m.privacy {
         Menu("Nach Typ entfernen") {
           ForEach(Board.types.keys.sorted(), id: \.self) { s in

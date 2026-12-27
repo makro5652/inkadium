@@ -74,6 +74,7 @@ final class Canvas: NSView {
   var hovered: UUID?, reopen: (UUID, NSRange)?
   var trail = LaserTrail()
   // The shape a stroke became because the pen was held still, and where that was.
+  var rubbing = false
   var snapped: (shape: Item, at: CGPoint)?
   private var rest: Timer?, restAt = CGPoint.zero
   var start = CGPoint.zero, last = CGPoint.zero, draft: Item?, marquee: CGRect?, laser: CGPoint?,
@@ -153,7 +154,7 @@ final class Canvas: NSView {
     switch m.tool {
     case .select: return .arrow
     case .text: return .iBeam
-    case .erase: return Self.ring(2 * Self.eraser)
+    case .erase: return Self.ring(2 * m.eraserRadius)
     case .pen, .marker, .felt:
       let width = m.penInk.width * m.scale
       return width < 9 ? .crosshair : Self.ring(width)
@@ -342,9 +343,17 @@ final class Canvas: NSView {
       c.setStrokeColor(NSColor.systemBlue.cgColor)
       c.stroke(b, width: 1 / z)
     }
+    #if !os(macOS)
+      // The pencil has no pointer that shows the size.
+      if rubbing && !forClass {
+        let (q, r) = (world(last), m.eraserRadius / z)
+        c.setStrokeColor(NSColor.darkGray.cgColor)
+        c.setLineWidth(1.2 / z)
+        c.strokeEllipse(in: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r))
+      }
+    #endif
     if trail.page == m.page.id { trail.draw(c, z, dot: laser) }
   }
-  static let eraser = 10.0  // Radius on screen.
   func hit(_ p: CGPoint) -> Item? {
     m.page.items.last {
       m.page.visible($0) && (!m.privacy || !$0.hidden) && !$0.locked && $0.hit(p, 6 / m.scale)
@@ -354,8 +363,8 @@ final class Canvas: NSView {
     if let t = m.annotated {
       let pt = p.applying(t.mediaMatrix.inverted())
       var marks = t.marks?[t.index] ?? []
-      let radius = 9 / m.scale / max(0.001, abs(t.sx ?? 1))
-      if let j = marks.lastIndex(where: { m.erasable($0) && $0.hit(pt, radius) }),
+      let radius = m.eraserRadius / m.scale / max(0.001, abs(t.sx ?? 1))
+      if let j = marks.lastIndex(where: { m.erases($0, pt, radius) }),
         let i = m.page.items.firstIndex(where: { $0.id == t.id })
       {
         if !erasing {
@@ -372,21 +381,22 @@ final class Canvas: NSView {
       }
       return
     }
-    if let t = m.page.items.last(where: {
-      m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && m.erasable($0)
-        && $0.hit(p, 8 / m.scale)
-    }) {
-      if !erasing {
-        m.checkpoint()
-        erasing = true
-      }
-      if m.eraseMode == "Teilstück", let i = m.page.items.firstIndex(where: { $0.id == t.id }) {
-        m.page.items.replaceSubrange(i...i, with: t.fragments(at: p, radius: Self.eraser / m.scale))
-      } else {
-        m.page.items.removeAll { $0.id == t.id }
-      }
-      m.changed()
+    let partly = m.eraseMode == "Teilstück"
+    let radius = (partly ? m.eraserRadius : 8) / m.scale
+    // A wide eraser touches several strokes at once. Whole objects go one by one, the topmost first.
+    let hits = m.page.items.filter {
+      m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && m.erases($0, p, radius)
     }
+    guard let top = hits.last else { return }
+    if !erasing {
+      m.checkpoint()
+      erasing = true
+    }
+    let gone = Set((partly ? hits : [top]).map(\.id))
+    m.page.items = m.page.items.flatMap { t in
+      !gone.contains(t.id) ? [t] : partly ? t.fragments(at: p, radius: radius) : []
+    }
+    m.changed()
   }
   override func mouseDown(with e: NSEvent) {
     last = local(e)
@@ -530,7 +540,9 @@ final class Canvas: NSView {
       } else {
         m.write(at: p)
       }
-    case .erase: erase(p)
+    case .erase:
+      rubbing = true
+      erase(p)
     case .laser:
       laser = p
       trail.begin(p, on: m.page.id)
@@ -605,7 +617,7 @@ final class Canvas: NSView {
     } else if m.tool == .erase {
       // A quick movement must not jump over strokes.
       let from = world(last)
-      let steps = max(1, Int(ceil(hypot(p.x - from.x, p.y - from.y) * m.scale / Self.eraser)))
+      let steps = max(1, Int(ceil(hypot(p.x - from.x, p.y - from.y) * m.scale / m.eraserRadius)))
       for i in 1...steps {
         let f = CGFloat(i) / CGFloat(steps)
         erase(CGPoint(x: from.x + (p.x - from.x) * f, y: from.y + (p.y - from.y) * f))
@@ -677,6 +689,7 @@ final class Canvas: NSView {
     rest?.invalidate()
     rest = nil
     snapped = nil
+    rubbing = false
     follow?.invalidate()
     follow = nil
     grab = nil

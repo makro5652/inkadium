@@ -1139,22 +1139,38 @@ import PDFKit
     ring.finish()
     ring.recognizeShape()
     precondition(ring.kind == .oval)
-    // The coordinate system is one object. Its letters lie inside its box, so nothing is cut off.
+    // The coordinate system is one object that begins at the zero point.
     let axes = Item.axes(at: CGPoint(x: 200, y: 200), Ink())
-    let frame = CGRect(origin: .zero, size: axes.box.size)
-    precondition(axes.axesLetters.count == 4 && axes.axesLetters.joined().allSatisfy(frame.contains))
-    precondition(axes.closedPath == nil && abs(axes.box.midX - 200) < 0.01 && abs(axes.box.midY - 200) < 0.01)
-    let side = Item.axes(at: .zero, Ink()).stretched(from: CGPoint(x: 100, y: 0), to: CGPoint(x: 50, y: 0))
-    precondition(abs(side.box.width - (axes.box.width / 2 + 1.25)) < 0.01)
-    let picture = NSImage(size: CGSize(width: 760, height: 380), flipped: true) { r in
+    precondition(axes.closedPath == nil && axes.hit(CGPoint(x: 60, y: 340), 1))
+    precondition(!axes.hit(CGPoint(x: 60, y: 350), 5) && !axes.hit(CGPoint(x: 50, y: 340), 5))
+    // The eraser takes parts of every shape and leaves the inside alone.
+    let rubber = Board(root: tmp.appendingPathComponent("Radierer"))
+    precondition(rubber.eraseMode == "Teilstück")
+    var left = [Item]()
+    for kind in [Tool.rect, .oval] {
+      let t = Item(kind: kind, box: CGRect(x: 0, y: 0, width: 200, height: 100), fill: "FF0000")
+      precondition(!rubber.erases(t, CGPoint(x: 100, y: 50), 8) && rubber.erases(t, CGPoint(x: 100, y: 0), 8))
+      let open = t.fragments(at: CGPoint(x: 100, y: 0), radius: 10)
+      precondition(open.count == 2 && open.allSatisfy { $0.kind == .line && $0.fill == nil })
+      precondition(!open.contains { $0.hit(CGPoint(x: 100, y: 0), 5) })
+      for p in [CGPoint(x: 0, y: 50), CGPoint(x: 200, y: 50), CGPoint(x: 100, y: 100)] {
+        precondition(open.contains { $0.hit(p, 1) })
+      }
+      left += open
+    }
+    var arrow = Item(kind: .arrow, points: [.zero, CGPoint(x: 200, y: 0)])
+    arrow.finish()
+    precondition(arrow.fragments(at: CGPoint(x: 100, y: 0), radius: 10).map(\.kind) == [.line, .arrow])
+    precondition(arrow.fragments(at: CGPoint(x: 200, y: 0), radius: 10).map(\.kind) == [.line])
+    precondition(axes.fragments(at: CGPoint(x: 60, y: 200), radius: 10).count == 2)
+    let shown = left + arrow.fragments(at: CGPoint(x: 100, y: 0), radius: 10) + [axes]
+    let picture = NSImage(size: CGSize(width: 1000, height: 380), flipped: true) { r in
       NSColor.white.setFill()
       r.fill()
-      Paint(tmp).draw(axes)
-      var turned = axes
-      turned.box.origin.x += 360
-      turned.sx = 0.7
-      turned.angle = 0.3
-      Paint(tmp).draw(turned)
+      for (i, var t) in shown.enumerated() {
+        t.box = t.box.offsetBy(dx: i < 2 ? 20 : i < 4 ? 250 : i < 6 ? 480 : 640, dy: 30)
+        Paint(tmp).draw(t)
+      }
       return true
     }
     try NSBitmapImageRep(data: picture.tiffRepresentation!)!.representation(using: .png, properties: [:])!

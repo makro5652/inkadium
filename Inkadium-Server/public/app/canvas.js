@@ -101,7 +101,7 @@ function paint() {
   }
   act?.paint?.(oc);
   if (laser.length) drawLaser();
-  if (hover && !act && ["Radierer", "Verformen"].includes(board.tool)) ring(hover, board.tool === "Radierer" ? 10 / view.z : board.warp);
+  if (hover && !act && ["Radierer", "Verformen"].includes(board.tool)) ring(hover, board.tool === "Radierer" ? T.eraserRadius() / view.z : board.warp);
 }
 function ring(p, r) {
   oc.strokeStyle = "#5F6875";
@@ -468,12 +468,12 @@ function erasing(p) {
   let last = p, list = T.current().items, changed = false;
   const s = T.current(), whole = board.erase !== "Teilstück";
   const rub = (q) => {
-    const r = 10 / view.z;
+    const r = T.eraserRadius() / view.z;
     let next = null;
     list.forEach((t, i) => {
       if (!T.free(s, t) || !T.erasable(t)) return;
       const [x, y, w, h] = bounds(t);
-      if (q[0] < x - r || q[1] < y - r || q[0] > x + w + r || q[1] > y + h + r || !hit({ ...s, items: [t] }, q, r)) return;
+      if (q[0] < x - r || q[1] < y - r || q[0] > x + w + r || q[1] > y + h + r || !hit({ ...s, items: [whole ? t : g.outlined(t)] }, q, r)) return;
       next ??= [...list];
       next[i] = whole ? [] : g.fragments(t, q, r);
     });
@@ -490,11 +490,11 @@ function erasing(p) {
   return {
     many: true, items: () => list.filter((t) => !old.has(t)),
     move(q) {
-      const n = Math.min(60, Math.ceil((g.dist(last, q) * view.z) / 6));
+      const n = Math.min(60, Math.ceil((g.dist(last, q) * view.z) / Math.min(6, T.eraserRadius())));
       for (let i = 1; i <= n; i++) rub([last[0] + ((q[0] - last[0]) * i) / n, last[1] + ((q[1] - last[1]) * i) / n]);
       last = q;
     },
-    paint: () => ring(last, 10 / view.z),
+    paint: () => ring(last, T.eraserRadius() / view.z),
     end: () => changed && T.items(() => list),
   };
 }

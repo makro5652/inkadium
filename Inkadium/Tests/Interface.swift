@@ -889,7 +889,25 @@ import SwiftUI
     precondition(m.page.items.isEmpty, "Radierer lässt \(m.page.items.count) Striche stehen")
     m.performUndo(false)
     precondition(m.page.items.count == 5)
-    m.performUndo(true)
+    // The eraser for parts takes everything under it, as wide as chosen.
+    let size = m.eraserSize
+    m.eraseMode = "Teilstück"
+    var gaps = [CGFloat]()
+    for name in Board.eraserSizes {
+      m.eraserSize = name
+      m.page.items = [100, 106].map { x in
+        var t = Item(kind: .line, points: [CGPoint(x: x, y: 50), CGPoint(x: x, y: 250)])
+        t.finish()
+        return t
+      }
+      canvas.mouseDown(with: event(.leftMouseDown, 100, 150))
+      canvas.mouseUp(with: event(.leftMouseUp, 100, 150))
+      precondition(m.page.items.count == (name == "Klein" ? 3 : 4), "\(name): \(m.page.items.count)")
+      gaps.append(m.page.items[1].box.minY - m.page.items[0].box.maxY)
+    }
+    precondition(gaps[0] > 0 && gaps[0] < gaps[1] && gaps[1] < gaps[2], "\(gaps)")
+    m.eraserSize = size
+    m.eraseMode = "Alles"
     m.page.items = untouched
     print("Laserspur und schneller Radierer OK")
 

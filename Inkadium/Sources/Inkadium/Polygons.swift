@@ -1,30 +1,18 @@
 import SwiftUI
 
-// A coordinate system is one line in a single stroke, so it moves, turns and stretches as a whole.
-// Only the letters x and y are drawn in addition. Older versions show the line without them.
 extension Item {
-  static let axesMark = "Koordinatensystem"
+  // Two axes from the zero point to the right and up. They are one line in a single stroke,
+  // so they move, turn and stretch as a whole.
   static func axes(at c: CGPoint, _ style: Ink) -> Item {
     let path: [(CGFloat, CGFloat)] = [
-      (-140, 0), (140, 0), (129, -6), (140, 0), (129, 6), (140, 0), (0, 0),
-      (0, 140), (0, -140), (-6, -129), (0, -140), (6, -129),
+      (129, 134), (140, 140), (129, 146), (140, 140), (-140, 140),
+      (-140, -140), (-146, -129), (-140, -140), (-134, -129),
     ]
-    var t = Item(
-      kind: .line, ink: style, points: path.map { CGPoint(x: c.x + $0.0, y: c.y + $0.1) }, value: axesMark)
+    var t = Item(kind: .line, ink: style, points: path.map { CGPoint(x: c.x + $0.0, y: c.y + $0.1) })
     t.ink.enabled = false
     t.ink.tip = nil
     t.finish()
     return t
-  }
-  // The strokes of the letters, in the coordinates of the points.
-  var axesLetters: [[CGPoint]] {
-    guard kind == .line, value == Self.axesMark, points.count == 12 else { return [] }
-    let (x, y) = (points[1], points[8])
-    func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x + dx, y: p.y + dy) }
-    return [
-      [at(x, -11, 13), at(x, -2, 24)], [at(x, -2, 13), at(x, -11, 24)],
-      [at(y, -23, 2), at(y, -18, 10)], [at(y, -13, 2), at(y, -21, 17)],
-    ]
   }
   // A recognised shape while the pen stays down: the end of a line follows, everything else grows from its middle.
   func stretched(from a: CGPoint, to b: CGPoint) -> Item {

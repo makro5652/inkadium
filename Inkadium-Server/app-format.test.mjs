@@ -68,3 +68,21 @@ test("Formatierter Text: lesen, was die App schreibt, und verlustfrei zurück", 
   assert.equal(writeRich(readRich(btoa(String.raw`{\rtf1\ansi{\fonttbl\f0 Arial;}\pard\sa120 \f0\fs24 x}`))), null);
   assert.deepEqual(readRich(btoa("kein RTF")), []);
 });
+
+test("Radierer nimmt Teile von Formen weg", async () => {
+  // The store of the web app expects a browser.
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { fragments, outlined } = await import("./public/app/geo.js");
+  const ink = { color: "000000", width: 2, smooth: 0, enabled: true };
+  for (const kind of ["Rechteck", "Ellipse"]) {
+    const t = { id: "r", kind, ink, points: [], box: [[0, 0], [200, 100]], fill: "FF0000" };
+    assert.equal(hit({ items: [outlined(t)] }, [100, 50], 8), null);
+    const open = fragments(t, [100, 0], 10);
+    assert.deepEqual(open.map((x) => [x.kind, x.fill]), [["Linie", undefined], ["Linie", undefined]]);
+    assert.equal(hit({ items: open }, [100, 0], 5), null);
+    for (const p of [[0, 50], [200, 50], [100, 100]]) assert.ok(hit({ items: open }, p, 1), kind + p);
+  }
+  const arrow = finish({ id: "p", kind: "Pfeil", ink, points: [[0, 0], [200, 0]] });
+  assert.deepEqual(fragments(arrow, [100, 0], 10).map((x) => x.kind), ["Linie", "Pfeil"]);
+  assert.deepEqual(fragments(arrow, [200, 0], 10).map((x) => x.kind), ["Linie"]);
+});

@@ -522,8 +522,13 @@ extension Desk {
   }
   var eraserSettings: some View {
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(["Alles", "Teilstück", "Handschrift", "Textmarker", "Formen"], id: \.self) { s in
+      ForEach(["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"], id: \.self) { s in
         row(s, m.eraseMode == s ? "checkmark.circle.fill" : "circle") { m.eraseMode = s }
+        if s == "Teilstück" && m.eraseMode == s {
+        Picker("Größe", selection: $m.eraserSize) {
+            ForEach(Board.eraserSizes, id: \.self) { Text($0).tag($0) }
+          }.pickerStyle(.segmented).labelsHidden().padding(.bottom, 8)
+        }
       }
       if !m.privacy {
         Divider()

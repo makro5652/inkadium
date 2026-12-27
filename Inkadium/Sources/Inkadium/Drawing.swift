@@ -1,9 +1,27 @@
 import SwiftUI
 
 extension Item {
+  // Only the visible outline, as a line. Parts of it can be rubbed out.
+  var outlined: Item {
+    var t = self
+    t.fill = nil
+    guard kind == .rect || kind == .oval else { return t }
+    let (w, h) = (box.width, box.height)
+    t.kind = .line
+    t.points =
+      kind == .rect
+      ? CGRect(origin: .zero, size: box.size).corners
+      : (0..<72).map {
+        let a = Double($0) / 36 * .pi
+        return CGPoint(x: w / 2 * (1 + cos(a)), y: h / 2 * (1 + sin(a)))
+      }
+    t.points.append(t.points[0])
+    return t
+  }
   // Split in world space, then re-center each piece without losing the original transform.
   func fragments(at point: CGPoint, radius: CGFloat) -> [Item] {
-    guard isStroke, points.count > 1 else { return [] }
+    if kind == .rect || kind == .oval { return outlined.fragments(at: point, radius: radius) }
+    guard isStroke || kind == .line || kind == .arrow, points.count > 1 else { return [] }
     let samples = filtered
     // Freeze the visible width per point. Direction-dependent nibs and pressure survive the cut.
     let widths = strokeWidths(samples) ?? (tiltWidths?.count == samples.count ? tiltWidths : nil)
@@ -65,6 +83,8 @@ extension Item {
       t.id = UUID()
       t.ink.enabled = false
       t.fill = nil
+      // Only the piece with the tip stays an arrow.
+      if kind == .arrow && part.points.last != samples.last { t.kind = .line }
       t.tiltWidths = widths == nil ? nil : part.widths
       if t.ink.nib == "fountain" || t.ink.nib == "brush" { t.ink.nib = nil }
       if ink.tip != nil {

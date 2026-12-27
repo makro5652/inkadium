@@ -375,7 +375,15 @@ final class Board: ObservableObject {
     didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }
   }
   @Published var snap = false
-  @Published var eraseMode = "Alles"
+  @Published var eraseMode = "Teilstück"
+  @Published var eraserSize = UserDefaults.standard.string(forKey: "RadiererGroesse") ?? "Mittel" {
+    didSet { UserDefaults.standard.set(eraserSize, forKey: "RadiererGroesse") }
+  }
+  static let eraserSizes = ["Klein", "Mittel", "Groß"]
+  // On screen. Only the eraser for parts has a size, the others take whatever they touch.
+  var eraserRadius: CGFloat {
+    eraseMode != "Teilstück" ? 10 : eraserSize == "Klein" ? 4 : eraserSize == "Groß" ? 24 : 10
+  }
   @Published var layer = "Notizen"
   @Published var tabs = [UUID]()
   var positions = [UUID: (Double, CGPoint)]()

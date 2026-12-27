@@ -86,6 +86,21 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await p.until("document.querySelector('.saved').textContent==='Sichere …'");
   await saved();
   await p.shot("app-hell");
+  // The eraser for parts in its largest size cuts a wide gap, its menu shows the sizes.
+  const eraser = "document.querySelector('[aria-label^=Radierer]')";
+  await p.js(eraser + ".click()");
+  await p.js(eraser + ".click()");
+  await p.until("document.querySelector('.menu')");
+  await p.shot("app-radierer");
+  await p.js("[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim()==='Groß').click()");
+  await draw([450, 300], [451, 300]);
+  await p.until("document.querySelector('.saved').textContent==='Sichere …'");
+  await saved();
+  const cut = await p.js("JSON.parse(localStorage.getItem('notizwerk-app')).eraserSize");
+  assert.equal(cut, "Groß");
+  await p.js("document.querySelector('[aria-label^=Zurück]').click()");
+  await p.until("document.querySelector('.saved').textContent==='Sichere …'");
+  await saved();
   await p.js("location.reload()");
   await p.until("document.querySelector('.bookhead')?.innerText.includes('Physik')");
   const list = (await p.call("books")).books.find((b) => b.title === "Physik");
@@ -94,7 +109,7 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   const [free, held, pulled, axes, ...rest] = physik.body.page.items.slice(-4);
   assert.deepEqual([free, held, pulled, axes].map((x) => x.kind), ["Stift", "Linie", "Linie", "Linie"]);
   assert.ok(Math.abs(pulled.box[1][0] / held.box[1][0] - 2) < 0.1, "doppelt so breit");
-  assert.deepEqual([axes.value, axes.points.length, rest.length], ["Koordinatensystem", 12, 0]);
+  assert.deepEqual([axes.points.length, rest.length], [9, 0]);
   assert.equal((await load(list, "order")).length, 1);
   // Subpages through the menu of a row: create, nest, fold, move up, delete the page above.
   const indents = () => p.js("[...document.querySelectorAll('.tree .page')].map(r=>r.style.marginLeft).join()");

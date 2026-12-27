@@ -233,7 +233,6 @@ final class Paint {
           c.addPath(StrokeCurve(pts).path)
         } else {
           c.addLines(between: pts)
-          for letter in t.axesLetters { c.addLines(between: letter) }
         }
         if pts.count == 1 || (pts.count == 2 && p == q) {
           c.addLine(to: CGPoint(x: p.x + 0.01, y: p.y))

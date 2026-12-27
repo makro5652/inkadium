@@ -159,9 +159,9 @@ export function polygon(n, a, b, ink) {
 export function shape(name, [x, y], ink) {
   const at = (list) => list.map(([a, b]) => [x + a, y + b]);
   if (name === "Koordinatensystem") {
-    // One line in a single stroke, like the app draws it. The letters come with the drawing.
-    const points = at([[-140, 0], [140, 0], [129, -6], [140, 0], [129, 6], [140, 0], [0, 0], [0, 140], [0, -140], [-6, -129], [0, -140], [6, -129]]);
-    return [{ ...path("Linie", points, { ...ink, enabled: false }), value: name }];
+    // One line in a single stroke, so it moves, turns and stretches as a whole.
+    const points = at([[129, 134], [140, 140], [129, 146], [140, 140], [-140, 140], [-140, -140], [-146, -129], [-140, -140], [-134, -129]]);
+    return [path("Linie", points, { ...ink, enabled: false })];
   }
   const p = name === "Raute" ? [[0, -65], [85, 0], [0, 65], [-85, 0]] : [[-40, -45], [90, -45], [40, 45], [-90, 45]];
   return [path("Stift", at([...p, p[0]]), { ...ink, enabled: false })];
@@ -205,9 +205,18 @@ export function reshaped(t, points) {
   const c = middle(next), to = apply(old, c);
   return shifted(next, to[0] - c[0], to[1] - c[1]);
 }
-// What the eraser leaves of a stroke.
-export function fragments(t, point, radius) {
-  if (!isStroke(t) || t.points.length < 2) return [];
+// Only the visible outline, as a line. Parts of it can be rubbed out.
+export function outlined({ fill, ...t }) {
+  if (t.kind !== "Rechteck" && t.kind !== "Ellipse") return t;
+  const [w, h] = t.box[1];
+  const round = (_, i) => [(w / 2) * (1 + Math.cos((i / 36) * Math.PI)), (h / 2) * (1 + Math.sin((i / 36) * Math.PI))];
+  const points = t.kind === "Rechteck" ? [[0, 0], [w, 0], [w, h], [0, h]] : Array.from({ length: 72 }, round);
+  return { ...t, kind: "Linie", points: [...points, points[0]] };
+}
+// What the eraser leaves of a stroke or shape.
+export function fragments(whole, point, radius) {
+  const t = outlined(whole);
+  if (!(isStroke(t) || t.kind === "Linie" || t.kind === "Pfeil") || t.points.length < 2) return [];
   const samples = filtered(t), m = matrix(t), pieces = [];
   // The visible width of every point is kept, also of nibs that follow the direction.
   const force = strokeWidths(t, samples) ?? (t.tiltWidths?.length === samples.length ? t.tiltWidths : null);
@@ -245,10 +254,11 @@ export function fragments(t, point, radius) {
     }
   }
   close();
-  const { fill, tiltWidths, ...rest } = t, anchor = t.grain ?? t.points[0];
+  const { tiltWidths, ...rest } = t, anchor = t.grain ?? t.points[0];
   return pieces.map((part) => {
     const next = reshaped({
-      ...rest, id: uid(), ink: fixed, ...(force ? { tiltWidths: part.widths } : {}),
+      // Only the piece with the tip stays an arrow.
+      ...rest, kind: t.kind === "Pfeil" && dist(part.points.at(-1), samples.at(-1)) > 0 ? "Linie" : t.kind, id: uid(), ink: fixed, ...(force ? { tiltWidths: part.widths } : {}),
       ...(t.ink.tip ? { strokeStart: (t.strokeStart ?? 0) + part.start, strokeLength: t.strokeLength ?? way } : {}),
     }, part.points);
     // Where the original stroke began, seen from the piece.

@@ -17,15 +17,15 @@ export const slot = (tool) => (tool === "Marker" || tool === "Textmarker" ? tool
 
 const saved = JSON.parse(localStorage.getItem("notizwerk-app") ?? "{}");
 export const board = {
-  tool: "Auswahl", tab: "Zeichnen", layer: "Notizen", erase: "Alles", mirror: "Aus", snap: false, recognize: false, warp: 44, side: true, previews: true, theme: "",
+  tool: "Auswahl", tab: "Zeichnen", layer: "Notizen", erase: "Teilstück", eraserSize: "Mittel", mirror: "Aus", snap: false, recognize: false, warp: 44, side: true, previews: true, theme: "",
   paper: "Endlos", grid: "Punkte", headings: true, penOnly: false, open: {}, pins: [], recent: [], last: {},
   text: { size: 22, face: "System", color: "000000", bold: false, italic: false, underline: false },
-  ...saved,
+  ...saved, erase: "Teilstück",
   inks: { Stift: penInk("Füller"), Marker: penInk("Filzstift"), Textmarker: penInk("Textmarker"), ...saved.inks },
   privacy: false, focus: false, recording: null, editor: null, playing: null,
 };
 if (["Laser", "Pipette", "Fläche füllen", "Verformen", "Druckrahmen", "Platz einfügen"].includes(board.tool)) board.tool = "Auswahl";
-const temporary = ["privacy", "focus", "recording", "editor", "playing"];
+const temporary = ["erase", "privacy", "focus", "recording", "editor", "playing"];
 export const keepPrefs = () => localStorage.setItem("notizwerk-app", JSON.stringify(Object.fromEntries(Object.entries(board).filter(([k]) => !temporary.includes(k)))));
 
 let hear = () => {}, planned;
@@ -196,9 +196,12 @@ export function arrange(how) {
     }
   changeItems(selected(), (t) => shifted(t, k ? 0 : moves.get(t.id), k ? moves.get(t.id) : 0));
 }
+export const eraserSizes = { Klein: 4, Mittel: 10, Groß: 24 };
+// On screen. Only the eraser for parts has a size, the others take whatever they touch.
+export const eraserRadius = () => (board.erase === "Teilstück" && eraserSizes[board.eraserSize]) || 10;
 export const types = { Handschrift: ["Stift", "Marker"], Textmarker: ["Textmarker"], Formen: ["Rechteck", "Ellipse", "Linie", "Pfeil"], Bilder: ["Bild"], Text: ["Text"], Audio: ["Audio"], Tabellen: ["Tabelle"] };
 export const erasable = (t) =>
-  board.erase === "Teilstück" ? isStroke(t) : board.erase === "Alles" ? ["Stift", "Textmarker", "Marker", "Rechteck", "Ellipse", "Linie", "Pfeil"].includes(t.kind) : types[board.erase]?.includes(t.kind);
+  ["Alles", "Teilstück"].includes(board.erase) ? ["Stift", "Textmarker", "Marker", "Rechteck", "Ellipse", "Linie", "Pfeil"].includes(t.kind) : types[board.erase]?.includes(t.kind);
 export function clearType(type, all) {
   let n = 0;
   const list = [];

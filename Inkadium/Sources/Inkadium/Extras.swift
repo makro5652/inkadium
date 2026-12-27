@@ -168,9 +168,12 @@ extension Board {
     "Handschrift": [.pen, .felt], "Textmarker": [.marker], "Formen": [.rect, .oval, .line, .arrow],
     "Bilder": [.image], "Text": [.text], "Audio": [.audio], "Tabellen": [.table],
   ]
+  func erases(_ t: Item, _ p: CGPoint, _ radius: CGFloat) -> Bool {
+    // Inside a shape there is nothing to rub out in parts.
+    erasable(t) && t.hit(p, radius) && (eraseMode != "Teilstück" || t.outlined.hit(p, radius))
+  }
   func erasable(_ t: Item) -> Bool {
-    if eraseMode == "Teilstück" { return t.isStroke }
-    if eraseMode == "Alles" {
+    if ["Alles", "Teilstück"].contains(eraseMode) {
       return [.pen, .marker, .felt, .rect, .oval, .line, .arrow].contains(t.kind)
     }
     return Self.types[eraseMode]?.contains(t.kind) == true
