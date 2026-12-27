@@ -13,7 +13,7 @@ const write = (key, value) => {
     else localStorage.removeItem(key);
   } catch {}
 };
-export const installed = matchMedia("(display-mode: standalone)").matches;
+export const installed = !!globalThis.matchMedia?.("(display-mode: standalone)").matches;
 export const device = (/Android/.test(navigator.userAgent) ? "Android" : "Browser") + (installed ? " · App" : "");
 
 // Only a device that stays signed in remembers whose notebooks it holds.
