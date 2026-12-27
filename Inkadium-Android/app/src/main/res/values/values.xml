@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Inkadium</string>
+    <string name="notiz">Schnellnotiz</string>
+    <color name="grund">#F6FBFB</color>
+    <style name="Start" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/grund</item>
+    </style>
+</resources>

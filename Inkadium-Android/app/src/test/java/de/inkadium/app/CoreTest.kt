@@ -1,0 +1,253 @@
+package de.inkadium.app
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+object Plain : Safe { override fun close(text: String) = text; override fun open(text: String) = text }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CoreTest {
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+    private fun stroke(vararg p: Pt, kind: String = "Stift", width: Double = 4.0) = Item.path(kind, p.toList(), Ink.base().put("width", width).put("enabled", false))
+    private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    @Test fun unknownFieldsSurvive() {
+        val body = JSONObject("""{"v":1,"extra":7,"page":{"id":"A","name":"Zelle","kommt":"noch","items":[{"id":"1","kind":"Zukunft","box":[[1,2],[3,4]],"ink":{"width":2,"neu":1},"feld":{"a":[1.25]}}]}}""")
+        val p = Page(body)
+        assertTrue(same(body, p.json()))
+        val q = p.with(p.items.map { it.moved(5.0, 0.0) }).json()
+        assertEquals(7, q.getInt("extra"))
+        assertEquals("noch", q.getJSONObject("page").getString("kommt"))
+        val t = q.getJSONObject("page").getJSONArray("items").getJSONObject(0)
+        assertEquals(1.25, t.getJSONObject("feld").getJSONArray("a").getDouble(0), 0.0)
+        assertEquals(1, t.getJSONObject("ink").getInt("neu"))
+        assertEquals(6.0, t.getJSONArray("box").getJSONArray(0).getDouble(0), 0.0)
+    }
+    @Test fun eraserSplitsStrokeAndKeepsPlace() {
+        val t = stroke(Pt(100.0, 100.0), Pt(200.0, 100.0), Pt(300.0, 100.0))
+        val rest = fragments(t, Pt(200.0, 100.0), 10.0)
+        assertEquals(2, rest.size)
+        assertEquals(98.0, rest[0].bounds.x, 0.01)
+        assertEquals(188.0, rest[0].points.last().x + rest[0].box.x, 0.01)
+        assertEquals(212.0, rest[1].points.first().x + rest[1].box.x, 0.01)
+        // Turned objects too.
+        val r = t.around(Pt(200.0, 100.0), Math.PI / 2)
+        val two = fragments(r, Pt(200.0, 100.0), 10.0)
+        assertEquals(2, two.size)
+        assertEquals(200.0, two[0].bounds.middle.x, 0.1)
+        assertTrue(fragments(Item.make("Rechteck", Box(0.0, 0.0, 100.0, 50.0)), Pt(50.0, 0.0), 5.0).size == 2)
+    }
+    @Test fun frameMovesTurnsAndScales() {
+        val t = Item.make("Rechteck", Box(100.0, 100.0, 100.0, 60.0))
+        val f = Frame(listOf(t), 1.0)
+        val big = f.target(t, Frame.Hold(Frame.Grip.Corner, 2), f.corners[2], Pt(f.corners[0].x + 2 * f.rect.w, f.corners[0].y + 2 * f.rect.h))
+        assertEquals(200.0, big.bounds.w, 0.01)
+        val turned = f.target(t, Frame.Hold(Frame.Grip.Rotate), f.knob, Pt(400.0, 130.0))
+        assertEquals(Math.PI / 2, turned.angle, 0.01)
+        assertTrue(turned.touches(Pt(150.0, 80.0), 3.0))
+    }
+    @Test fun textKeepsItsLook() {
+        val runs = listOf(Run("Protein", size = 18.0, bold = true), Run("e und Öl – H", size = 18.0), Run("2", size = 18.0, sup = -1), Run("O\nZeile", size = 18.0, color = "DA291C"))
+        assertEquals(runs, Rich.read(Rich.write(runs)!!))
+        assertEquals("Proteine und Fette", typed(listOf(Run("Proteine")), Run(""), "Proteine und Fette").joinToString("") { it.text })
+        val more = typed(runs, Run(""), "Proteins" + runs.joinToString("") { it.text }.drop(7))
+        assertEquals("Proteins", more[0].text)
+        assertTrue(more[0].bold)
+        assertEquals(runs.drop(1), more.drop(1))
+        assertNull(Texts.written(textItem(Pt(0.0, 0.0)), listOf(Run("x", lossy = true), Run("y", bold = true, lossy = true))))
+        val t = Texts.written(textItem(Pt(10.0, 20.0)), listOf(Run("Kurz", size = 18.0)))!!
+        assertTrue(t.j.isNull("rich"))
+        assertEquals(10.0, t.box.x, 0.01)
+        assertTrue(t.box.w in 30.0..60.0)
+    }
+    @Test fun formulas() {
+        assertTrue(Formula.set("c = n over V", 20.0).height > 40)
+        for (bad in listOf("", "n over", "{a", "a ^ b ^ c", "sqrt")) assertThrows(IllegalArgumentException::class.java) { Formula.set(bad, 20.0) }
+        Formula.set("matrix{a # b ## c # d} + %alpha sum from{i=0} to n x_i nroot 3 x", 20.0)
+    }
+    @Test fun combining() {
+        fun page(vararg i: Pair<String, String>, name: String = "N") = JSONObject().put("v", 1).put("page", JSONObject().put("name", name).put("items", array(i.map { JSONObject().put("id", it.first).put("value", it.second) })))
+        fun ids(b: JSONObject) = b.getJSONObject("page").getJSONArray("items").objects().map { it.getString("id") + it.getString("value") }
+        val base = page("a" to "1", "b" to "1")
+        combine(base, page("a" to "2", "b" to "1", "m" to "1"), page("a" to "1", "t" to "1", name = "Neu"), "page").let { assertFalse(it.clash); assertEquals(listOf("a2", "t1", "m1"), ids(it.body)); assertEquals("Neu", it.body.getJSONObject("page").getString("name")) }
+        combine(base, page("a" to "2", "b" to "1"), page("a" to "3", "b" to "1"), "page").let { assertTrue(it.clash); assertEquals(listOf("a3", "b1"), ids(it.body)) }
+    }
+    @Test fun notebooksOnTheDevice() {
+        val s = Store(app)
+        val b = s.addBook("Biologie")
+        val a = s.addNode(b, b, "Abschnitt", "Zelle")
+        val p = s.addPage(b, a, "Membran")
+        val q = s.addPage(b, a, "Kern", after = null)
+        assertEquals(listOf(p, q), s.tree(b).pages(a))
+        s.shift(q, -1)
+        assertEquals(listOf(q, p), s.tree(b).pages(a))
+        val live = s.open(p)!!
+        s.commit(live) { it.with(it.items + stroke(Pt(1.0, 1.0), Pt(9.0, 9.0))) }
+        s.rename(p, "Biomembran")
+        s.close()
+        // Everything is still there after a new start.
+        val n = Store(app)
+        assertEquals("Biomembran", n.title(p))
+        assertEquals(3, n.page(p)!!.items.size)
+        assertEquals("Biomembran", n.page(p)!!.items.first { it.role == "title" }.value)
+        n.remove(a)
+        assertEquals(1, n.tree(b).all().size)
+        n.restore(n.archive().single())
+        assertEquals(listOf(q, p), n.tree(b).pages(a))
+        // Larger than Android hands over at once, and hard to compress.
+        val random = java.util.Random(1)
+        val big = String(CharArray(6_000_000) { ('!'.code + random.nextInt(90)).toChar() })
+        val l = n.open(p)!!
+        n.commit(l) { it.with(it.items + textItem(Pt(0.0, 0.0)).edit { put("value", big) }) }
+        n.close()
+        assertEquals(big, Store(app).page(p)!!.items.last().value)
+    }
+    @Test fun undoKeepsWhatArrived() {
+        val s = Store(app)
+        val p = s.addPage(s.addBook("X").also { }, "x", null)
+        val e = Editor(s, s.open(p)!!) {}
+        e.add(listOf(stroke(Pt(1.0, 1.0), Pt(5.0, 5.0))))
+        val mine = e.page.items.last().id
+        val other = stroke(Pt(9.0, 9.0), Pt(5.0, 5.0))
+        s.commit(e.live) { it.with(it.items + other) }
+        e.undo()
+        assertEquals(listOf(other.id), e.page.items.drop(2).map { it.id })
+        e.undo(true)
+        assertTrue(e.page.items.any { it.id == mine } && e.page.items.any { it.id == other.id })
+    }
+
+    // MARK: Against the real server
+
+    private val address = System.getenv("INKADIUM_TEST")
+    private inner class Other {
+        var cookie = ""
+        fun call(op: String, data: JSONObject = JSONObject()): JSONObject {
+            val c = URL("$address/api").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("X-Inkadium", "1"); c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Cookie", cookie)
+            c.outputStream.use { it.write(data.put("op", op).put("api", 2).toString().toByteArray()) }
+            if (c.responseCode != 200) throw AssertionError(op + String(c.errorStream.readBytes()))
+            c.headerFields["Set-Cookie"]?.firstOrNull { it.startsWith("nw=") }?.let { cookie = it.substringBefore(';') }
+            return JSONObject(String(c.inputStream.readBytes()))
+        }
+        fun rows(book: String): Map<String, JSONObject> {
+            val born = call("books").getJSONArray("books").objects().first { it.getString("id") == book }.let { call("bookOn", JSONObject().put("book", book).put("title", "x")).getLong("born") }
+            return call("pull", JSONObject().put("books", JSONArray().put(JSONObject().put("id", book).put("since", 0).put("born", born)))).getJSONArray("books").objects().flatMap { it.getJSONArray("entries").objects() }.associateBy { it.getString("id") }
+        }
+        fun write(book: String, id: String, change: (JSONObject) -> JSONObject?) {
+            val row = rows(book).getValue(id)
+            val born = call("bookOn", JSONObject().put("book", book).put("title", "x")).getLong("born")
+            val r = call("push", JSONObject().put("book", book).put("born", born).put("entries", JSONArray().put(JSONObject().put("id", id).put("kind", row.getString("kind")).put("base", row.getLong("rev")).put("files", row.getJSONArray("files")).put("body", change(JSONObject(row.getString("body")))?.toString() ?: JSONObject.NULL))))
+            assertFalse(r.toString(), r.getJSONArray("results").getJSONObject(0).optBoolean("conflict"))
+        }
+    }
+    @Test fun syncWithServer() {
+        assumeTrue(address != null)
+        val core = Core(app, Plain)
+        val notes = mutableListOf<String>()
+        core.sync.note = { notes += it }
+        assertThrows(ServerError::class.java) { core.api.signIn(address!!, "admin", "falsches-passwort") }
+        core.api.signIn(address!!, "admin", "nur-ein-test-1!")
+        val pad = Other().apply { call("login", JSONObject().put("login", "admin").put("password", "nur-ein-test-1!")) }
+
+        // A notebook from here, with a picture.
+        val b = core.store.addBook("Von Android")
+        val p = core.store.tree(b).all().single()
+        val asset = core.store.addFile(ByteArray(3_000_000) { (it * 7).toByte() }.inputStream(), "png")
+        val live = core.store.open(p)!!
+        core.store.commit(live) { it.with(it.items + Item.make("Bild", Box(0.0, 100.0, 50.0, 50.0)) { put("asset", asset) }) }
+        core.sync.share(b)
+        core.sync.round()
+        assertFalse(core.trouble, core.store.unsaved())
+        val row = pad.rows(b)
+        assertEquals(3, JSONObject(row.getValue(p).getString("body")).getJSONObject("page").getJSONArray("items").length())
+        assertEquals(asset, row.getValue(p).getJSONArray("files").getJSONObject(0).getString("name"))
+        assertTrue(row.containsKey(core.store.orderID(b)))
+
+        // Both change the same page: both strokes stay, also while it is open here.
+        val here = stroke(Pt(1.0, 1.0), Pt(5.0, 5.0))
+        val there = stroke(Pt(50.0, 50.0), Pt(60.0, 60.0)).edit { put("nurAmMac", 3) }
+        pad.write(b, p) { Page(it).let { q -> q.with(q.items + there) }.json() }
+        core.store.commit(live) { it.with(it.items + here) }
+        core.sync.round(); idle()
+        val ids = core.store.page(p)!!.items.map { it.id }
+        assertTrue(here.id in ids && there.id in ids)
+        assertSame(live, core.store.live)
+        val merged = JSONObject(pad.rows(b).getValue(p).getString("body")).getJSONObject("page").getJSONArray("items").objects()
+        assertEquals(ids.toSet(), merged.map { it.getString("id") }.toSet())
+        assertEquals(3, merged.first { it.getString("id") == there.id }.getInt("nurAmMac"))
+        assertTrue(notes.isEmpty())
+
+        // The same object in both places: theirs counts, the own version becomes a copy.
+        pad.write(b, p) { Page(it).let { q -> q.with(q.items.map { t -> if (t.id == here.id) t.moved(100.0, 0.0) else t }) }.json() }
+        core.store.commit(live) { it.with(it.items.map { t -> if (t.id == here.id) t.moved(0.0, 100.0) else t }) }
+        core.sync.round(); idle()
+        assertEquals(1, notes.size)
+        val pages = core.store.tree(b).all()
+        assertEquals(2, pages.size)
+        assertTrue(pages.any { core.store.title(it).endsWith("Stand vom Android-Gerät") })
+        assertEquals(99.0, core.store.page(p)!!.items.first { it.id == here.id }.box.x, 0.5)
+        assertFalse(core.store.unsaved())
+
+        // Deleted there, changed here: it stays. Deleted there only: it goes.
+        core.store.close()
+        val copy = pages.first { it != p }
+        pad.write(b, p) { null }
+        core.store.rename(p, "Bleibt")
+        core.sync.round()
+        assertEquals("Bleibt", core.store.title(p))
+        assertEquals("Bleibt", JSONObject(pad.rows(b).getValue(p).getString("body")).getJSONObject("page").getString("name"))
+        pad.write(b, copy) { null }
+        core.sync.round()
+        assertEquals(listOf(p), core.store.tree(b).all())
+        // Deleted here: gone there too, but in the archive of this device.
+        core.store.remove(p)
+        core.sync.round()
+        assertTrue(pad.rows(b).getValue(p).isNull("body"))
+        assertEquals(1, core.store.archive().size)
+        core.store.restore(core.store.archive().single())
+        core.sync.round()
+        assertFalse(pad.rows(b).getValue(p).isNull("body"))
+
+        // A second device gets everything, also the file. The first one signs out and leaves nothing.
+        val hash = core.store.hash(asset)!!
+        core.store.file(hash).delete()
+        assertEquals(hash, core.store.sha(core.sync.load(hash)))
+        val alone = core.store.addBook("Nur hier")
+        core.sync.signOut()
+        assertEquals(listOf(alone), core.store.library().map { it.id })
+        assertFalse(core.store.file(hash).exists() && core.store.archive().isEmpty())
+        assertThrows(ServerError::class.java) { core.api.call("books") }
+        core.api.signIn(address, "admin", "nur-ein-test-1!")
+        core.sync.round()
+        assertTrue(core.store.library().any { it.id == b })
+        assertEquals("Bleibt", core.store.title(p))
+    }
+
+    @Test fun drawPages() {
+        val source = File(System.getenv("INKADIUM_PAGES") ?: return)
+        for (f in source.listFiles { f -> f.name.endsWith(".json") }!!) {
+            val p = Page(JSONObject(f.readText()))
+            val b = Bitmap.createBitmap(1200, 1500, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+            Painter { _, _ -> Picture.Missing }.page(Canvas(b).apply { scale(2f, 2f) }, p, Box(0.0, 0.0, 600.0, 750.0), 2.0)
+            File(f.path.replace(".json", "-android.png")).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}

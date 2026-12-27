@@ -1,0 +1,60 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.plugin.compose"
+}
+
+// Der Schlüssel liegt nie im Repository. Ohne ihn entsteht ein unsigniertes Paket.
+def key = System.getenv("INKADIUM_KEYSTORE")
+
+android {
+    namespace "de.inkadium.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId "de.inkadium.app" // Nie ändern: Ein anderer Name ist eine andere, leere App.
+        minSdk 28
+        targetSdk 36
+        versionCode 3
+        versionName "2.0.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    androidResources { localeFilters += ["de"] }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+    if (key) signingConfigs {
+        release {
+            storeFile file(key)
+            storePassword System.getenv("INKADIUM_KEYSTORE_PASSWORD")
+            keyAlias "inkadium"
+            keyPassword System.getenv("INKADIUM_KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (key) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions { unitTests { includeAndroidResources = true } }
+}
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+dependencies {
+    implementation platform("androidx.compose:compose-bom:2025.10.01")
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.compose.material:material-icons-extended"
+    implementation "androidx.activity:activity-compose:1.11.0"
+    implementation "androidx.core:core-ktx:1.17.0"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.16"
+    testImplementation platform("androidx.compose:compose-bom:2025.10.01")
+    testImplementation "androidx.compose.ui:ui-test-junit4"
+    debugImplementation "androidx.compose.ui:ui-test-manifest"
+}
