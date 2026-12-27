@@ -5,7 +5,7 @@ Die App öffnet die Web-App des Kursservers als eigenständige App (Trusted Web 
 ## Installieren
 
 1. Voraussetzungen: Android 8 oder neuer und ein aktuelles Chrome. Hefte sind nur sichtbar, wenn für sie der Abgleich eingeschaltet ist.
-2. Die Datei `Inkadium-Android-….apk` aus dem [Release-Bereich](https://github.com/makro5652/inkadium/releases) auf dem Handy laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
+2. Die Datei [Inkadium-Android-1.0.0.apk](Ausgabe/Inkadium-Android-1.0.0.apk) auf dem Handy laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
 3. Anmelden und **Angemeldet bleiben** aktiviert lassen. Nur dann startet die App auch ohne Verbindung.
 
 **Server:** Voreingestellt ist https://inkadium.de. Für einen eigenen Server lange auf das App-Symbol drücken und **Server wählen** öffnen. Der Server braucht den Stand mit `/app/manifest.webmanifest`. Bei älteren Servern erscheint oben die Adresszeile des Browsers, und Offline-Start sowie Handyansicht fehlen.
@@ -26,6 +26,6 @@ read -rs INKADIUM_KEYSTORE_PASSWORD && export INKADIUM_KEYSTORE_PASSWORD
 ./gradlew lintRelease assembleRelease
 ```
 
-Das Ergebnis liegt unter `app/build/outputs/apk/release`. Vor jeder neuen Ausgabe `versionCode` und `versionName` in `app/build.gradle` erhöhen.
+Das Ergebnis liegt unter `app/build/outputs/apk/release` und kommt mit neuer Versionsnummer und Prüfsumme nach `Ausgabe`. Vor jeder neuen Ausgabe `versionCode` und `versionName` in `app/build.gradle` erhöhen.
 
 **Schlüssel:** Er gehört nicht ins Repository. Ohne ihn lässt sich eine installierte App nicht aktualisieren, nur entfernen und neu installieren. Sein Fingerabdruck steht in `Inkadium-Server/public/assetlinks.json`. Bei Veröffentlichung im Play Store signiert Google neu, dann muss dort zusätzlich der Fingerabdruck aus der Play Console stehen.

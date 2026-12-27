@@ -4,3 +4,4 @@ local.properties
 *.jks
 *.apk
 passwort.txt
+!Ausgabe/*.apk
