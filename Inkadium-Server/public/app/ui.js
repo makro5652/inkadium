@@ -1,3 +1,4 @@
+import { artOf, penArt } from "./penart.js";
 import * as W from "./workspace.js";
 // The frame around the sheet: top bar, tool row, notebooks, tree and floating bars.
 import { $, ask, btn, colorDot, colors, confirmed, drop, guard, h, icon, menu, say, toast } from "./dom.js";
@@ -363,6 +364,11 @@ function moreMenu(a) {
 }
 const line = () => h("hr");
 const toolBtn = (name, i, label = name) => btn(i, label, () => T.tool(name), { on: board.tool === name });
+// The pen shows its kind and colour. The felt pen shares the button of the pen.
+const penBtn = (name) => {
+  const kind = name === "Stift" && board.tool === "Marker" ? "Marker" : name, on = board.tool === kind, ink = board.inks[kind];
+  return btn(penArt(artOf(kind, ink), ink.color, on), name, () => T.tool(kind), { on });
+};
 const swatch = () => colorDot("Farbe", T.ink().color, (color) => T.setInk({ color }));
 function widthRow() {
   const v = T.ink().width, out = h("output", {}, v.toFixed(1).replace(".", ",") + " pt");
@@ -370,25 +376,22 @@ function widthRow() {
   return [h("input", { type: "range", class: "width", "aria-label": "Strichbreite", min: Math.log(0.5), max: Math.log(96), step: 0.01, value: Math.log(v), oninput: (e) => (out.textContent = Math.exp(+e.target.value).toFixed(1).replace(".", ",") + " pt"), onchange: (e) => T.setInk({ width: Math.round(Math.exp(+e.target.value) * 10) / 10 }) }), out];
 }
 const spotTool = (n) => () => T.tool(n);
-const insertMenu = (a) => menu(a, [["Bild", I.choosePicture, { icon: "image" }], ["PDF", I.choosePDF, { icon: "pdf" }], ["Datei", I.chooseFile, { icon: "clip" }], ["Tabelle", () => I.newTable(V.spot()), { icon: "table" }], ["Link", I.insertLink, { icon: "link" }], ["Formel", () => editFormula(), { icon: "formula" }], ["Sticker", () => I.stickers(a), { icon: "smile" }], [board.recording ? "Aufnahme beenden" : "Aufnahme", I.record, { icon: "mic" }]]);
+const insertMenu = (a) => menu(a, [["Haftnotiz", T.noteColors.map(([n, c]) => [n, () => T.stickyNote(V.spot(), c)]), { icon: "page" }], ["Bild", I.choosePicture, { icon: "image" }], ["PDF", I.choosePDF, { icon: "pdf" }], ["Datei", I.chooseFile, { icon: "clip" }], ["Tabelle", () => I.newTable(V.spot()), { icon: "table" }], ["Link", I.insertLink, { icon: "link" }], ["Formel", () => editFormula(), { icon: "formula" }], ["Sticker", () => I.stickers(a), { icon: "smile" }], [board.recording ? "Aufnahme beenden" : "Aufnahme", I.record, { icon: "mic" }]]);
 const shapeMenu = (a) => menu(a, [...shapes.map((n) => [n, spotTool(n), { checked: board.tool === n, icon: n }]), "-", ...["Raute", "Parallelogramm", "Koordinatensystem"].map((n) => [n, () => T.place(n, V.spot()), { icon: n }]), ["Chemie", g.chemistry.map((n) => [n, () => T.place(n, V.spot())])], "-", ["Auch ohne Stillhalten erkennen", () => T.set({ recognize: !board.recognize }), { checked: board.recognize }]]);
 function eraserMenu(a) {
   menu(a, ["Radierer", ...["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"].map((n) => [n, () => (T.set({ erase: n }), T.tool("Radierer")), { checked: board.erase === n }]), "Größe für Teilstück", ...Object.keys(T.eraserSizes).map((n) => [n, () => (T.set({ erase: "Teilstück", eraserSize: n }), T.tool("Radierer")), { checked: board.eraserSize === n }]), "-", ["Nach Typ entfernen · Seite", Object.keys(T.types).map((n) => [n, () => T.clearType(n)])], ["Nach Typ entfernen · ganzes Heft", Object.keys(T.types).map((n) => [n, async () => (await confirmed("Aus dem ganzen Heft entfernen", `${n} auf allen Seiten von „${S.title(state.book)}“ entfernen?`, "Entfernen", true)) && T.clearType(n, true)])]]);
 }
 const basic = () => [
-  toolBtn("Auswahl", "select"), toolBtn("Lasso", "lasso"), toolBtn("Hand", "hand"), toolBtn("Stift", "pen"), toolBtn("Textmarker", "marker"),
-  btn("eraser", "Radierer · noch einmal für Arten und Größe", (e) => (board.tool === "Radierer" ? eraserMenu(e.currentTarget) : T.tool("Radierer")), { on: board.tool === "Radierer" }), btn("", "Text", () => T.tool("Text"), { text: "Aa", on: board.tool === "Text", cls: "aa" }),
+  toolBtn("Auswahl", "select"), toolBtn("Lasso", "lasso"), toolBtn("Hand", "hand"), penBtn("Stift"), penBtn("Textmarker"),
+  btn(penArt("eraser", "", board.tool === "Radierer"), "Radierer · noch einmal für Arten und Größe", (e) => (board.tool === "Radierer" ? eraserMenu(e.currentTarget) : T.tool("Radierer")), { on: board.tool === "Radierer" }), btn("", "Text", () => T.tool("Text"), { text: "Aa", on: board.tool === "Text", cls: "aa" }),
   !board.hiddenTools.includes("Formen") && btn("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }),
   !board.hiddenTools.includes("Einfügen") && btn("insert", "Einfügen", (e) => insertMenu(e.currentTarget)),
-  (!board.hiddenTools.includes("Laser") || board.tool === "Laser") && toolBtn("Laser", "laser"),
+  (!board.hiddenTools.includes("Laser") || board.tool === "Laser") && toolBtn("Laser", penArt("laser", "", board.tool === "Laser")),
 ];
 const named = (i, label, run, o) => btn(i, label, run, { text: label, cls: "named", ...o });
 const rows = {
   Zeichnen: () => [...basic(), line(), swatch(), widthRow(), line(),
-    Object.entries(T.pens).map(([n, [kind, , i]]) => {
-      const on = board.pen === n && board.tool === kind;
-      return btn(i, n, () => T.usePen(n), { cls: "pen", on, style: { "--ink": "#" + (on ? board.inks[kind].color : T.penInk(n).color) } });
-    }), btn("brush", "Pinselstudio", toggleStudio, { on: studioOpen }), line(), toolBtn("Pipette", "pipette"), toolBtn("Fläche füllen", "fill"), toolBtn("Verformen", "warp"), toolBtn("Platz einfügen", "space")],
+    btn("brush", "Pinselstudio", toggleStudio, { on: studioOpen }), line(), toolBtn("Pipette", "pipette"), toolBtn("Fläche füllen", "fill"), toolBtn("Verformen", "warp"), toolBtn("Platz einfügen", "space")],
   Einfügen: () => [toolBtn("Auswahl", "select"), line(), named("image", "Bild", I.choosePicture), named("pdf", "PDF", I.choosePDF), named("table", "Tabelle", () => I.newTable(V.spot())), named("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }), named("", "Text", () => T.tool("Text"), { on: board.tool === "Text" }), named("formula", "Formel", () => editFormula()), named("link", "Link", I.insertLink), named("smile", "Sticker", (e) => I.stickers(e.currentTarget)), named("clip", "Datei", I.chooseFile), named(board.recording ? "stop" : "mic", board.recording ? "Beenden" : "Aufnahme", I.record, { on: !!board.recording }), named("frame", "Druckrahmen", () => T.tool("Druckrahmen"), { on: board.tool === "Druckrahmen" }), named("space", "Platz", () => T.tool("Platz einfügen"), { on: board.tool === "Platz einfügen" })],
   Start: () => {
     const s = looks(), hold = { onpointerdown: (e) => e.preventDefault() };
@@ -426,13 +429,31 @@ export function toggleStudio() {
   studioOpen = !studioOpen;
   T.refresh();
 }
+const barColors = { Textmarker: ["FFCF12", "8DE08A", "F5A3CF", "7EC8E3", "FFA94D"], "": ["000000", "0033A0", "DA291C", "00843D", "8031A7"] };
+const penTools = ["Stift", "Marker", "Textmarker"];
+// Floats above the sheet while a pen is chosen.
+function drawPens() {
+  const box = $(".penbar"), using = penTools.includes(board.tool);
+  box.hidden = !using || board.privacy || studioOpen || !W.visible("penbar");
+  const mine = T.ink(), kind = artOf(using ? board.tool : "Stift", mine);
+  box.replaceChildren(...[
+    Object.entries(T.pens).map(([n, [tool]]) => {
+      const ink = T.penInk(n), art = artOf(tool, ink), on = using && art === kind;
+      return btn(penArt(art, on ? mine.color : ink.color, on), n, () => T.usePen(n), { cls: "pen", on });
+    }), line(),
+    (board.tool === "Stift" ? [1.4, 2.5, 5] : [1.9, 3.3, 6]).map((width, i) => btn("", "Strich " + ["fein", "mittel", "breit"][i], () => T.setInk({ width }), { cls: "stroke s" + i, on: Math.abs(mine.width - width) < 0.05 })), line(),
+    (barColors[board.tool] ?? barColors[""]).map((c) => h("button", { type: "button", class: "swatch" + (mine.color === c ? " on" : ""), title: "Farbe #" + c, "aria-label": "Farbe #" + c, "aria-pressed": String(mine.color === c), style: { background: "#" + c }, onclick: () => T.setInk({ color: c }) })),
+    colorDot("Weitere Farbe", mine.color, (color) => T.setInk({ color })),
+  ].flat());
+}
 let toolKey = "";
 function drawTools() {
   const box = $(".tools"), s = board.tab === "Start" ? looks() : 0, p = T.current();
   // Rebuilding under the pointer would break sliders and focus.
-  const key = JSON.stringify([W.revision(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
+  const key = JSON.stringify([W.revision(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, board.privacy, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
   if (key === toolKey) return;
   toolKey = key;
+  drawPens();
   const at = [...box.children].indexOf(document.activeElement), left = box.scrollLeft;
   box.replaceChildren(...W.customize(rows[board.tab]().flat(9).filter(Boolean)));
   box.scrollLeft = left;

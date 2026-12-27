@@ -110,6 +110,28 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   for (const k of ["id", "box", "ink", "points", "value", "asset", "index", "locked", "hidden"]) assert.ok(k in mine, k);
   for (const k of ["color", "end", "gradient", "width", "smooth", "enabled"]) assert.ok(k in mine.ink, k);
 
+  // The pen bar belongs to the pens. A sticky note is a filled card and a text in one group.
+  assert.equal(await p.js("document.querySelector('.penbar').hidden"), false);
+  assert.equal(await p.js("document.querySelectorAll('.penbar .pen .art').length"), 7);
+  await p.shot("app-stiftleiste");
+  await p.js("document.querySelector('.tools [title=Einfügen]').click()");
+  await p.press("Haftnotiz", ".menu");
+  await p.press("Gelb", ".menu");
+  await p.until("document.querySelector('.penbar').hidden");
+  await saved();
+  [now] = await load({ id: book, born });
+  const note = now.body.page.items.slice(3);
+  assert.deepEqual(note.map((t) => t.kind), ["Rechteck", "Text"]);
+  assert.equal(note[0].fill, "FFE98A");
+  assert.ok(note[0].group && note[0].group === note[1].group);
+  await p.shot("app-haftnotiz");
+  await p.js("document.querySelector('[title=Zurück]').click()");
+  await p.until("document.querySelector('.saved').textContent==='Sichere …'");
+  await saved();
+  [now] = await load({ id: book, born });
+  assert.equal(now.body.page.items.length, 3);
+  await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
+
   // The same page changes elsewhere while the browser has a change of its own.
   const other = { ...item, id: crypto.randomUUID().toUpperCase(), box: [[95, 395], [310, 10]] };
   await push(page, "page", now.rev, { ...now.body, page: { ...now.body.page, items: [...now.body.page.items, other] } });

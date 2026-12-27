@@ -164,6 +164,30 @@ extension Board {
     insert(t)
   }
   func axes() { insert(Item.axes(at: middle, ink)) }
+  static let noteColors = [("Gelb", "FFE98A"), ("Rosa", "F9C6DC"), ("Grün", "C4EBB0"), ("Blau", "BFE3F5"), ("Orange", "FFD3A1")]
+  // A coloured card and a text above it, held together as a group.
+  func stickyNote(_ color: String) {
+    finishInline()
+    annotationID = nil
+    let group = UUID(), p = middle
+    var card = Item(kind: .rect, box: CGRect(x: p.x - 85, y: p.y - 85, width: 170, height: 170))
+    card.ink.color = color
+    card.ink.width = 1
+    card.fill = color
+    card.group = group
+    var text = Item(kind: .text, box: CGRect(x: p.x - 73, y: p.y - 73, width: 146, height: 28), value: "Notiz")
+    text.ink.width = 18
+    text.ink.color = "101820"
+    text.textWidth = 146
+    text.group = group
+    let items = [newItem(card), newItem(text)]
+    edit {
+      $0.off?.removeAll { $0 == items[0].layer }
+      $0.items += items
+    }
+    selection = Set(items.map(\.id))
+    tool = .select
+  }
 }
 extension Board {
   static let types: [String: [Tool]] = [

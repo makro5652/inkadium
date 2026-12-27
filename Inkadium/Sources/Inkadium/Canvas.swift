@@ -404,6 +404,7 @@ final class Canvas: NSView {
     m.finishInline()
     window?.makeFirstResponder(self)
     last = local(e)
+    m.inking.set([.pen, .felt, .marker].contains(m.tool))
     shift = e.modifierFlags.contains(.shift)
     start = world(last)
     // Choosing an area to read changes nothing on the sheet, so it also works on read-only pages.
@@ -686,6 +687,7 @@ final class Canvas: NSView {
     snapped.map { hypot(p.x - $0.at.x, p.y - $0.at.y) * m.scale < 5 ? $0.shape : $0.shape.stretched(from: $0.at, to: p) }
   }
   func cancelInput() {
+    m.inking.set(false)
     rest?.invalidate()
     rest = nil
     snapped = nil

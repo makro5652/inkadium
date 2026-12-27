@@ -188,6 +188,8 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 
 **Startseite und Werkzeugleisten.** Das Haus öffnet deine Notizbücher als Einbände. Mit der Palette gestaltest du Farbe, Muster und Schrift. Unter „Anpassen“ sortierst du die Werkzeuge, legst mehrere Leisten an und wählst Größe und Position. Beides gilt nur auf dem jeweiligen Gerät. **⌘K** öffnet die Befehlssuche, **⌥⌘K** fügt einen Link ein.
 
+**Stiftleiste und Haftnotizen.** Sobald ein Stift gewählt ist, schwebt über dem Blatt eine Leiste mit Stiftarten, drei Strichbreiten und Farben. Während eines Strichs tritt sie zurück. Unter „Anpassen“ lässt sie sich ausblenden. Haftnotizen in fünf Farben liegen unter „Einfügen“.
+
 **Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Linien, Vielecke, Rechtecke und Ellipsen mit dem normalen Stift in einem Zug zeichnen und am Ende kurz stillhalten, ohne abzusetzen: Die saubere Form erscheint und lässt sich sofort größer oder kleiner ziehen. „Formen → Auch ohne Stillhalten erkennen“ macht das bei jedem Strich nach dem Absetzen. Das Koordinatensystem ist ein einziges Objekt: zwei Achsen, die im Nullpunkt beginnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
 
 **Vorlagen.** Unter Ansicht → Vorlagen liegen fertige Seiten: Arbeitsblatt, Klassenarbeit, Tafelbild, Finanzen, Projekt, Planung und Notizen. Jede wird als neue, voll bearbeitbare Seite eingefügt. „Seite als Vorlage speichern“ ergänzt eigene.

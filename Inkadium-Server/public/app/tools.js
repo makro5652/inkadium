@@ -311,6 +311,13 @@ export const shapeInk = () => {
   const { tip, nib, presetTool, texture, taper, spacing, pressure, ...plain } = board.inks.Stift;
   return plain;
 };
+export const noteColors = [["Gelb", "FFE98A"], ["Rosa", "F9C6DC"], ["Grün", "C4EBB0"], ["Blau", "BFE3F5"], ["Orange", "FFD3A1"]];
+// A coloured card and a text above it, held together as a group.
+export function stickyNote([x, y], color) {
+  const group = uid();
+  add([make("Rechteck", [[x - 85, y - 85], [170, 170]], { group, fill: color, ink: { color, width: 1 } }),
+    make("Text", [[x - 73, y - 73], [146, 28]], { group, value: "Notiz", textWidth: 146, ink: { color: "101820", width: 18 } })]);
+}
 export function place(name, at) {
   const k = shapeInk(), group_ = uid();
   if (["Raute", "Parallelogramm", "Koordinatensystem"].includes(name)) {

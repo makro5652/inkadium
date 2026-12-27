@@ -44,7 +44,7 @@ export function icon(name, filled) {
 }
 // A button with a symbol. `label` is what it says, `text` shows it.
 export const btn = (name, label, onclick, { text, on, cls = "", ...more } = {}) =>
-  h("button", { type: "button", class: "icon " + cls + (on ? " on" : ""), title: label, "aria-label": label, "aria-pressed": on === undefined ? undefined : String(!!on), onclick, ...more }, name && icon(name), text && h("span", {}, text));
+  h("button", { type: "button", class: "icon " + cls + (on ? " on" : ""), title: label, "aria-label": label, "aria-pressed": on === undefined ? undefined : String(!!on), onclick, ...more }, name && (name.nodeType ? name : icon(name)), text && h("span", {}, text));
 export const say = (text, props = {}) => h("button", { type: "button", ...props }, text);
 
 let toastTimer;

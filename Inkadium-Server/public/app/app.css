@@ -47,9 +47,6 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .tools output{width:56px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
 .tools .width{width:110px}
 .aa span{font-size:18px}
-.pen{flex-direction:column;gap:3px}
-.pen::after{content:"";width:24px;height:4px;border-radius:2px;background:var(--ink)}
-.tools>.named svg{color:var(--blue)}.tools>.named.on svg{color:#fff}
 
 main{flex:1;display:flex;min-height:0;position:relative}
 .rail{width:54px;flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 4px;background:linear-gradient(#143943,#10313c);color:#fff;overflow-y:auto;scrollbar-width:none}
@@ -271,3 +268,24 @@ dialog.libraryHome{width:min(1140px,97vw);height:94dvh;background:var(--row)}
 .coverFields{display:grid;gap:12px;max-width:360px}
 .coverFields label{justify-content:space-between}
 .colorChoices button{width:30px;height:30px;min-height:30px;border-radius:50%}
+
+/* Coloured tool row with drawn pens, and the pen bar above the sheet. */
+:root{--band:#0f6470}
+:root[data-theme=dark]{--band:#174750}
+.tools{background:var(--band);color:#fff;border-bottom:0}
+.tools output{color:#fff}
+.tools hr{background:#fff5}
+.tools .drop{color:var(--text)}
+.tools .icon:hover:not(:disabled,.on){background:#ffffff26}
+.tools .icon.on{background:#fff;color:#16323a;border-radius:11px}
+body:not([data-edge=links],[data-edge=rechts]) .tools>:first-child{margin-left:auto}
+body:not([data-edge=links],[data-edge=rechts]) .tools>:last-child{margin-right:auto}
+.icon svg.art{width:28px;height:28px;stroke-width:1.4;stroke-linejoin:round}
+.penbar{top:8px;left:8px;right:8px;margin:auto;width:fit-content;max-width:calc(100% - 16px);display:flex;align-items:center;gap:2px;padding:3px 8px;overflow-x:auto;scrollbar-width:none;transition:opacity .15s}
+.penbar[hidden]{display:none}
+.penbar>*{flex:none}
+.penbar hr{width:1px;height:26px;background:var(--line);margin:0 5px}
+.penbar .icon.on{background:color-mix(in srgb,var(--band) 24%,transparent);color:inherit;border-radius:11px}
+.penbar .stroke::before{content:"";width:20px;height:2px;border-radius:3px;background:currentColor}
+.penbar .s1::before{height:4px}.penbar .s2::before{height:7px}
+.drawing .penbar{opacity:.15;pointer-events:none}

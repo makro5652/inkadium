@@ -35,7 +35,7 @@ function apply() {
   document.body.dataset.edge = bar.edge;
   document.body.dataset.tools = bar.size;
   document.body.classList.toggle("noCards", !visible("cards"));
-  for (const key of ["--teal", "--ink-accent"]) document.documentElement.style.setProperty(key, colors[prefs.accent]);
+  for (const key of ["--teal", "--ink-accent", "--band"]) document.documentElement.style.setProperty(key, colors[prefs.accent]);
   generation++;
 }
 function changed() { apply(); save(); T.refresh(); }
@@ -117,7 +117,7 @@ function settings() {
       say("Farbe merken", { onclick: () => update("colors")([...new Set([...bar.colors,T.ink().color])]) }),
       say("Favoriten leeren", { onclick: () => { bar.pen = null; update("colors")([]); } })),
     select("Akzent", Object.keys(colors), prefs.accent, x => { prefs.accent = x; changed(); }),
-    ["courses","cards"].map((key,i) => check(["Kurse","Lernkarten"][i], visible(key), x => { prefs[key] = x; changed(); })),
+    ["courses","cards","penbar"].map((key,i) => check(["Kurse","Lernkarten","Stiftleiste über dem Blatt"][i], visible(key), x => { prefs[key] = x; changed(); })),
     prefs.keys.map((v,i) => select("⌥⌘ / Strg+Alt + " + (i+1), standard.filter(x => !["Formen","Einfügen"].includes(x)), v, x => { prefs.keys[i] = x; changed(); })),
     action("Zur Startseite", home));
 }

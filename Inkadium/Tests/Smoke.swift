@@ -1212,6 +1212,14 @@ import PDFKit
     again.go(0)
     again.removePage()
     precondition(again.current == 0 && again.page.name == "Seite 1")
+    // A sticky note is a filled card and a text that move as one, and one undo removes it.
+    let bare = again.page.items.count
+    again.stickyNote("FFE98A")
+    let note = Array(again.page.items.suffix(2))
+    precondition(again.page.items.count == bare + 2 && note[0].fill == "FFE98A" && note[1].kind == .text)
+    precondition(note[0].group != nil && note[0].group == note[1].group && again.selection == Set(note.map(\.id)))
+    again.undo()
+    precondition(again.page.items.count == bare)
     print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
     try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
     print("OK", tmp.path)

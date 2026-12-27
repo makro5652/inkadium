@@ -69,7 +69,7 @@ enum Tool: String, Codable, CaseIterable {
     case .pen: return "pencil.tip"
     case .marker: return "highlighter"
     case .erase: return "eraser"
-    case .text: return "textformat"
+    case .text: return "character.textbox"
     case .line: return "line.diagonal"
     case .arrow: return "arrow.up.right"
     case .rect: return "rectangle"
@@ -238,6 +238,11 @@ final class ZoomLevel: ObservableObject {
     set { if newValue != value { value = newValue } }
   }
 }
+// Its own object, so that a stroke redraws the pen bar and not the whole window.
+final class Inking: ObservableObject {
+  @Published private(set) var on = false
+  func set(_ value: Bool) { if on != value { on = value } }
+}
 final class Board: ObservableObject {
   @Published var equation: EquationDraft?
   @Published var lib = Library()
@@ -326,6 +331,7 @@ final class Board: ObservableObject {
   var inlineUnit = CGSize(width: 1, height: 1)
   var inlineAngle = 0.0
   let textBar = TextBarState()
+  let inking = Inking()
   var textBarItems = [Item]()
   var dismissing = false
   var activeCell = (0, 0)

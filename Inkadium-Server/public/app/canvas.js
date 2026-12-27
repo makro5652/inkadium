@@ -691,6 +691,10 @@ export function start() {
   stage.addEventListener("pointermove", move);
   stage.addEventListener("pointerup", up);
   stage.addEventListener("pointercancel", up);
+  // The pen bar steps back during a stroke.
+  const inking = (on) => document.body.classList.toggle("drawing", on);
+  stage.addEventListener("pointerdown", () => inking(["Stift", "Marker", "Textmarker"].includes(board.tool)));
+  for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => inking(false));
   stage.addEventListener("pointerleave", () => ((hover = null), repaint()));
   stage.addEventListener("contextmenu", (e) => !e.target.closest(".edit,.grid") && e.preventDefault());
   let ending;

@@ -146,7 +146,11 @@ extension Desk {
       if showShapes { shapeMenu }
       if showInsert { insertMenu }
 
-      if let ink = bar.ink { icon("pencil.tip", "Lieblingsstift") { m.usePen(ink) } }
+      if let ink = bar.ink {
+        Button { m.usePen(ink) } label: {
+          toolFace("star", false, art: PenArt(kind: PenArt.kind(ink, ink.presetTool ?? .pen), color: ink.color, size: CGFloat(bar.size) * 0.64))
+        }.buttonStyle(.plain).help("Lieblingsstift").accessibilityLabel("Lieblingsstift")
+      }
       ForEach(bar.colors, id: \.self) { hex in
         Button { m.ink.color = hex } label: {
           Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 22, height: 22)
@@ -329,6 +333,7 @@ extension Desk {
       Picker("Position im Design Kompakt", selection: $toolEdge) {
         ForEach(["links","oben","rechts","unten","schwebend"], id: \.self) { Text($0).tag($0) }
       }
+      Toggle("Stiftleiste über dem Blatt zeigen", isOn: $penBar)
       Toggle("Werkzeuge im Fokusmodus einklappen", isOn: $personal.options.hide)
       HStack {
         Button("Stift merken") { personal.options.bar.ink = m.savedPen }

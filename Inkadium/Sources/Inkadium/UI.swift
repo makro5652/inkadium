@@ -183,7 +183,9 @@ struct Desk: View {
   @State var timerAsked = false
   @State var topInset = CGFloat.zero
   @AppStorage("NWZeileAus") var rowHidden = false
-  @AppStorage("NWToolEdge") var toolEdge = "links"
+  @AppStorage("NWToolEdge") var toolEdge = "oben"
+  @AppStorage("NWPenBar") var penBar = true
+  @State var penOptions = false
   @AppStorage("NWSidePinned") var sidePinned = false
   @AppStorage("AquaTheme") var appearance = "Aqua"
   #if !os(macOS)
@@ -824,9 +826,7 @@ struct Desk: View {
           m.usePen(pen.ink)
         } label: {
           VStack(spacing: 2) {
-            Image(systemName: pen.symbol).font(.system(size: 16, weight: .medium)).frame(height: 19)
-            Capsule().fill(Color(nsColor: NSColor(hex: pen.ink.color))).frame(width: 20, height: 4)
-              .overlay(Capsule().stroke(.secondary.opacity(0.6), lineWidth: 0.5))
+            PenArt(kind: PenArt.kind(pen.ink, pen.tool), color: pen.ink.color, solid: active, size: 28)
           }.frame(width: 44, height: 44).background(
             active ? teal.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
           )
