@@ -44,7 +44,7 @@ Für einen Linux-VPS mit x86_64, Bash, curl, Docker und aktuellem Docker Compose
 curl -fsSL https://raw.githubusercontent.com/makro5652/inkadium/main/install.sh -o /root/inkadium-install.sh && bash /root/inkadium-install.sh
 ```
 
-Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/inkadium/releases/tag/server-cc8f5f016876), prüft die Dateien und startet den Kursserver und Caddy unter /opt/inkadium. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
+Der [Installer](install.sh) fragt nach der Subdomain ohne https:// und dem neuen Passwort für **admin**. Er lädt das [öffentliche Docker-Archiv](https://github.com/makro5652/inkadium/releases/tag/server-8dfe7c1c83b8), prüft die Dateien und startet den Kursserver und Caddy unter /opt/inkadium. Keine GitHub-Anmeldung erforderlich. Bei bestehenden Installationen oder belegten Webports bricht er ab. Der Befehl dient ausschließlich der Erstinstallation. Für einen VPS mit laufendem Traefik oder Nginx den Dienst manuell in den vorhandenen Proxy einbinden.
 
 Nach dem Start die HTTPS-Adresse im Browser öffnen. [Caddy](https://caddyserver.com/docs/automatic-https) übernimmt die Zertifikate. Für eine Statusabfrage im VPS-Terminal `cd /opt/inkadium && docker compose ps` ausführen. Vor dem Schuleinsatz die [Hinweise zu Pilotbetrieb und Sicherung](Inkadium-Server/README.md) beachten.
 
