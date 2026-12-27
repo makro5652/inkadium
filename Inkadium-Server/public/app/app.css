@@ -210,3 +210,8 @@ dialog input[type=number]{width:80px}
 }
 @media print{@page{margin:0}body{display:block;overflow:visible;background:#fff;height:auto}body>:not(.print){display:none!important}.print{display:block}.print img{display:block;width:100%;max-height:100vh;object-fit:contain;break-after:page}.print img:last-child{break-after:auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.class .leave { max-width: calc(100vw - 12px); overflow-x: auto; }
+.leave .pageCount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.class:has(.blackout:not([hidden])) .timer { visibility: hidden; }
+.class:has(.blackout:not([hidden])) .leave > :not(.dark) { display: none; }

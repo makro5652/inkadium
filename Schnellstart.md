@@ -2,6 +2,12 @@
 
 Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte Inkadium.app per Doppelklick. Für lokale Hefte ist kein Konto nötig. Öffne links **Probestunde · Licht → 01 Licht und Farbe**. Fehlt das Heft, wähle **Probestunde laden**. Jeder Klick darauf fügt ein weiteres Seitenpaar hinzu.
 
+## Hilfe öffnen
+
+Wähle das [Fragezeichen](Vorschau/Hilfe.png) im Editor oder im Browser. Mit **F1** im Browser oder **⌘?** in der App öffnest du die Hilfe per Tastatur. Die Suche berücksichtigt alle Themen. Über die Themenauswahl wechselst du etwa zu **Präsentieren**, **Korrektur** oder **Sichern**. Die App enthält die Hilfetexte auch ohne Server.
+
+Im Browser erreichst du über die Seitenzahl in der Klassenansicht eine Übersicht ohne Seitennamen. **B** dunkelt ab, **L** wechselt zum Laser. Im Korrekturstapel springst du über die Namensliste direkt zu einer Abgabe oder mit **Nächste offene** zur nächsten wartenden Arbeit.
+
 ## Malen mit dem Pinselstudio
 
 In **Zeichnen → Pinsel** oder über **⇧B** bei aktiver Leinwand öffnest du das [Pinselstudio](Vorschau/Pinselstudio.png). Über **Tafel → Pinselstudio** erreichst du es auch mit **⇧⌘B**. Die Heftnavigation weicht vorübergehend der Pinselbibliothek. Schließe das Studio mit Escape, um zum vorherigen Stift zurückzukehren.

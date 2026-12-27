@@ -23,10 +23,10 @@ export const board = {
   ...saved, erase: "Teilstück",
   hiddenTools: Array.isArray(saved.hiddenTools) ? saved.hiddenTools : [],
   inks: { Stift: penInk("Füller"), Marker: penInk("Filzstift"), Textmarker: penInk("Textmarker"), ...saved.inks },
-  privacy: false, focus: false, recording: null, editor: null, playing: null,
+  dark: false, privacy: false, focus: false, recording: null, editor: null, playing: null,
 };
 if (["Laser", "Pipette", "Fläche füllen", "Verformen", "Druckrahmen", "Platz einfügen"].includes(board.tool)) board.tool = "Auswahl";
-const temporary = ["erase", "privacy", "focus", "recording", "editor", "playing"];
+const temporary = ["dark", "erase", "privacy", "focus", "recording", "editor", "playing"];
 export const keepPrefs = () => localStorage.setItem("notizwerk-app", JSON.stringify(Object.fromEntries(Object.entries(board).filter(([k]) => !temporary.includes(k)))));
 
 let hear = () => {}, planned;

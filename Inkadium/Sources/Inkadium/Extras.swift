@@ -102,6 +102,7 @@ extension Board {
   }
   func snapshot() {
     var s = page
+    s.sourcePage = page.id
     s.name += " · " + Date.now.formatted(date: .numeric, time: .standard)
     s.id = UUID()
     checkpoint()
@@ -117,6 +118,7 @@ extension Board {
   }
   func restore(_ s: Sheet, trash: Bool = false) {
     var copy = s
+    copy.sourcePage = nil
     // Pages from the trash keep their identity, so links still find them.
     if !trash || lib.pages.contains(where: { $0.id == s.id }) { copy.id = UUID() }
     if !trash {

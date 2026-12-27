@@ -309,8 +309,7 @@ extension Desk {
     }
     if !m.privacy {
       Menu("Versionen") {
-        Button("Version sichern") { m.snapshot() }
-        ForEach((m.lib.versions ?? []).reversed()) { s in Button(s.name) { m.restore(s) } }
+        versionItems
       }
       Button("Abgleich …") { syncing = true }
       Button("Konto …") { openAccount() }

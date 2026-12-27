@@ -4,8 +4,8 @@ struct DrawingSheets: ViewModifier {
   @ObservedObject var m: Board
   func body(content: Content) -> some View {
     content
-      .sheet(isPresented: $m.stickerPanel) { StickerPanel(m: m) }
-      .sheet(item: $m.transcript) { TranscriptPanel(m: m, transcript: $0) }
+      .sheet(isPresented: $m.stickerPanel) { StickerPanel(m: m).guided("Einfügen") }
+      .sheet(item: $m.transcript) { TranscriptPanel(m: m, transcript: $0).guided("Lernen") }
   }
 }
 extension Desk {

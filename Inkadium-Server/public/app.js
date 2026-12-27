@@ -1,4 +1,5 @@
-import { cut, recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
+import { courseDrawing } from "./app/course-drawing.js";
+import { recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -612,6 +613,10 @@ function tasks() {
 }
 // Everything that was handed in at least once, so the position stays while correcting.
 const handedCopies = (source) => (tasks().find((t) => t.source === source)?.list ?? []).filter((n) => n.state !== "open");
+function nextPending(list, id) {
+  const i = list.findIndex((p) => p.id === id);
+  return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((p) => p.state === "submitted");
+}
 const openTasks = new Set();
 const nameRows = (t) =>
   t.list.map((n) =>
@@ -1150,7 +1155,6 @@ async function openPage(data) {
   const tools = edit || correcting;
   let index = 0,
     tool = "pen",
-    path,
     background,
     version = 0,
     saving = false,
@@ -1161,6 +1165,7 @@ async function openPage(data) {
   const here = node(job.id), mineSubmitted = !staff && job.owner === user.id && job.state === "submitted";
   const begun = correction && !correction.stale;
   const peers = correcting && here?.source ? handedCopies(here.source) : [];
+  const pending = peers.filter((p) => p.state === "submitted");
   const at = peers.findIndex((n) => n.id === job.id);
   const step = (label, to) => (to ? btn(label, "peer", to.id) : btn(label, "peer").replace("<button", "<button disabled"));
   $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Abgabe", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Abgabe ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie sichern", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
@@ -1176,6 +1181,24 @@ async function openPage(data) {
     ans = $("#answers"),
     status = $("#status");
   if (review) $(".reviewNote").prepend(ans.closest("label"));
+  if (at >= 0) {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Abgabe wählen");
+    for (const p of peers) select.add(new Option(person(p.owner) + " · " + states[p.state], p.id, false, p.id === job.id));
+    select.onchange = () => {
+      const target = select.value;
+      select.value = job.id;
+      run(async () => { if (await settle()) await go(target); });
+    };
+    const progress = document.createElement("span");
+    progress.textContent = pending.length + " offen";
+    const queue = document.createElement("div");
+    queue.className = "row reviewQueue";
+    $(".peers").after(queue);
+    queue.append(select, progress);
+    const next = nextPending(peers, job.id);
+    if (next) queue.insertAdjacentHTML("beforeend", btn("Nächste offene", "peer", next.id));
+  }
   const toolbarKey = "inkadium:tools:" + user.id;
   const extras = { out: "Kleiner", in: "Größer", print: "Drucken", text: "Text" };
   function customize(hidden) {
@@ -1352,14 +1375,6 @@ async function openPage(data) {
       if (!saving) save().catch((e) => msg(e.message));
     }, 1500);
   }
-  const point = (e) => {
-    const b = canvas.getBoundingClientRect(),
-      clamp = (v) => Math.min(1, Math.max(0, v));
-    return [
-      clamp((e.clientX - b.left) / b.width),
-      clamp((e.clientY - b.top) / b.height),
-    ];
-  };
   const note = $("#feedback");
   const draft = note && feedbackDraft(user.id, job, note, $("#noteStatus"));
   if (edit)
@@ -1367,57 +1382,14 @@ async function openPage(data) {
       content[index].answer = ans.value;
       changed();
     };
-  if (tools) {
-    let pointer, last, frame;
-    function repaint() {
-      frame ??= requestAnimationFrame(() => { frame = null; draw(); });
-      changed();
-    }
-    function rub(p, [x, y]) {
-      const size = Number($("#rub").value), radius = size || 10;
-      const { width, height } = canvas.getBoundingClientRect();
-      const steps = Math.max(1, Math.ceil(Math.hypot((x - last[0]) * width, (y - last[1]) * height) / radius));
-      for (let i = 1; i <= steps; i++) {
-        const u = last[0] + (x - last[0]) * i / steps, v = last[1] + (y - last[1]) * i / steps;
-        p.strokes = p.strokes.flatMap((s) => cut(s, u, v, width, height, radius + s.width * width / canvas.width, !size));
-        p.texts = p.texts.filter((t) => {
-          ctx.font = t.size * 2 + "px system-ui";
-          return (t.y - v) * height > radius || (v - t.y) * height > radius + t.size * 2 * height / canvas.height ||
-            (t.x - u) * width > radius || (u - t.x) * width > radius + ctx.measureText(t.text).width * width / canvas.width;
-        });
-      }
-      last = [x, y];
-    }
-    canvas.onpointerdown = (e) => {
-      if (locked || pointer != null || !e.isPrimary || e.button !== 0) return;
-      const p = layer[index], [x, y] = point(e), color = $("[type=color]").value;
-      const text = $("#insertText").value;
-      if (tool === "text" && !text.trim()) return $("#insertText").focus();
-      // Completed strokes and texts never mutate. Keep just the previous arrays for undo.
-      history.push({ strokes: p.strokes.slice(), texts: p.texts.slice() });
+  const drawing = tools && courseDrawing({
+    canvas, ctx, draw, changed, layerBox, correcting,
+    page: () => layer[index], active: () => tool, busy: () => locked,
+    remember(snapshot) {
+      history.push(snapshot);
       if (history.length > 15) history.shift();
-      if (tool === "text") p.texts.push({ x, y, text, color, size: 17 });
-      else {
-        pointer = e.pointerId;
-        canvas.setPointerCapture(pointer);
-        if (tool === "erase") {
-          last = [x, y];
-          rub(p, last);
-        } else {
-          path = { color, width: +$("[type=range]").value, points: [[x, y], [x, y]] };
-          p.strokes.push(path);
-        }
-      }
-      repaint();
-    };
-    canvas.onpointermove = (e) => {
-      if (e.pointerId !== pointer) return;
-      if (path) path.points.push(point(e));
-      else rub(layer[index], point(e));
-      repaint();
-    };
-    canvas.onlostpointercapture = () => { pointer = path = null; };
-  }
+    },
+  });
   editor = {
     note: draft, backup, retry, forget,
     saving: () => saving,
@@ -1426,6 +1398,7 @@ async function openPage(data) {
     stamp: () => [job.rev, correctionRev, job.state].join(),
     readOnly: !edit,
     async action(a) {
+      if (drawing?.busy?.()) return;
       if (a === "next" || a === "prev")
         return turn(index + (a === "next" ? 1 : -1));
       if (a === "in" || a === "out") {
@@ -1501,8 +1474,7 @@ async function openPage(data) {
         const source = node(job.id)?.source;
         if (!source) return home();
         await load();
-        const list = handedCopies(source), i = list.findIndex((n) => n.id === job.id);
-        const next = [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((n) => n.state === "submitted");
+        const next = nextPending(handedCopies(source), job.id);
         if (next) return go(next.id);
         await go("");
         msg("Alle Abgaben dieser Aufgabe sind korrigiert.");
@@ -1609,7 +1581,7 @@ document.onclick = (e) => {
       await navigator.clipboard.writeText(address(id));
       return msg("Link kopiert.");
     }
-    const tool = editor && b.closest("#view") && !b.closest(".crumbs, .pageActions, .status, .peers");
+    const tool = editor && b.closest("#view") && !b.closest(".crumbs, .pageActions, .status, .peers, .reviewQueue");
     if (tool) return editor.action(a);
     if (!(await settle())) return;
     if (a === "logout") {

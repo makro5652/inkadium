@@ -184,6 +184,7 @@ struct Assignment: Codable, Equatable {
 struct Sheet: Identifiable, Codable, Equatable {
   var id = UUID(), book = "Unterricht", name = "Neue Seite", paper = Paper.free, grid = Grid.dots,
     items = [Item]()
+  var sourcePage: UUID?  // Only snapshots remember the original page.
   var section: String?, assignment: Assignment?
   var course: CoursePage?
   var node: UUID?  // Place in the tree. Book and section are derived from it.

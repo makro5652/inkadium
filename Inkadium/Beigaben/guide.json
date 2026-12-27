@@ -1,0 +1,247 @@
+[
+  {
+    "group": "Start",
+    "title": "Die erste Seite",
+    "body": "Lege ein Heft für ein Fach an. Wähle einen Abschnitt und „Neue Seite“. Für Arbeitsblätter eignet sich A4, für eine Ideensammlung die endlose Tafel. Mit dem Stift schreibst du, mit der Hand verschiebst du die Ansicht. Eigene Hefte auf Mac und iPad funktionieren ohne Konto."
+  },
+  {
+    "group": "Start",
+    "title": "Anmelden und Konto",
+    "body": "Melde dich mit dem Schulkonto oder der registrierten E-Mail-Adresse an. Ändere ein Startpasswort nach der ersten Anmeldung. Für Schulkonten setzt die Administration das Passwort zurück. Bei einem eigenen Konto nutze „Passwort vergessen“. Im Browser führt „Zum Schreibheft“ zu deinen eigenen Heften."
+  },
+  {
+    "group": "Start",
+    "title": "Navigation und Suche",
+    "body": "Die Seitenleiste enthält Hefte, Ordner, Abschnitte und Seiten. Klappe Zweige auf, markiere Favoriten mit dem Stern und springe über die Suche zu einem Treffer. Im Kurs führt „Direkt zu Abschnitt oder Seite“ auch bei geschlossener Seitenleiste zum Ziel."
+  },
+  {
+    "group": "Start",
+    "title": "Design und Werkzeugleiste",
+    "body": "Aqua Modern und Klassik ordnen Werkzeuge oben an. Revu nutzt eine Seitenleiste, Kompakt lässt mehr Platz fürs Blatt. Im kompakten Design öffnest du Ansicht → Werkzeugleiste anpassen. Im Browserheft findest du die Auswahl unter Mehr und bei Aufgaben unter Leiste. Mit Zurücksetzen werden ausgeblendete Werkzeuge wieder sichtbar."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Schreiben und Apple Pencil",
+    "body": "Wähle einen Stift und dann Farbe und Breite. Tippe erneut auf den aktiven Stift für seine Einstellungen. Auf dem iPad kannst du nach dem Schreiben mit dem Pencil mit einem Finger verschieben und mit zwei Fingern zoomen. Aktiviere bei Bedarf „Mit dem Finger zeichnen“. Ein Doppeltipp am unterstützten Pencil wechselt zum Radierer."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Radierer und Rückgängig",
+    "body": "Bewege den Radierer über eine Linie. Teilstück trennt sie an der Berührung. Klein, Mittel und Groß ändern den Radius. Für eine ganze Linie wähle Ganzer Strich oder im Heft den passenden Objekttyp. Strg oder ⌘ mit Z nimmt den letzten Schritt zurück."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Auswahl, Lasso und Ebenen",
+    "body": "Ziehe das Lasso um mehrere Objekte. Die Ecken skalieren, die Seiten strecken, der Kreis dreht. Gruppiere zusammengehörige Elemente. Über Anordnen änderst du Reihenfolge, Ausrichtung und Ebene. Gesperrte Objekte vor der Bearbeitung entsperren."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Pinselstudio und Farbe",
+    "body": "Öffne Zeichnen → Pinselstudio. Wähle eine Spitze, passe Deckkraft, Glättung und Druck an und sichere häufige Varianten als Favorit. Die Pipette übernimmt eine sichtbare Farbe, Fläche füllen färbt geschlossene Formen. Verformen bewegt Strichpunkte. Spiegeln erzeugt symmetrische Striche."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Formen, Chemie und Koordinatensystem",
+    "body": "Zeichne eine Form und halte am Ende still oder wähle sie im Formenmenü. Dort findest du auch Chemievorlagen und Koordinatensysteme. Platziere die Achsen am Nullpunkt und passe sie als gemeinsames Objekt an. Halte beim Zeichnen die Umschalttaste für gerade Linien im 45°-Raster."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Text, Listen und Tabellen",
+    "body": "Tippe mit Text auf das Blatt. Markiere Text für Schriftart, Größe, Farbe, Hervorhebung oder Hoch- und Tiefstellung. Beginne Listen und Kontrollkästchen im Textwerkzeug. Über Einfügen → Tabelle legst du Zeilen und Spalten an. Tippe in eine Zelle zum Bearbeiten."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Formeln und Brüche",
+    "body": "Öffne Einfügen → Formel. Probiere „{a + b} over {c + d}“ für einen Bruch oder „sqrt {a^2 + b^2}“ für eine Wurzel. Kontrolliere die Vorschau. Ein Doppelklick im Auswahlmodus öffnet den ursprünglichen Ausdruck."
+  },
+  {
+    "group": "Einfügen",
+    "title": "PDF, Bilder, Dateien und Sticker",
+    "body": "Füge ein PDF als blätterbares Objekt ein oder verteile die Blätter auf Seiten. Wähle ein Bild zum Zuschneiden oder Beschriften. Dateien werden als Anhänge abgelegt. Im Stickermenü kannst du häufig verwendete Auswahlen auf dem Gerät speichern."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Audio, Links und Video",
+    "body": "Über Aufnahme startest und beendest du den Mitschnitt nach Freigabe des Mikrofons. Öffne die Aufnahme zur Wiedergabe. Mit Link verknüpfst du eine Heftseite oder eine Webadresse. Prüfe vor dem Verteilen, ob die Klasse das Ziel öffnen darf."
+  },
+  {
+    "group": "Lernen",
+    "title": "Lernkarten, Vorlesen und Texterkennung",
+    "body": "Lege Frage und Antwort unter Lernkarten an. Versuche die Antwort vor dem Umdrehen. Wähle zum Vorlesen eine Seite oder einen Bereich. Über Text erkennen kannst du Handschrift oder eine Auswahl in Text umwandeln. Prüfe die Erkennung vor dem Übernehmen."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Klassenansicht und Beamer",
+    "body": "Öffne Klassenansicht. Private Objekte bleiben ausgeblendet. Auf dem Mac kannst du das Klassenfenster auf den Beamer verschieben. Prüfe den sichtbaren Ausschnitt. Im Browser kannst du über Mehr auch einen eigenen Tab für die Klasse öffnen. Teile nur diesen Tab, wenn die Lehransicht privat bleiben soll."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Laser, Timer und Abdunkeln",
+    "body": "In der Browser-Klassenansicht blätterst du mit den Pfeiltasten und springst über die Seitenzahl direkt zu einer Seite. L schaltet den Laser um, B blendet das Blatt aus oder ein. Wähle eine Dauer am Timer. Escape beendet die Ansicht. Die Laserspur verschwindet von selbst."
+  },
+  {
+    "group": "Kurse",
+    "title": "Kurs anlegen und verwalten",
+    "body": "Lege unter Kurse einen Kurs an und füge unter Schülerinnen und Schüler die Konten hinzu. Gruppen bündeln Personen. Lege Standardabschnitte für die Schülerhefte fest. Weitere Lehrkräfte erhalten über den Kurs Zugriff. Das Archiv bewahrt abgeschlossene Kurse auf."
+  },
+  {
+    "group": "Kurse",
+    "title": "Vorbereitung, Inhaltsbibliothek und Codes",
+    "body": "In der Vorbereitung sammeln Lehrkräfte privates Material. Verschiebe Seiten in die Inhaltsbibliothek, damit die Klasse sie lesen kann. Ein befristeter Code zeigt die ausgewählte Seite ohne Konto. Prüfe den Inhalt und die Laufzeit, bevor du den Code weitergibst. Beende die Freigabe bei Bedarf früher."
+  },
+  {
+    "group": "Kurse",
+    "title": "Verteilen und Frist",
+    "body": "Wähle eine Seite oder einen Abschnitt und dann Verteilen. Markiere alle, eine Gruppe oder einzelne Personen. Kontrolliere die Anzahl, den Zielabschnitt und die Frist in der Vorschau. Eine neue Fassung erstellt weitere Kopien und erhält bisherige Arbeiten."
+  },
+  {
+    "group": "Kurse",
+    "title": "Aufgaben bearbeiten und abgeben",
+    "body": "Öffne Meine Aufgaben. Schreibe auf das Blatt oder in Antwort. Warte auf Gesichert. Abgeben übermittelt den Stand verbindlich. Bis die Korrektur begonnen hat, kannst du eine Abgabe zurückziehen. Nach einer Rückgabe bearbeitest du die Aufgabe und gibst sie erneut ab."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Abgaben und Rückmeldungen",
+    "body": "Öffne Korrigieren bei einer Aufgabe. Markiere auf der Korrekturebene, schreibe eine Rückmeldung und füge bei Bedarf Textbausteine ein. Entwürfe sind lokal und privat. „Überarbeiten lassen“ gibt die Aufgabe zur Bearbeitung zurück. „Korrektur abschließen“ beendet sie. Danach öffnet sich die nächste wartende Abgabe."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Kürzel und Entwürfe",
+    "body": "Strg oder ⌘ mit Umschalt und Pfeil links oder rechts wechselt zwischen Abgaben außerhalb des Textfelds. Strg oder ⌘ mit Enter schließt die Korrektur ab. Beim Abmelden im Browser werden lokale Rückmeldungsentwürfe nach Rückfrage entfernt. Schließe offene Rückmeldungen vorher ab."
+  },
+  {
+    "group": "Sichern",
+    "title": "Speichern, Offline und Abgleich",
+    "body": "Lokal gesichert bedeutet, dass Änderungen auf diesem Gerät liegen. Prüfe den Abgleich vor einem Gerätewechsel. Lass bei einem Verbindungsabbruch den Aufgaben-Tab offen, bis Gesichert erscheint. Eine fehlgeschlagene verbindliche Abgabe erneut bestätigen. Sichere bei Konflikten zuerst eine Kopie."
+  },
+  {
+    "group": "Sichern",
+    "title": "Versionen und Wiederherstellung",
+    "body": "Öffne Versionen und sichere vor größeren Änderungen einen Stand. Unter Diese Seite findest du die zugehörigen Sicherungen. Wähle einen Stand, um ihn als neue Seite zu öffnen. Die bisherige Seite bleibt erhalten. Browser-Versionen sind lokal und können beim Abmelden entfernt werden."
+  },
+  {
+    "group": "Sichern",
+    "title": "Archiv, Vorlagen und Sicherung",
+    "body": "Im Archiv kannst du gelöschte Seiten zurückholen. Eine Vorlage erzeugt eine neue Seite mit dem gespeicherten Inhalt. Sichere auf Mac und iPad regelmäßig alle Hefte. Beim Import ergänzt Als Kopie hinzufügen den Bestand. Prüfe vor Alles ersetzen, ob du die vorhandenen privaten Hefte ersetzen möchtest."
+  },
+  {
+    "group": "Sichern",
+    "title": "Drucken, PDF und Export",
+    "body": "Wähle die Seite oder das Heft beim Export. Auf einer freien Tafel begrenzen A4-Druckrahmen den Ausschnitt. Prüfe in der Vorschau, ob alles sichtbar ist. Ein PDF eignet sich zum Weitergeben. Verwende für späteres Bearbeiten zusätzlich eine Inkadium-Sicherung."
+  },
+  {
+    "group": "Verwaltung",
+    "title": "Konten, Lizenzen und Klassen",
+    "body": "Öffne Nutzer, um berechtigte Konten anzulegen, Listen einzufügen, Klassen zuzuordnen oder ein Startpasswort zurückzusetzen. Kontrolliere vor dem Sperren das richtige Konto. Im Bereich Konto findest du die verfügbaren Funktionen. Die Verwaltung zeigt Einrichtungen und Tarife entsprechend deinen Rechten."
+  },
+  {
+    "group": "Kürzel",
+    "title": "Tastatur und Hilfe",
+    "body": "⌘ oder Strg mit S sichert, Z macht rückgängig. Im Heft wählst du außerhalb von Textfeldern B für Stift, M für Textmarker, E für Radierer, T für Text, V für Auswahl, H für Hand und L für Laser. F1 öffnet im Browser die Hilfe. Auf Mac und iPad öffnet ⌘? die Hilfe im Editor."
+  },
+  {
+    "group": "Start",
+    "title": "Hefte gliedern, Seiten verschieben und verlinken",
+    "body": "Gliedern in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu. Verschieben per Ziehen oder über Verschieben nach … im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein. Link kopieren im Rechtsklickmenü und auf einer Seite einfügen. Alternativ ⌘K und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben."
+  },
+  {
+    "group": "Sichern",
+    "title": "Abgleich auf einem zweiten Gerät",
+    "body": "1. Unter Konto oder Kurse anmelden. Auf diesem Gerät angemeldet bleiben erspart die Anmeldung beim nächsten Start. 2. In der Heftauswahl Abgleich … öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät. 3. Auf dem anderen Gerät Abgleich … öffnen. Unter Nur auf dem Server steht das Heft bereit. Mit Auf dieses Gerät holen laden."
+  },
+  {
+    "group": "Kurse",
+    "title": "Arbeitsblätter teilen und mit QR-Code zeigen",
+    "body": "Teilen · Lehrkräfte sehen oben die Schaltfläche Teilen (Mac und iPad, auch in privaten Heften). Erst wählen, was geteilt wird: diese Seite, ihr Abschnitt, ein Ordner darüber, bei eigenen Heften das ganze Heft, oder etwas anderes aus dem Baum. Dann einen von zwei Wegen: An Lernende verteilen · Empfänger sind alle, Gruppen oder einzelne Personen, auf Wunsch mit Frist. Vor dem Absenden erscheint die Namensliste. Jede Person erhält eine eigene Kopie. Wer schon eine hat, bekommt nur mit Als neue Fassung eine weitere. Mit Code zeigen · Eigener oder zufälliger Code, Anzeigedauer, QR-Code, ohne Konto nur bis zur gewählten Zeit. Schülerhefte sind ausgeschlossen. Laufende Codes stehen unter Kurs verwalten mit Restzeit, Verlängern und Beenden. Aus einem privaten Heft entsteht zuerst eine Vorlage in Vorbereitung. Dieselben Befehle stehen weiter im Rechtsklickmenü."
+  },
+  {
+    "group": "Kurse",
+    "title": "Zufallswahl und Schuljahreswechsel",
+    "body": "Zufallswahl · Unter Kurs verwalten oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern. Kurs · Unter Kurs verwalten umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. Neues Passwort … neben einem Namen zeigt das Startpasswort einmal."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Tabellenzellen und Spalten bearbeiten",
+    "body": "Tabellen. „Einfügen → Tabelle“ setzt ein 3 × 3-Raster in die aktuelle Ansicht. Der Cursor steht in A1. Zum Weiterarbeiten mit dem Auswahlpfeil in eine Zelle klicken. Über „Format für“ zwischen Zelle, Zeile, Spalte und Tabelle wechseln. Schrift, Größe, Ausrichtung, Farbe, Hintergrund und Spaltenbreite im Menüband einstellen. „Tab am Ende → Spalte“ ergänzt in der letzten Spalte direkt eine weitere Spalte. „+ Zeile“ und „+ Spalte“ ergänzen unter bzw. rechts der aktuellen Zelle. Über „Entfernen“ löschst du die aktuelle Zeile oder Spalte. Zum Verschieben die Bearbeitung beenden und den äußeren Rand ziehen. Bei gedrehten Inhalten erscheint die direkte Bearbeitung vorübergehend aufrecht."
+  },
+  {
+    "group": "Einfügen",
+    "title": "PDF-Blätter einfügen und beschriften",
+    "body": "Bild und PDF. Nach der Dateiauswahl oder nach Drag-and-drop erscheint bei PDFs eine Leiste über der Tafel. „Als eine Seite“ legt eine einzige A4-Seite an, die Blätter des PDFs liegen darin untereinander. „In diese Seite“ hängt sie als weitere Blätter an die offene A4-Seite an. „Als einzelne Seiten“ legt pro Blatt eine eigene Seite an. „Als Objekt“ fügt ein einziges verschiebbares PDF ein. Die Pfeile am ausgewählten Objekt wechseln das Blatt. Im PDF-Export erscheint nur das aktuell angezeigte Blatt dieses Objekts. Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelklicken. Plus und Minus verändern die Ansicht. Stift, Marker und Radierer arbeiten auf dem Medium. Die Markierungen sind pro Blatt gespeichert und bewegen sich mit dem Objekt. „Fertig“ führt zur Auswahl zurück. Die Lupen am ausgewählten Objekt verändern seine tatsächliche Größe. Normale Tafelstriche außerhalb des Beschriftungsmodus bleiben unabhängig vom Bild. Anmerkungen teilen die Sichtbarkeit des jeweiligen Objekts."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Bild zuschneiden",
+    "body": "Bild zuschneiden (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Inkadium zeigen das ganze Bild."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Geometrie und Moleküle",
+    "body": "Chemie und Geometrie. Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Linien, Vielecke, Rechtecke und Ellipsen mit dem normalen Stift in einem Zug zeichnen und am Ende kurz stillhalten, ohne abzusetzen: Die saubere Form erscheint und lässt sich sofort größer oder kleiner ziehen. „Formen → Auch ohne Stillhalten erkennen“ macht das bei jedem Strich nach dem Absetzen. Das Koordinatensystem ist ein einziges Objekt: zwei Achsen, die im Nullpunkt beginnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Eigene Vorlagen und Sticker",
+    "body": "Vorlagen. Unter Ansicht → Vorlagen liegen fertige Seiten: Arbeitsblatt, Klassenarbeit, Tafelbild, Finanzen, Projekt, Planung und Notizen. Jede wird als neue, voll bearbeitbare Seite eingefügt. „Seite als Vorlage speichern“ ergänzt eigene. Eigene Sticker. Etwas auswählen (Striche, Formen, Text, Tabelle, Formel, Bild), dann im Menü „Sticker“ (unter Einfügen) „Auswahl als Sticker speichern …“ und einen Namen vergeben. „Alle Sticker …“ zeigt eigene und mitgelieferte mit Vorschau und Suchfeld: Antippen setzt den Sticker als Gruppe in die Mitte der Ansicht, eigene lassen sich über „…“ umbenennen oder löschen. Sticker liegen in Sticker.json neben der Bibliothek. Sie sind in der Sicherung enthalten, werden aber nicht zwischen Geräten abgeglichen. „Alles ersetzen“ tauscht sie gegen die der Sicherung und hebt den bisherigen Stand als Sticker-vor-Import-….json auf."
+  },
+  {
+    "group": "Lernen",
+    "title": "Handschrift in Text umwandeln",
+    "body": "Handschrift in Text (Mac und iPad). Handschrift mit Lasso oder Auswahlpfeil auswählen und „In Text umwandeln“ drücken. Die Erkennung läuft auf dem Gerät (Deutsch und Englisch). Den Vorschlag prüfen und verbessern, dann „Ersetzen“ (Text in Größe und Farbe der Striche an derselben Stelle) oder „Daneben einfügen“. Ein ⌘Z macht alles rückgängig. Textmarkerstriche, gesperrte Objekte und ausgeblendete Ebenen bleiben unberührt."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Privates ausblenden und Klassenfenster öffnen",
+    "body": "Klassenansicht blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat. Ansicht → Präsentieren oder ⇧⌘P öffnet ein separates Klassenfenster. Nur dieses Fenster auf den erweiterten Bildschirm legen oder in der Konferenz teilen. Prüfe vor der Stunde, welches Fenster tatsächlich zu sehen ist. Bei Spiegelung des ganzen Bildschirms kann auch die Lehrkraftansicht erscheinen. Der Timer bleibt im Hauptfenster."
+  },
+  {
+    "group": "Lernen",
+    "title": "Vorlesen und Pausieren",
+    "body": "Vorlesen (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über Ganze Seite vorlesen. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, in der Klassenansicht auch Privates."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Druck, Glättung und Farbverlauf",
+    "body": "„Stift“ neben der Palette öffnet Glättung, Breiten in mm, Farbübergang, optionale Formerkennung und Grafiktablettdruck. Unter Favoriten eigene Kombinationen sichern. Der Druck wirkt bei unterstützten Tablett-Ereignissen auf den normalen einfarbigen Stift. Der Schalter „Formen auch ohne Stillhalten erkennen“ versucht Linien, Rechtecke und Ellipsen nach dem Abheben zu erkennen. Zum nachträglichen Glätten erst den Stift einstellen, dann die Striche auswählen und „Anordnen → Nur Glättung anwenden“ nutzen. Beim Teilradieren entstehen eigenständige Strichsegmente. Druck, Körnung, Muster und Verjüngung bleiben erhalten. Farbverläufe beginnen je Segment neu."
+  },
+  {
+    "group": "Sichern",
+    "title": "Druckrahmen und weitere A4-Blätter",
+    "body": "Auf der freien Tafel erzeugt das Druckersymbol per Klick A4-Hochformatrahmen. Mit dem Pfeil am Rand verschieben. Sobald Rahmen vorhanden sind, werden nur deren Ausschnitte exportiert. Ohne Rahmen wird die freie Tafel auf ein Blatt eingepasst. Bei sehr großen Tafeln zusätzliche Rahmen setzen. Auf festen A4-Seiten können Objekte am Rand abgeschnitten werden. Mit „Endlos“ findest du den Außenbereich wieder. Ein Wechsel des Papierformats ordnet die Inhalte nicht automatisch neu an, jedes Blatt behält aber seinen Inhalt. Mehrere Blätter auf einer Seite. Im Papiermenü „Blatt hinzufügen“ (⌥⌘N) hängt ein weiteres A4-Blatt unten an, in der Seitenliste bleibt es eine Seite. „Dieses Blatt entfernen“ nimmt das Blatt in der Mitte der Ansicht samt Inhalt heraus. Beim Export wird jedes Blatt eine PDF-Seite. Geräte, die solche Seiten abgleichen, brauchen Inkadium 1.5."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Absätze, Textblöcke und Suchen",
+    "body": "Zum Verschieben ziehst du den oberen Rand eines Textblocks. Rechts stellst du die Breite ein. Wähle in Start einen Absatzstil oder beginne eine Zeile mit einem Bindestrich und Leerzeichen für eine Liste. Suchen und Ersetzen wirkt im aktiven Textblock. Wähle einen ganzen Block für eine einheitliche Formatierung."
+  },
+  {
+    "group": "Einfügen",
+    "title": "Tabelle mit der Tastatur bedienen",
+    "body": "Tab wechselt zur nächsten Zelle und fügt am Ende eine Zeile ein. Umschalt und Tab geht eine Zelle zurück. Return springt nach unten. Auf dem Mac fügt Option und Tab rechts eine Spalte hinzu."
+  },
+  {
+    "group": "Start",
+    "title": "Zoom, Fokus, Tabs und Schnellnotizen",
+    "body": "Fixiere Seiten mit der Stecknadel. Wechsle zwischen Tabs, ohne den Ausschnitt zu verlieren. Mit der Hand oder der Leertaste und Ziehen verschiebst du die freie Tafel. Zoome mit zwei Fingern oder dem Mausrad. Die Zentriertaste holt das Blatt zurück. Im Fokusmodus verschwinden die Seitenleisten. Mit Escape kehrst du zurück."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Korrekturstapel und offene Arbeiten",
+    "body": "Im Browser zeigt die Auswahlliste Name und Status jeder Abgabe. Wähle eine Person direkt oder springe mit „Nächste offene“ zur nächsten noch ungeprüften Arbeit. Auf Mac und iPad findest du den Sprung bei „Noch offen“. Mit „Vorige Abgabe“ kannst du auch abgeschlossene Korrekturen ansehen."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Textbausteine und Korrekturebene",
+    "body": "Markiere einen häufig verwendeten Satz in der Rückmeldung und speichere ihn als Textbaustein. Ohne Markierung wird der gesamte Text übernommen. Ein Klick fügt den Baustein ein. Über das × im Browser oder das Menü auf dem Gerät entfernst du ihn. Blende die Korrekturebene zum Vergleich mit der ursprünglichen Arbeit aus."
+  },
+  {
+    "group": "Sichern",
+    "title": "Speicherordner und Platz auf dem Server",
+    "body": "Am Mac wählst du den Speicherordner in den Einstellungen. Warte bis die Kopie vollständig geschrieben ist, bevor du das Laufwerk trennst. Im Konto siehst du den belegten Speicherplatz. Wenn der Platz auf dem Server nicht reicht, gib Speicher frei und starte den Abgleich erneut."
+  },
+  {
+    "group": "Kürzel",
+    "title": "Mac · Seiten und Objekte",
+    "body": "⌘N erstellt eine neue Seite, ⌘O lädt ein PDF und ⌘I ein Bild. ⌘E öffnet die PDF-Ausgabe. Mit ⌥⌘ und den Pfeiltasten wechselst du die Seite. ⌘D dupliziert die Auswahl. Mit ⌘C, ⌘X und ⌘V kopierst, verschiebst und platzierst du Objekte. ⇧⌘Z wiederholt den letzten rückgängig gemachten Schritt."
+  }
+]

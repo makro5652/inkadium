@@ -6,6 +6,11 @@ import assert from "node:assert/strict";
 test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   const { directory, password, person, enter, cmd, errors } = await browser(t);
   const admin = await person("admin");
+  // Fixed-position elements have no offsetParent in Firefox.
+  await admin.until("document.querySelector('body > .inkHelp')?.getBoundingClientRect().width > 0");
+  await admin.js("document.querySelector('body > .inkHelp').click()");
+  await admin.see("Die erste Seite", "#inkGuide");
+  await admin.press("Schließen", "#inkGuide");
   await admin.shot("anmeldung");
   await admin.fill("login", { login: "admin", password });
   await admin.press("Nutzer", "nav");

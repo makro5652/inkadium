@@ -1547,7 +1547,7 @@ button:disabled[data-do="peer"] {
   gap: 2px;
 }
 @media print {
-  .peers,
+  .peers, .reviewQueue,
   .snippets {
     display: none !important;
   }
@@ -1713,7 +1713,7 @@ mark {
   .reviewGrid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(290px, 33%);
-    gap: 14px;
+    gap: var(--ink-gap);
     align-items: start;
   }
   .reviewNote { position: sticky; top: 10px; max-height: calc(100svh - 20px); overflow: auto; }
@@ -1724,3 +1724,7 @@ mark {
   .jump, .reviewNote button, #noteStatus { display: none; }
 }
 .sheet canvas { scroll-margin-top: 150px; }
+
+.reviewQueue select { min-width: 0; flex: 1 1 180px; max-width: 100%; }
+.reviewQueue { flex-wrap: wrap; gap: 8px; }
+.reviewQueue span { color: var(--ink-accent); font-weight: 600; }

@@ -259,8 +259,7 @@ extension Desk {
       }
       if !m.privacy {
         Menu {
-          Button("Version sichern") { m.snapshot() }
-          ForEach((m.lib.versions ?? []).reversed()) { s in Button(s.name) { m.restore(s) } }
+          versionItems
         } label: {
           Label("Versionen", systemImage: "clock.arrow.circlepath")
         }
@@ -307,11 +306,6 @@ extension Desk {
           m.recording ? "Aufnahme stoppen" : "Aufnahme",
           systemImage: m.recording ? "stop.circle.fill" : "mic")
       }
-      Button {
-        help = true
-      } label: {
-        Label("Kurzhilfe", systemImage: "questionmark.circle")
-      }
       Divider()
       Button(role: .destructive) {
         m.removePage()
@@ -323,7 +317,7 @@ extension Desk {
       namedLabel("ellipsis.circle", "Mehr")
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
       .help("Mehr").accessibilityLabel("Mehr")
-      .popover(isPresented: $help) { fitted { Text(helpText).padding(20).frame(width: 380) } }
+
   }
 
   // MARK: Tools
@@ -729,6 +723,8 @@ extension Desk {
           Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
         }
         if !m.privacy { saveIndicator(compact: true) }
+        if m.privacy { curtainButton }
+        GuideButton(topic: guideTopic)
         LessonClock(ask: $timerAsked)
         syncLight
         icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }

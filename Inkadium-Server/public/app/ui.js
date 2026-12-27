@@ -481,6 +481,10 @@ function drawChip() {
   const l = state.book ? S.tree(state.book).treePages() : [], i = l.indexOf(state.page), chip = $(".chip");
   if (!chip) return; // Another tab took over.
   chip.hidden = !T.current();
+  const counter = $(".leave .pageCount");
+  counter.textContent = (i + 1) + " / " + l.length;
+  counter.hidden = !board.privacy;
+  $(".leave .lessonTime").hidden = !board.privacy;
   chip.children[1].textContent = Math.round(V.view.z * 100) + " %";
   chip.children[2].disabled = i <= 0;
   chip.children[3].textContent = `${i + 1} / ${l.length}`;
@@ -561,7 +565,11 @@ export function build() {
   $(".veil").addEventListener("click", () => T.set({ side: false }));
   $(".empty").append(say("Neue Seite", { class: "main", onclick: () => newPage() }));
   $(".timer").append(btn("close", "Timer beenden", () => runTimer(0)), h("b", {}));
-  $(".leave").append(btn("left", "Vorige Seite", () => neighbor(-1)), btn("right", "Nächste Seite", () => neighbor(1)), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { onclick: () => (board.privacy ? privacy(false) : focus()) }));
+  $(".leave").append(
+    btn("left", "Vorige Seite", () => neighbor(-1)),
+    say("", { class: "pageCount", title: "Seitenübersicht", onclick: P.overview }),
+    btn("right", "Nächste Seite", () => neighbor(1)),
+    btn("timer", "Unterrichtstimer", (e) => timerMenu(e.currentTarget), { cls: "lessonTime" }), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { onclick: () => (board.privacy ? privacy(false) : focus()) }));
   $(".blackout").addEventListener("click", () => ((board.dark = false), T.refresh()));
   V.hooks.moved = () => {
     drawChip();

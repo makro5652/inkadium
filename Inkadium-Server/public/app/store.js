@@ -520,7 +520,10 @@ export async function restore(t) {
 }
 // Things the app also keeps on the device only: pens, templates, versions, stickers.
 export const own = async (key, fallback) => (await read("own", key)) ?? fallback;
-export const setOwn = (key, value) => put("own", key, value);
+export async function setOwn(key, value) {
+  if (!db) throw Error("Lokaler Speicher nicht verfügbar. Der Stand wurde nicht gesichert.");
+  await put("own", key, value);
+}
 
 // MARK: Comparing and combining
 

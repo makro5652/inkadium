@@ -59,6 +59,10 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await teacher.see("3 von 3", "dialog output");
   await teacher.js("document.querySelector('dialog [name=users]').click()");
   await teacher.see("2 von 3", "dialog output");
+  await teacher.press("?", "dialog");
+  await teacher.see("Verteilen und Frist", "#inkGuide");
+  await teacher.press("Schließen", "#inkGuide");
+  await teacher.see("2 von 3", "dialog output");
   assert.ok(await teacher.js("document.querySelector('dialog [name=all]').indeterminate"));
   await teacher.js("document.querySelector('dialog [name=all]').click()");
   await teacher.shot("verteilen-frist");
@@ -129,10 +133,11 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await shots(teacher, "textbausteine");
   // Unsent feedback and unsaved strokes survive stepping forward and back.
   await teacher.line();
-  await teacher.press("Nächste Abgabe ›");
+  await teacher.see("3 offen", ".reviewQueue");
+  await teacher.press("Nächste offene", ".reviewQueue");
   await teacher.see("2 von 3", ".peers");
   assert.ok(!(await teacher.call("page", { id: (await teacher.js("location.hash")).split("/")[1] })).correction);
-  await teacher.press("‹ Vorige Abgabe");
+  await teacher.js("(()=>{const s=document.querySelector('.reviewQueue select');s.selectedIndex=0;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
   await teacher.see("1 von 3", ".peers");
   assert.equal(await teacher.js("document.querySelector('#feedback').value"), "Sauber begründet, weiter so.");
   const first = (await teacher.js("location.hash")).split("/")[1];

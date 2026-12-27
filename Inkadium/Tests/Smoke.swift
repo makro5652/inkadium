@@ -1030,7 +1030,15 @@ import PDFKit
     precondition(
       PDFDocument(url: tmp.appendingPathComponent("Ebenen.pdf"))!.string?.contains(
         "NICHTEXPORTIEREN") != true)
+    let snapshotSource = drawing.page
     drawing.snapshot()
+    let version = drawing.lib.versions!.last!
+    precondition(version.sourcePage == snapshotSource.id && version.id != snapshotSource.id)
+    let persisted = try JSONDecoder().decode(Sheet.self, from: JSONEncoder().encode(version))
+    precondition(persisted == version)
+    drawing.restore(persisted)
+    precondition(drawing.page.sourcePage == nil && drawing.page.id != snapshotSource.id)
+    precondition(drawing.lib.pages.contains { $0.id == snapshotSource.id && $0.items == snapshotSource.items })
     drawing.add(Sheet())
     drawing.removePage()
     precondition(drawing.lib.trash?.count == 1 && drawing.lib.versions?.count == 1)

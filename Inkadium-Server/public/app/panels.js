@@ -128,14 +128,31 @@ const copyOf = (p) => {
   return { ...rest, id: uid(), node: page(state.page)?.node ?? state.book.toUpperCase() };
 };
 export async function versions(anchor) {
-  const list = await own("versions", []);
+  T.finishEdit();
+  const source = state.page;
+  const list = (await own("versions", [])).toReversed();
+  if (!source || source !== state.page) return;
+  const current = list.filter((p) => low(p.id) === source);
+  const other = list.filter((p) => low(p.id) !== source);
+  const entries = (pages) => pages.map((p) => [
+    p.name + " · " + p.items.length + " Objekte",
+    async () => {
+      if (!await confirmed("Als Kopie öffnen", p.name + " wird als neue Seite eingefügt. Das Original bleibt erhalten.", "Kopie öffnen")) return;
+      if (source !== state.page || T.locked()) return;
+      T.go(addPage(copyOf(p), source));
+    }, { disabled: !!T.locked() },
+  ]);
   menu(anchor, [
     ["Version sichern", async () => {
-      await setOwn("versions", [...list, { ...T.current(), name: T.current().name + " · " + new Date().toLocaleString("de-DE") }].slice(-60));
-      toast("Version gesichert, nur in diesem Browser");
+      if (source !== state.page) return;
+      const name = await ask("Name der Version", T.current().name, { action: "Sichern" });
+      if (!name || source !== state.page) return;
+      const snapshot = { ...T.current(), name: name + " · " + new Date().toLocaleString("de-DE") };
+      await setOwn("versions", [...list.toReversed(), snapshot].slice(-60));
+      toast("Version lokal gesichert · bis zu 60 Stände in diesem Browser");
     }, { icon: "clock" }],
-    list.length > 0 && "-",
-    ...list.toReversed().map((p) => [p.name, () => T.go(addPage(copyOf(p), state.page)), { disabled: !!T.locked() }]),
+    "-", "Diese Seite · " + current.length, ...entries(current),
+    other.length > 0 && ["Weitere Seiten", entries(other)],
   ]);
 }
 export async function templates(anchor) {

@@ -158,7 +158,15 @@ struct Desk: View {
   @FocusState var searching: Bool
   @State var query = ""
   @State var settings = false
-  @State var help = false
+  @State var curtain = false
+  var guideTopic: String {
+    if courses { return account ? "Start" : "Kurse" }
+    if m.privacy { return "Präsentieren" }
+    if m.page.course?.correcting == true { return "Korrektur" }
+    if m.page.course != nil { return "Kurse" }
+    if m.studio { return "Zeichnen" }
+    return m.page.items.isEmpty ? "Start" : "Zeichnen"
+  }
   // State of the "Kompakt" layout.
   @State var pop: CompactPop?
   @State var compactAnchor = Tool.pen
@@ -229,9 +237,22 @@ struct Desk: View {
   // Four parts, because the compiler gives up on one long chain on slower machines.
   var body: some View {
     watched
-      .sheet(isPresented: $m.study) { StudyPanel(m: m) }
+      .overlay(alignment: .bottomTrailing) {
+        if courses || preview != nil || jump || m.pick != nil {
+          GuideButton(topic: preview != nil ? "Sichern" : guideTopic).padding(8)
+        }
+      }
+      .overlay {
+        if m.privacy && curtain {
+          Color.black.ignoresSafeArea().overlay {
+            Button("Einblenden") { curtain = false }.buttonStyle(.borderedProminent)
+          }
+        }
+      }
+      .onChange(of: m.privacy) { _, _ in curtain = false }
+      .sheet(isPresented: $m.study) { StudyPanel(m: m).guided("Lernen") }
       .modifier(DrawingSheets(m: m))
-      .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive) }
+      .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive).guided("Sichern") }
       .confirmationDialog(
         "Das Ziel dieses Links liegt im Archiv.",
         isPresented: Binding(get: { m.lost != nil }, set: { if !$0 { m.lost = nil } }),
@@ -246,7 +267,7 @@ struct Desk: View {
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in m.purgeArchive() }
-      .sheet(item: $m.clip) { PlayerSheet(clip: $0) }
+      .sheet(item: $m.clip) { PlayerSheet(clip: $0).guided("Einfügen") }
 
       .alert(
         "Inkadium",
@@ -361,7 +382,7 @@ struct Desk: View {
         sync.hurry()
       }
       .sheet(isPresented: $syncing) {
-        SyncPanel(m: m, school: school, sync: sync, show: $syncing) { openAccount() }
+        SyncPanel(m: m, school: school, sync: sync, show: $syncing) { openAccount() }.guided("Sichern")
       }
       .sheet(item: $sharing) { request in
         ShareView(m: m, school: school, request: request) {
@@ -369,9 +390,9 @@ struct Desk: View {
         } signIn: {
           sharing = nil
           courses = true
-        }
+        }.guided("Kurse")
       }
-      .sheet(item: $courseSheet) { courseSheetView($0) }
+      .sheet(item: $courseSheet) { courseSheetView($0).guided("Kurse") }
       .confirmationDialog(
         m.question?.title ?? "",
         isPresented: Binding(get: { m.question != nil }, set: { if !$0 { m.question = nil } }),
@@ -869,14 +890,8 @@ struct Desk: View {
   }
   #if os(macOS)
     var penPressure: String { "Grafiktablett · Stiftdruck" }
-    var helpText: String {
-      "Auswahl · Kreis zum Drehen, ⇧ rastet alle 15° ein.\nEcken skalieren, Seiten strecken.\n\nB  Stift     M  Marker     E  Radierer     T  Text\nV  Auswahl     H  Hand     L  Laser\n\n⇧B  Pinselstudio · ⇧ ziehen für gerade Striche\nMittlere Maustaste oder Leertaste halten und ziehen.\nMausrad zum Zoomen am Zeiger.\nTrackpad · zwei Finger zum Verschieben, Spreizgeste zum Zoomen.\nMit Auswahl ziehen oder ⇧ für mehrere Objekte.\nDoppelklick auf Text, Audio oder Weblink.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF."
-    }
   #else
     var penPressure: String { "Apple Pencil · Stiftdruck" }
-    var helpText: String {
-      "Stift · schreiben und zeichnen, Druck verändert die Breite.\nDoppeltipp am Stift · Radierer und zurück.\nEin Finger · Seite verschieben, sobald ein Stift benutzt wurde.\n(Umschalten: Ansicht oder Farbpalette oben rechts · Mit dem Finger zeichnen)\nZwei Finger · verschieben und zoomen.\n\nAuswahl · Ecken skalieren, Seiten strecken, Kreis dreht.\nDoppeltipp auf Text, Audio oder Link öffnet ihn.\nDruckrahmen bestimmen den PDF-Ausschnitt.\nPrivate Objekte fehlen in Klassenansicht und PDF.\n\nMit Tastatur: B Stift, M Marker, E Radierer, T Text, V Auswahl, H Hand"
-    }
   #endif
   // The stroke as it will look on the sheet.
   var penSample: Ink {
@@ -934,7 +949,9 @@ struct Desk: View {
         }
     }
   }
-  // Green, yellow or red for the open notebook, in every layout next to the zoom.
+  var curtainButton: some View {
+    icon("moon.fill", "Klassenansicht abdunkeln") { curtain = true }
+  }
   @ViewBuilder func saveIndicator(compact: Bool) -> some View {
     let saved = m.status == "Gesichert"
     let failed = m.status.contains("fehler") || m.status.contains("gesperrt")
@@ -950,6 +967,7 @@ struct Desk: View {
       if !compact || failed { Text(title).lineLimit(1) }
     }.help(title).accessibilityElement(children: .ignore).accessibilityLabel(title)
   }
+  // Green, yellow or red for the open notebook, in every layout next to the zoom.
   @ViewBuilder var syncLight: some View {
     if !m.privacy, let id = m.outline.shelf(m.page.node)?.id, let s = sync.light(id) {
       Button {
@@ -1012,11 +1030,8 @@ struct Desk: View {
       icon("arrow.up.left.and.arrow.down.right", "Alles zeigen") { m.fit() }
       syncLight
       icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
-      icon("questionmark.circle", "Kurzhilfe") { help.toggle() }.popover(isPresented: $help) {
-        Text(
-          helpText
-        ).padding(20)
-      }
+      if m.privacy { curtainButton }
+      GuideButton(topic: guideTopic)
     }.font(.callout).padding(.horizontal, 12).frame(height: 44).background(AquaChrome())
   }
 }

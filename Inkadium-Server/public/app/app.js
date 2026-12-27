@@ -99,9 +99,10 @@ addEventListener("online", () => state.user && !left && S.sync());
 
 let sent;
 function share(channel, always) {
-  const p = T.current(), v = JSON.stringify([V.view.x, V.view.y, V.view.z, V.view.w]);
+  const p = T.current(), v = JSON.stringify([board.dark, V.view.x, V.view.y, V.view.z, V.view.w]);
   if (!p || (!always && sent?.p === p && sent.v === v)) return;
   sent = { p, v };
+  if (board.dark) return channel.postMessage({ dark: true });
   channel.postMessage({ page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, names: S.media(p).map((n) => [n, S.names.get(n)]) });
 }
 async function watch(channel, me) {
@@ -111,7 +112,9 @@ async function watch(channel, me) {
   V.start();
   document.title = "Klassenansicht";
   channel.onmessage = ({ data }) => {
+    if (data.dark) { $(".blackout").hidden = false; return; }
     if (!data.page) return;
+    $(".blackout").hidden = true;
     for (const [n, hash] of data.names) S.names.set(n, hash);
     const id = S.low(data.page.id);
     S.entries.set(id, { id, kind: "page", body: { v: 1, page: data.page } });
@@ -129,11 +132,15 @@ async function watch(channel, me) {
 const typing = (e) => e.target.closest?.("input,textarea,select,[contenteditable=true],dialog");
 const plain = { v: "Auswahl", a: "Lasso", h: "Hand", b: "Stift", m: "Textmarker", e: "Radierer", t: "Text", l: "Laser", 6: "Sechseck" };
 addEventListener("keydown", (e) => {
-  if (left || typing(e) || document.querySelector("dialog")) return;
+  if (left || typing(e) || document.querySelector("dialog") || location.hash === "#klasse") return;
   const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), run = (f) => (e.preventDefault(), closePop(), guard(f)());
   if (board.privacy || board.focus) {
     if (e.key === "Escape") return run(() => (board.privacy ? U.privacy(false) : U.focus()));
     if (board.privacy) {
+      if (cmd || e.altKey) return;
+      if (k === "b" && !e.repeat) return run(() => { board.dark = !board.dark; T.refresh(); });
+      if (board.dark) return;
+      if (k === "l" && !e.repeat) return run(() => { board.tool = board.tool === "Laser" ? "Hand" : "Laser"; T.refresh(); });
       if (["ArrowRight", "PageDown"].includes(e.key)) run(() => U.neighbor(1));
       if (["ArrowLeft", "PageUp"].includes(e.key)) run(() => U.neighbor(-1));
       return;
