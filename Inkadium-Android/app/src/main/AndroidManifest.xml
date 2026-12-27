@@ -31,6 +31,12 @@
 
         <activity android:name=".ServerActivity" android:exported="true" android:label="@string/server" android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar.MinWidth" />
 
+        <!-- Die Bibliothek schaltet diese Komponente beim Start selbst ein. Fehlt sie hier, stürzt die App ab. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/start_url" />
+        </activity>
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.dateien"

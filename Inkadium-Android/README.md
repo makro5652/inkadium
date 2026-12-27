@@ -5,7 +5,7 @@ Die App öffnet die Web-App des Kursservers als eigenständige App (Trusted Web 
 ## Installieren
 
 1. Voraussetzungen: Android 8 oder neuer und ein aktuelles Chrome. Hefte sind nur sichtbar, wenn für sie der Abgleich eingeschaltet ist.
-2. Die Datei [Inkadium-Android-1.0.0.apk](Ausgabe/Inkadium-Android-1.0.0.apk) auf dem Handy laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
+2. Die Datei [Inkadium-Android-1.0.1.apk](Ausgabe/Inkadium-Android-1.0.1.apk) auf dem Handy laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
 3. Anmelden und **Angemeldet bleiben** aktiviert lassen. Nur dann startet die App auch ohne Verbindung.
 
 **Server:** Voreingestellt ist https://inkadium.de. Für einen eigenen Server lange auf das App-Symbol drücken und **Server wählen** öffnen. Der Server braucht den Stand mit `/app/manifest.webmanifest`. Bei älteren Servern erscheint oben die Adresszeile des Browsers, und Offline-Start sowie Handyansicht fehlen.
