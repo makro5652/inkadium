@@ -88,6 +88,12 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
 
   // Signing in without a password, one key per device.
   const tokens = {
+    create(user, name) {
+      const token = randomBytes(32).toString("hex"), id = randomUUID();
+      run("insert into tokens values(?,?,?,?,?,?)", id, digest(token), user, str(name, 80), now(), now());
+      return { token, id };
+    },
+    drop: (token) => run("delete from tokens where key=?", digest(token)).changes > 0,
     use(token) {
       if (!isHash(token)) return null;
       const row = get(
@@ -100,12 +106,7 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
   };
 
   const ops = (me) => ({
-    linkDevice(a) {
-      const token = randomBytes(32).toString("hex");
-      const id = randomUUID();
-      run("insert into tokens values(?,?,?,?,?,?)", id, digest(token), me.id, str(a.name, 80), now(), now());
-      return { token, id };
-    },
+    linkDevice: (a) => tokens.create(me.id, a.name),
     devices: () => ({
       devices: all("select id,name,created,used from tokens where user=? order by used desc", me.id),
     }),

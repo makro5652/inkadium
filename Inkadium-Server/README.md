@@ -63,7 +63,7 @@ Beim ersten Start mit 0.15 legt der Server neben der Datenbank eine Sicherung `k
 
 ## Synchronisation
 
-Der Browser braucht eine Verbindung. Die Apps gleichen Kurse automatisch ab, solange man angemeldet ist, und zeigen geladene Seiten auch offline. Bei gleichzeitigen Änderungen gilt der Stand des Servers, die App behält den eigenen als private Kopie.
+Kurse brauchen im Browser eine Verbindung. Eigene Hefte öffnet die Web-App auch ohne, wenn bei der Anmeldung **Angemeldet bleiben** gewählt war. Auf gemeinsam genutzten Geräten den Haken weglassen. Die Apps gleichen Kurse automatisch ab, solange man angemeldet ist, und zeigen geladene Seiten auch offline. Bei gleichzeitigen Änderungen gilt der Stand des Servers, die App behält den eigenen als private Kopie.
 
 Seiten aus der App werden als sichtbare Druckbilder übertragen. Ausgeblendete und private Objekte fehlen, ebenso abspielbares Audio und Dateianhänge. Private Hefte bleiben auf dem Gerät, solange ihr Abgleich nicht eingeschaltet ist. Höchstens 40 Blätter pro Seite, 32 MiB je Anfrage, maximal 6,5 Millionen Zeichen pro Bild einschließlich Base64. Große PDFs aufteilen.
 

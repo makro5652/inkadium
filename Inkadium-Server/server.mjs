@@ -155,12 +155,11 @@ export async function app({
   const cookie = (name, value, age) =>
     `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}` +
     (local ? "" : "; Secure");
-  const token = (req, name) =>
-    digest(
-      req.headers.cookie?.match(
-        new RegExp(`(?:^|; *)${name}=([0-9a-f]{64})`),
-      )?.[1] ?? "",
-    );
+  const secret = (req, name) =>
+    req.headers.cookie?.match(
+      new RegExp(`(?:^|; *)${name}=([0-9a-f]{64})`),
+    )?.[1] ?? "";
+  const token = (req, name) => digest(secret(req, name));
   const pages = web({ db, get, all, run, atomic, hash, valid, guarded, digest, cookie, token, download: sync.download, license });
   const base = (req) => (local ? "http://" + req.headers.host : origin);
   const post = mail({ org, ...smtp, connect });
@@ -173,7 +172,8 @@ export async function app({
   // A device that signed in before has its own attempt counter. Failed logins
   // elsewhere cannot lock its owner out. The cookie never replaces the password.
   const deviceAge = 180 * 86400;
-  function session(u, res) {
+  // "kept" is the access of a browser that stays signed in, "" ends it, undefined changes nothing.
+  function session(u, res, kept) {
     const key = randomBytes(32).toString("hex"),
       device = randomBytes(32).toString("hex");
     run("delete from sessions where expires<=?", now());
@@ -193,6 +193,7 @@ export async function app({
     res.setHeader("Set-Cookie", [
       cookie("nw", key, 43200),
       cookie("nwd", device, deviceAge),
+      ...(kept === undefined ? [] : [cookie("nwk", kept, kept ? deviceAge : 0)]),
     ]);
     return profile(u);
   }
@@ -254,22 +255,27 @@ export async function app({
       attempts.delete(key);
       back?.();
       if (known) run("delete from devices where key=?", device);
-      return session(user, res);
+      // Whoever signs in ends the access that was kept in this browser before.
+      const before = secret(req, "nwk");
+      if (before) sync.tokens.drop(before);
+      if (a.keep) return session(user, res, sync.tokens.create(user.id, a.keep).token);
+      return session(user, res, before ? "" : undefined);
     }
     if (op === "resume") {
-      const user = sync.tokens.use(a.token);
+      // The apps send their access, a browser has it in a cookie that no script can read.
+      const kept = a.token === undefined ? secret(req, "nwk") : undefined;
+      const user = sync.tokens.use(a.token ?? kept);
       requireValue(user, "Bitte erneut anmelden.", 401);
-      return session(user, res);
+      return session(user, res, kept);
     }
     const open = { ...pages.open, ...code.open, ...accounts.open };
     if (typeof op === "string" && Object.hasOwn(open, op)) return open[op](a, req, res);
     const { me, key } = signedIn(req);
     if (op === "logout") {
       run("delete from sessions where key=?", key);
-      res.setHeader(
-        "Set-Cookie",
-        "nw=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict",
-      );
+      const kept = secret(req, "nwk");
+      if (kept) sync.tokens.drop(kept);
+      res.setHeader("Set-Cookie", ["nw", "nwk"].map((name) => cookie(name, "", 0)));
       return {};
     }
     if (op === "me") return profile(me);
@@ -293,9 +299,11 @@ export async function app({
           me.pass,
         ).changes,
       );
+      const kept = secret(req, "nwk"),
+        stay = !!kept && !!get("select 1 from tokens where key=? and user=?", digest(kept), me.id);
       signOut(me.id);
       accounts.passwordChanged(me.login);
-      return session({ ...me, reset: 0 }, res);
+      return session({ ...me, reset: 0 }, res, stay ? sync.tokens.create(me.id, "Browser").token : undefined);
     }
     requireValue(!me.reset, "Zuerst Startpasswort ändern.");
     const admin = me.role === "admin",
@@ -541,6 +549,16 @@ export async function app({
       serve("/app/" + file, "public/app/" + file);
       if (file === "index.html") serve("/app/", "public/app/index.html");
     }
+  // Links this address to the Android app, so that it opens without an address bar.
+  serve("/.well-known/assetlinks.json", "public/assetlinks.json");
+  // The offline copy holds the web app and the sign-in page. Its name changes with every file in it.
+  const offline = [...staticFiles.keys()].filter((p) =>
+    p === "/" || p === "/app.js" || p === "/style.css" || /^\/(app|aqua)\/|^\/pdf\./.test(p));
+  serve("/sw.js", "public/sw.js");
+  const worker = staticFiles.get("/sw.js");
+  const edition = digest(offline.map((p) => p + staticFiles.get(p).tag).join() + worker.tag).slice(0, 16);
+  worker.data = Buffer.from(`const edition = "${edition}", files = ${JSON.stringify(offline)};\n${worker.data}`);
+  worker.tag = `"${edition}"`;
   async function bodyOf(req, most) {
     const chunks = [];
     let length = 0;

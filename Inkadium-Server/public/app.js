@@ -1,5 +1,6 @@
 import { courseDrawing } from "./app/course-drawing.js";
 import { recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
+import * as session from "./app/session.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -178,8 +179,7 @@ let user,
   license;
 const msg = (t) => ($("#notice").textContent = t || "");
 async function api(op, data = {}) {
-  const r = await fetch("/api", {
-    method: "POST",
+  const r = await session.ask({
     headers: { "Content-Type": "application/json", "X-Inkadium": "1" },
     body: JSON.stringify({ op, api: 2, ...data }),
   });
@@ -226,6 +226,7 @@ function login() {
  <form data-form="login">
  <label>Benutzername<span>${ico("user")}<input name="login" autocomplete="username" autocapitalize="none" placeholder="Benutzername oder E-Mail" required maxlength="150"></span></label>
  <label>Passwort<span>${ico("key")}<input name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required minlength="12" maxlength="256"><button type="button" id="reveal" aria-label="Passwort anzeigen">${ico("eye")}</button></span></label>
+ <label class="keep"><input type="checkbox" name="keep"${session.installed ? " checked" : ""}> Angemeldet bleiben, nur auf dem eigenen Gerät</label>
  <button type="submit">Anmelden ${ico("next")}</button>
  </form>
  <p id="signup" hidden><a href="/registrieren">Konto erstellen</a></p>
@@ -1512,7 +1513,14 @@ document.onsubmit = (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(f));
   run(async () => {
-    if (["login", "password"].includes(op)) return start(await api(op, d));
+    if (["login", "password"].includes(op)) {
+      if (op === "login") d.keep &&= session.device;
+      const v = await api(op, d);
+      if (op === "login") session.keep(!!d.keep);
+      // The installed app begins with the notebooks.
+      if (session.installed && !v.user.reset && v.license?.features.includes("webapp")) return location.replace("/app/");
+      return start(v);
+    }
     if (op === "createUser" || op === "reset") {
       await api(op, { ...d, user: f.dataset.id });
       await accounts();
@@ -1590,6 +1598,7 @@ document.onclick = (e) => {
       // Notebooks the web app keeps in this browser go as well.
       await import("/app/store.js").then((s) => s.forgetOthers(null)).catch(() => {});
       clearFeedback(user.id);
+      session.keep(false);
       user = null;
       history.replaceState(null, "", "/");
       return login();

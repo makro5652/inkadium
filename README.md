@@ -6,6 +6,7 @@ Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit B
 
 - [Schnellstart](Schnellstart.md)
 - [iPad-App installieren](Inkadium/iPad/README.md)
+- [Android-App installieren](Inkadium-Android/README.md)
 - [Mac-Projekt und Tests](Inkadium/README.md)
 - [Kursserver, Sicherung und Unterrichtsablauf](Inkadium-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)

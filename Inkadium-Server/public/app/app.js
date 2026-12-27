@@ -9,6 +9,7 @@ import * as P from "./panels.js";
 import * as U from "./ui.js";
 import { edit as editText, reflow, sized } from "./write.js";
 import * as g from "./geo.js";
+import * as session from "./session.js";
 const { board } = T, { state } = S;
 
 const wall = (text, action, run) => {
@@ -19,13 +20,18 @@ async function begin() {
   U.theme();
   let me;
   try {
-    me = await S.api("me");
+    // On a bad connection the own copy opens after a few seconds.
+    me = await S.api("me", {}, session.remembered() && 6000);
+    session.remember(me);
   } catch (e) {
     if (e.status === 401) {
       await S.forgetOthers(null);
       return location.replace("/");
     }
-    return wall(e.message, "Noch einmal", () => location.reload());
+    // Without the server only a device that stays signed in shows its copy.
+    me = !e.status || e.status >= 500 ? session.remembered() : null;
+    if (!me) return wall(e.message, "Noch einmal", () => location.reload());
+    state.unproven = true;
   }
   if (me.user.reset) return location.replace("/");
   const channel = new BroadcastChannel("notizwerk-" + me.user.id);
@@ -71,13 +77,28 @@ async function begin() {
   // The overview names the notebook to open. New in this browser, it comes with the first sync.
   const want = location.hash.match(/^#heft\/([0-9a-f-]{36})$/)?.[1];
   if (want) history.replaceState(null, "", location.pathname);
+  if (location.hash === "#notiz") note = true, history.replaceState(null, "", location.pathname);
   const first = S.library();
   if (first.length) U.openBook([want, board.recent[0]].find((id) => first.includes(id)) ?? first[0]);
   T.refresh();
   document.body.classList.add("ready");
+  if (note && state.book) quickNote();
   await S.sync();
+  if (note) quickNote();
   if (want && !first.includes(want)) U.openBook(want); W.launch(want);
 }
+// A shortcut of the installed app asks for a quick note.
+let note = false;
+function quickNote() {
+  note = false;
+  if (state.book) U.quick();
+  else toast("Lege zuerst ein Heft an.");
+}
+addEventListener("hashchange", () => {
+  if (location.hash !== "#notiz" || left || !state.user) return;
+  history.replaceState(null, "", location.pathname);
+  if (!document.querySelector("dialog")) quickNote();
+});
 let release = () => {}, left = false;
 function expired() {
   toast("Die Anmeldung ist abgelaufen. Deine Änderungen bleiben in diesem Browser.", "Anmelden", () => location.assign("/"));

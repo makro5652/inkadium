@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="notiz" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/notiz">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.inkadium.app" android:targetClass="de.inkadium.app.StartActivity"><extra android:name="ziel" android:value="notiz" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="kurse" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/kurse">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.inkadium.app" android:targetClass="de.inkadium.app.StartActivity"><extra android:name="ziel" android:value="kurse" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="server" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/server">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.inkadium.app" android:targetClass="de.inkadium.app.ServerActivity"></intent>
+    </shortcut>
+</shortcuts>

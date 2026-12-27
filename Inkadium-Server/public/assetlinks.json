@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.inkadium.app",
+      "sha256_cert_fingerprints": ["B9:E7:A2:A8:92:8C:80:9A:DB:00:24:36:36:46:95:4B:B9:78:47:92:9E:7D:1D:F4:12:E9:4C:11:72:39:ED:4E"]
+    }
+  }
+]

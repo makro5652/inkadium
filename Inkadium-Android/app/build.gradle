@@ -1,0 +1,38 @@
+plugins { id "com.android.application" }
+
+// Der Schlüssel liegt nie im Repository. Ohne ihn entsteht ein unsigniertes Paket.
+def key = System.getenv("INKADIUM_KEYSTORE")
+
+android {
+    namespace "de.inkadium.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId "de.inkadium.app" // Nie ändern: Ein anderer Name ist eine andere App.
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+    if (key) signingConfigs {
+        release {
+            storeFile file(key)
+            storePassword System.getenv("INKADIUM_KEYSTORE_PASSWORD")
+            keyAlias "inkadium"
+            keyPassword System.getenv("INKADIUM_KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (key) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError true }
+}
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0" }

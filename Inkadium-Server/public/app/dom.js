@@ -26,7 +26,7 @@ const paths = {
   laser: "M12 5a7 7 0 1 0 .1 0M12 2v6M12 16v6M2 12h6M16 12h6", brush: "M20 4c-5 2-8 5-10 9l2 2c4-2 6-5 8-11M9 14c-3 0-3 3-5 5 3 1 7 1 7-3", ball: "M4 20l3-1L19 7l-2-2L5 17z",
   felt: "M6 20l2-6 8-10 4 4-10 8zM8 14l3 3", close: "M6 6l12 12M18 6L6 18", down: "M6 9l6 6 6-6", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7", up: "M6 15l6-6 6 6", star: "M12 4l2.4 5.2 5.6.7-4.1 3.9 1.1 5.7-5-2.8-5 2.8 1.1-5.7L4 9.9l5.6-.7z",
   folder: "M3 6h6l2 2h10v11H3zM3 11h18", section: "M7 4h10v16l-5-4-5 4z", page: "M6 3h8l4 4v14H6zM14 3v4h4", cards: "M5 9h14v11H5zM7 6h10M9 3h6", pin: "M9 4h6l-1 7 3 3H7l3-3zM12 14v7",
-  center: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 11.5a.5.5 0 1 0 .1 0", image: "M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 4M16 8h.01", pdf: "M6 3h8l4 4v14H6zM9 12h6M9 15h6M9 18h3", mic: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
+  center: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 11.5a.5.5 0 1 0 .1 0", camera: "M3 7h4l2-3h6l2 3h4v13H3zM12 9.5a4 4 0 1 0 .1 0", image: "M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 4M16 8h.01", pdf: "M6 3h8l4 4v14H6zM9 12h6M9 15h6M9 18h3", mic: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
   table: "M3 5h18v14H3zM3 10h18M3 14.5h18M9 5v14M15 5v14", link: "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1", smile: "M12 3a9 9 0 1 0 .1 0M9 10h.01M15 10h.01M8 14c2 3 6 3 8 0", clip: "M8 12l6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l7-7",
   formula: "M17 5H8l5 7-5 7h9", trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6", copy: "M8 8h12v12H8zM4 16V4h12", lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3", unlock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 7.5-2", rotl: "M9 9h11v11H9zM4 12V8a4 4 0 0 1 4-4h3M9 2L11 4 9 6",
   rotr: "M4 9h11v11H4zM20 12V8a4 4 0 0 0-4-4h-3M15 2l-2 2 2 2", speak: "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11", bold: "M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z", italic: "M10 4h8M6 20h8M14 4l-4 16", underline: "M7 4v7a5 5 0 0 0 10 0V4M6 20h12", strike: "M4 12h16M16 7c-1-4-9-4-9 0 0 5 10 4 10 9 0 4-9 5-10 0",
@@ -167,9 +167,9 @@ export const confirmed = (title, text, action, danger) =>
     let yes = false;
     const d = sheet(title, [h("p", {}, text), h("footer", {}, say("Abbrechen", { onclick: () => d.close() }), say(action, { class: danger ? "danger main" : "main", onclick: () => ((yes = true), d.close()) }))], { onclose: () => ok(yes) });
   });
-export const pickFiles = (accept, multiple) =>
+export const pickFiles = (accept, multiple, capture) =>
   new Promise((ok) => {
-    const f = h("input", { type: "file", accept, multiple, hidden: true, onchange: () => (ok([...f.files]), f.remove()), oncancel: () => (ok([]), f.remove()) });
+    const f = h("input", { type: "file", accept, multiple, capture, hidden: true, onchange: () => (ok([...f.files]), f.remove()), oncancel: () => (ok([]), f.remove()) });
     document.body.append(f);
     f.click();
   });

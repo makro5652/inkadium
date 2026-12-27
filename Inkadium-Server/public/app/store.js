@@ -1,12 +1,13 @@
 import { clearFeedback, hasFeedback } from "./course-tools.js";
+import * as session from "./session.js";
 // Notebooks of the signed-in person: a copy in the browser, kept in step with the server.
 // A page is the JSON of the app. What this code does not know stays in it untouched.
 export const low = (id) => String(id ?? "").toLowerCase();
 export const uid = () => crypto.randomUUID().toUpperCase();
 
-export async function api(op, data) {
-  const r = await fetch("/api", {
-    method: "POST",
+export async function api(op, data, limit) {
+  const r = await session.ask({
+    signal: limit && AbortSignal.timeout(limit),
     headers: { "X-Inkadium": "1", "Content-Type": "application/json" },
     body: stringify({ op, api: 2, ...data }),
   }).catch(() => {
@@ -64,7 +65,8 @@ export async function forgetOthers(me) {
 
 // MARK: State
 
-export const state = { user: null, license: null, status: "", failed: null, warning: "" };
+// "unproven": started without the server, from what this device remembers.
+export const state = { user: null, license: null, status: "", failed: null, warning: "", unproven: false };
 export const books = new Map(); // id -> {id, born, cursor, title}
 export const entries = new Map(); // id -> {id, book, kind, rev, base, body, files}
 export const names = new Map(); // file name -> content hash
@@ -595,6 +597,16 @@ export function sync() {
 async function round() {
   const before = state.failed;
   try {
+    if (state.unproven) {
+      const me = await api("me");
+      if (me.user.id !== account) {
+        stopped = true;
+        location.reload();
+        throw Error("Ein anderes Konto ist angemeldet.");
+      }
+      session.remember(me);
+      Object.assign(state, { user: me.user, license: me.license, unproven: false });
+    }
     if (!can("sync")) throw Object.assign(Error("Der Abgleich ist in diesem Tarif nicht enthalten."), { code: "license" });
     for (let n = 0; n < 6; n++) {
       await fetchAll();
@@ -814,6 +826,7 @@ export async function signOut() {
   if (unsaved()) throw Error("Es ist noch nicht alles gesichert. Bitte später abmelden.");
   if (hasFeedback(account) && !confirm("Beim Abmelden werden lokale Rückmeldungsentwürfe gelöscht. Abmelden?")) throw Error("Abmeldung abgebrochen.");
   await api("logout");
+  session.keep(false);
   clearFeedback(account);
   db?.close();
   await forget("notizwerk-" + account).catch(() => {});

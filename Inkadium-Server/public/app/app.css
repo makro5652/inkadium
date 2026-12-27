@@ -289,3 +289,23 @@ body:not([data-edge=links],[data-edge=rechts]) .tools>:last-child{margin-right:a
 .penbar .stroke::before{content:"";width:20px;height:2px;border-radius:3px;background:currentColor}
 .penbar .s1::before{height:4px}.penbar .s2::before{height:7px}
 .drawing .penbar{opacity:.15;pointer-events:none}
+
+/* Phone: one line on top, sheet in between, tools at the thumb. */
+@media (max-width:599px),(max-height:479px){
+.top{flex-wrap:nowrap;height:48px;padding:0 2px}
+.top .tabsrow,.topright>[title=Startseite]{display:none}
+.path{flex:1;width:auto}
+.saved{padding:4px 2px;max-width:88px;overflow:hidden;text-overflow:ellipsis}
+.topright .icon{min-width:42px}
+.topright .named{min-width:42px}.topright .named span{display:none}
+body .tools{order:2;position:static;flex-direction:row;transform:none;max-width:none;border-radius:0;box-shadow:none;padding-bottom:env(safe-area-inset-bottom)}
+body[data-edge]:not(.focus) main{margin:0}
+.tools .rowtab{position:sticky;left:0;z-index:1;margin-left:0!important;min-height:40px;box-shadow:4px 0 8px #0003}
+.penbar{top:auto;bottom:8px}
+.chip{right:8px;bottom:8px}
+.penbar:not([hidden])~.chip{bottom:66px}
+body>.inkHelp{display:none}
+#notice{bottom:126px}
+.libraryHome .body{padding:12px 14px 28px}
+.reference{position:absolute;z-index:8;inset:0;width:auto}
+}

@@ -83,6 +83,18 @@ export async function insertPDF(f, at) {
   T.go(addPages(sheets, state.page)[0]);
 }
 export const choosePicture = async () => allowed() && insertFiles(await pickFiles("image/*", true));
+// Photos of a phone are far larger than any page needs.
+export const takePhoto = async () => {
+  if (!allowed()) return;
+  const [file] = await pickFiles("image/*", false, "environment");
+  if (!file) return;
+  const image = await createImageBitmap(file), k = Math.min(1, 2400 / Math.max(image.width, image.height));
+  const c = h("canvas", { width: Math.round(image.width * k), height: Math.round(image.height * k) });
+  c.getContext("2d").drawImage(image, 0, 0, c.width, c.height);
+  image.close();
+  const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+  await insertFiles([new File([blob], "Foto.jpg", { type: "image/jpeg" })]);
+};
 export const choosePDF = async () => allowed() && insertFiles(await pickFiles("application/pdf"));
 export const chooseFile = async () => allowed() && insertFiles(await pickFiles("", true));
 

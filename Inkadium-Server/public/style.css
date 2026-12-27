@@ -1728,3 +1728,6 @@ mark {
 .reviewQueue select { min-width: 0; flex: 1 1 180px; max-width: 100%; }
 .reviewQueue { flex-wrap: wrap; gap: 8px; }
 .reviewQueue span { color: var(--ink-accent); font-weight: 600; }
+
+.login form label.keep { display: flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 400; }
+.login form label.keep input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; }

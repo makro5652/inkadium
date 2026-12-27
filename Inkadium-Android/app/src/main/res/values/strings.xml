@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Inkadium</string>
+    <string name="server_url" translatable="false">https://inkadium.de</string>
+    <string name="start_url" translatable="false">https://inkadium.de/app/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://inkadium.de\"}}]</string>
+    <string name="notiz">Schnellnotiz</string>
+    <string name="kurse">Kurse</string>
+    <string name="server">Server wählen</string>
+    <string name="server_hinweis">Voreingestellt ist https://inkadium.de. Einrichtungen mit eigenem Server tragen hier dessen Adresse ein.</string>
+    <string name="server_ungueltig">Bitte eine vollständige Adresse eintragen, zum Beispiel https://kurse.example.org.</string>
+    <string name="server_pruefung">Adresse wird geprüft …</string>
+    <string name="server_fehlt">Unter dieser Adresse antwortet kein Inkadium-Server mit Unterstützung für diese App. Die bisherige Einstellung bleibt.</string>
+    <string name="sichern">Prüfen und verwenden</string>
+</resources>

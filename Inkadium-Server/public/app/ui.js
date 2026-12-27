@@ -275,6 +275,19 @@ const letters = (name) => {
 };
 const badge = (id, small) => h("span", { class: "badge" + (small ? " small" : ""), style: { background: "#" + S.colorOf(id) }, "aria-hidden": "true" }, letters(S.title(id)));
 export const narrow = () => innerWidth < 860;
+// The same limits as in app.css: one line on top, the tools at the thumb.
+const small = matchMedia("(max-width:599px),(max-height:479px)");
+export const phone = () => small.matches;
+// The back gesture closes the column before it leaves the app.
+let back;
+function backCloses(open) {
+  if (!window.CloseWatcher) return;
+  if (!open) back = back?.destroy();
+  else if (!back) {
+    back = new CloseWatcher();
+    back.onclose = () => ((back = null), T.set({ side: false }));
+  }
+}
 export function showBooks() {
   T.finishEdit();
   directory = !directory || !board.side;
@@ -291,6 +304,7 @@ function drawSide() {
   const side = $(".side");
   side.hidden = !board.side || board.focus || board.privacy;
   $(".veil").hidden = side.hidden || !narrow();
+  backCloses(!$(".veil").hidden);
   if (side.hidden) return;
   $(".directory", side).hidden = !directory && !!state.book;
   $(".outline", side).hidden = directory || !state.book;
@@ -323,14 +337,15 @@ function drawDirectory() {
 
 // MARK: Top bar and tool row
 
+const tabs = [["Start", "home"], ["Einfügen", "plus"], ["Zeichnen", "pen"], ["Ansicht", "eye"]];
 function drawTop() {
   const p = T.current(), t = state.book && S.tree(state.book), chain = p ? t.chain(place()).map((n) => n.title) : [];
   $(".path").replaceChildren(h("small", {}, chain.join(" › ") || "Inkadium"), h("b", {}, p?.name ?? "Keine Seite"));
   document.title = (p?.name ? p.name + " · " : "") + "Inkadium";
-  $(".tabsrow").replaceChildren(...[["Start", "home"], ["Einfügen", "plus"], ["Zeichnen", "pen"], ["Ansicht", "eye"]].map(([n, i]) => btn(i, n, () => T.set({ tab: n }), { text: n, on: board.tab === n, cls: "tab" })));
+  $(".tabsrow").replaceChildren(...tabs.map(([n, i]) => btn(i, n, () => T.set({ tab: n }), { text: n, on: board.tab === n, cls: "tab" })));
   const u = S.past.length > 0 || board.editor, r = S.future.length > 0;
   $(".topright").replaceChildren(
-    btn("home", "Startseite", W.home), btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
+    btn("home", "Startseite", W.home), ...(phone() ? [btn("camera", "Foto aufnehmen", I.takePhoto, { disabled: !p || !!T.locked() })] : []), btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
     btn("people", "Präsentationsmodus", () => privacy(true), { cls: "opt", disabled: !p }), btn("more", "Weitere Funktionen", (e) => moreMenu(e.currentTarget), { text: "Mehr", cls: "named" }));
   const s = $(".saved");
   s.textContent = state.status;
@@ -348,7 +363,7 @@ export function privacy(on) {
 function moreMenu(a) {
   const p = !!T.current(), off = { disabled: !p };
   menu(a, [
-    ["Startseite", W.home], ["Befehlssuche", W.commands], ["Suche", P.openSearch, { icon: "search" }], ["Übersicht", P.overview, { icon: "grid", disabled: !state.book }], ["Präsentationsmodus", () => privacy(true), { icon: "people", ...off }], ["Präsentationsmodus in eigenem Tab", () => window.open("/app/#klasse", "notizwerk-klasse"), { icon: "screen", ...off }], W.visible("courses") && ["Kurse", () => location.assign("/"), { icon: "home" }], "-",
+    ["Startseite", W.home], phone() && ["Schnellnotiz", quick, { icon: "plus", disabled: !state.book }], ["Befehlssuche", W.commands], ["Suche", P.openSearch, { icon: "search" }], ["Übersicht", P.overview, { icon: "grid", disabled: !state.book }], ["Präsentationsmodus", () => privacy(true), { icon: "people", ...off }], ["Präsentationsmodus in eigenem Tab", () => window.open("/app/#klasse", "notizwerk-klasse"), { icon: "screen", ...off }], W.visible("courses") && ["Kurse", () => location.assign("/"), { icon: "home" }], "-",
     ["Exportieren", [["Seite als PDF", () => P.exportPDF(), off], ["Heft als PDF", () => P.exportPDF(true), off], ["Seite als Bild", P.exportPNG, off], ["Text der Seite", P.exportText, off]]],
     ["Drucken", [["Diese Seite", () => P.print(), off], ["Ganzes Heft", () => P.print(true), off]]], "-",
     ["Vorlagen …", () => P.templates(a), { icon: "copy", ...off }], ["Versionen …", () => P.versions(a), { icon: "clock", ...off }], ["Archiv …", P.openArchive, { icon: "archive" }], W.visible("cards") && ["Lernkarten", P.study, { icon: "cards", disabled: !state.book }], "-",
@@ -359,7 +374,7 @@ function moreMenu(a) {
       }),
       "-", ["Zurücksetzen", () => T.set({ hiddenTools: [] })],
     ]],
-    ["Timer", () => timerMenu(a), { icon: "timer" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Synchronisation", () => P.account(signOut), { icon: "sync" }],
+    ["Timer", () => timerMenu(a), { icon: "timer" }], phone() && ["Hilfe", () => $(".inkHelp").click(), { icon: "help" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Synchronisation", () => P.account(signOut), { icon: "sync" }],
   ]);
 }
 const line = () => h("hr");
@@ -411,7 +426,7 @@ const rows = {
 };
 export const theme = () => (document.documentElement.dataset.theme = board.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 export const focus = () => (T.finishEdit(), (board.focus = !board.focus), T.refresh());
-const quick = guard(async () => {
+export const quick = guard(async () => {
   const text = await ask("Schnellnotiz", "", { lines: 5, action: "Als neue Seite" });
   if (!text?.trim()) return;
   newPage(place(), { name: text.trim().split("\n")[0].slice(0, 60) });
@@ -450,12 +465,14 @@ let toolKey = "";
 function drawTools() {
   const box = $(".tools"), s = board.tab === "Start" ? looks() : 0, p = T.current();
   // Rebuilding under the pointer would break sliders and focus.
-  const key = JSON.stringify([W.revision(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, board.privacy, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
+  const key = JSON.stringify([W.revision(), phone(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, board.privacy, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
   if (key === toolKey) return;
   toolKey = key;
   drawPens();
   const at = [...box.children].indexOf(document.activeElement), left = box.scrollLeft;
-  box.replaceChildren(...W.customize(rows[board.tab]().flat(9).filter(Boolean)));
+  // A phone has no room for the tabs, there one button chooses the row.
+  const tab = phone() && drop(board.tab, () => tabs.map(([n, i]) => [n, () => T.set({ tab: n }), { icon: i, checked: board.tab === n }]), { class: "drop rowtab" });
+  box.replaceChildren(...[tab, ...W.customize(rows[board.tab]().flat(9).filter(Boolean))].filter(Boolean));
   box.scrollLeft = left;
   if (at >= 0) box.children[at]?.focus({ preventScroll: true });
 }
@@ -599,6 +616,9 @@ export function build() {
     board.editor?.locate();
   };
   theme();
+  // On a phone a finger first moves the sheet, it does not write on it.
+  if (phone()) board.tool = "Hand";
+  small.addEventListener("change", () => T.refresh());
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
   $(".tree").addEventListener("scroll", paintThumbs, { passive: true });
 }
