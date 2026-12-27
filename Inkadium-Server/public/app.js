@@ -1168,7 +1168,7 @@ async function openPage(data) {
   const pending = peers.filter((p) => p.state === "submitted");
   const at = peers.findIndex((n) => n.id === job.id);
   const step = (label, to) => (to ? btn(label, "peer", to.id) : btn(label, "peer").replace("<button", "<button disabled"));
-  $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Abgabe", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Abgabe ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie sichern", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
+  $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Abgabe", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Abgabe ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie herunterladen", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
  ${here && (here.due || here.handed) ? `<p class="muted">${esc(dueLine(here))}</p>` : ""}${mineSubmitted && begun ? '<p class="muted">Die Korrektur hat schon begonnen, die Abgabe bleibt bestehen.</p>' : ""}
  <div class="row pageActions">${actions(job.id)}</div>
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
@@ -1309,7 +1309,7 @@ async function openPage(data) {
     if (draft.rev !== revision() || draft.rows.length !== layer.length) {
       status.textContent = "Abweichender Entwurf · ";
       const link = document.createElement("a");
-      link.textContent = "Kopie sichern";
+      link.textContent = "Kopie herunterladen";
       link.download = "Entwurf.json";
       link.href = URL.createObjectURL(new Blob([JSON.stringify(draft.rows)], { type: "application/json" }));
       status.append(link);

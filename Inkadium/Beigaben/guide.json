@@ -2,7 +2,32 @@
   {
     "group": "Start",
     "title": "Die erste Seite",
-    "body": "Lege ein Heft für ein Fach an. Wähle einen Abschnitt und „Neue Seite“. Für Arbeitsblätter eignet sich A4, für eine Ideensammlung die endlose Tafel. Mit dem Stift schreibst du, mit der Hand verschiebst du die Ansicht. Eigene Hefte auf Mac und iPad funktionieren ohne Konto."
+    "body": "Lege ein Heft für deine Notizen an. Wähle einen Abschnitt und „Neue Seite“. Für Arbeitsblätter eignet sich A4, für eine Ideensammlung die endlose Tafel. Mit dem Stift schreibst du, mit der Hand verschiebst du die Ansicht. Eigene Hefte auf Mac und iPad funktionieren ohne Konto."
+  },
+  {
+    "group": "Start",
+    "title": "Startseite und Einbände",
+    "body": "Öffne das Haus und wähle ein Notizbuch. Mit der Farbpalette oder „Gestalten“ änderst du Farbe, Muster, Schrift, Größe, Etikett und Gummiband. Prüfe die Vorschau und wähle „Einband speichern“. Einbände und Startoptionen gelten auf diesem Gerät oder in diesem Browser. Aktiviere unten die Übersicht für den nächsten Start oder öffne wie gewohnt direkt die letzte Seite."
+  },
+  {
+    "group": "Start",
+    "title": "Einrichtung und Werkzeuge",
+    "body": "Über die Startseite erreichst du die Einrichtung. Wähle mehrere Tätigkeiten oder stelle alles selbst zusammen. Unter „Anpassen“ kannst du die Zeichenwerkzeuge ziehen, eine Kopie der Leiste benennen und Stift sowie Farben merken. Auf Mac und iPad gilt die Position für das Design Kompakt. In der Befehlssuche bleiben Kurse und Lernkarten erreichbar."
+  },
+  {
+    "group": "Start",
+    "title": "Zwei Seiten vergleichen",
+    "body": "Wähle bei einer zuletzt geöffneten Seite oder einem Favoriten „Daneben anzeigen“. Rechts steht eine Lesekopie vom Zeitpunkt des Öffnens. „Tauschen“ öffnet das Original zum Bearbeiten und legt die andere Seite als Lesekopie daneben. Beim Präsentieren wird die Lesekopie geschlossen."
+  },
+  {
+    "group": "Start",
+    "title": "Befehlssuche und Tastenkürzel",
+    "body": "⌘K oder Strg+K öffnet die Befehlssuche. Mit Umschalt dazu öffnest du die bisherige Suche, mit der Wahltaste oder Alt fügst du einen Link ein. Unter Anpassen belegst du die Werkzeugkürzel ⌥⌘1 bis ⌥⌘3 oder im Browser Strg+Alt mit 1 bis 3. Im Textfeld können andere Kürzel gelten."
+  },
+  {
+    "group": "Start",
+    "title": "Vorlagen und Verlauf",
+    "body": "Über die Startseite gelangst du zu den Vorlagen. Wähle ein Papier oder eine eigene Vorlage, um eine neue Seite anzulegen. Im Verlauf siehst du bis zu 20 letzte Schritte. Rückgängig und Wiederholen betreffen den ganzen Schritt, auch wenn mehrere Seiten geändert wurden."
   },
   {
     "group": "Start",
@@ -71,13 +96,13 @@
   },
   {
     "group": "Präsentieren",
-    "title": "Klassenansicht und Beamer",
-    "body": "Öffne Klassenansicht. Private Objekte bleiben ausgeblendet. Auf dem Mac kannst du das Klassenfenster auf den Beamer verschieben. Prüfe den sichtbaren Ausschnitt. Im Browser kannst du über Mehr auch einen eigenen Tab für die Klasse öffnen. Teile nur diesen Tab, wenn die Lehransicht privat bleiben soll."
+    "title": "Präsentationsmodus und Beamer",
+    "body": "Öffne den Präsentationsmodus. Private Objekte bleiben ausgeblendet. Auf dem Mac kannst du das Klassenfenster auf den Beamer verschieben. Prüfe den sichtbaren Ausschnitt. Im Browser kannst du über Mehr auch einen eigenen Tab für die Klasse öffnen. Teile nur diesen Tab, wenn die Lehransicht privat bleiben soll."
   },
   {
     "group": "Präsentieren",
     "title": "Laser, Timer und Abdunkeln",
-    "body": "In der Browser-Klassenansicht blätterst du mit den Pfeiltasten und springst über die Seitenzahl direkt zu einer Seite. L schaltet den Laser um, B blendet das Blatt aus oder ein. Wähle eine Dauer am Timer. Escape beendet die Ansicht. Die Laserspur verschwindet von selbst."
+    "body": "Im Präsentationsmodus im Browser blätterst du mit den Pfeiltasten und springst über die Seitenzahl direkt zu einer Seite. L schaltet den Laser um, B blendet das Blatt aus oder ein. Wähle eine Dauer am Timer. Escape beendet die Ansicht. Die Laserspur verschwindet von selbst."
   },
   {
     "group": "Kurse",
@@ -142,12 +167,12 @@
   {
     "group": "Start",
     "title": "Hefte gliedern, Seiten verschieben und verlinken",
-    "body": "Gliedern in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu. Verschieben per Ziehen oder über Verschieben nach … im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein. Link kopieren im Rechtsklickmenü und auf einer Seite einfügen. Alternativ ⌘K und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben."
+    "body": "Gliedern in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu. Verschieben per Ziehen oder über Verschieben nach … im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein. Link kopieren im Rechtsklickmenü und auf einer Seite einfügen. Alternativ ⌥⌘K und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben."
   },
   {
     "group": "Sichern",
     "title": "Abgleich auf einem zweiten Gerät",
-    "body": "1. Unter Konto oder Kurse anmelden. Auf diesem Gerät angemeldet bleiben erspart die Anmeldung beim nächsten Start. 2. In der Heftauswahl Abgleich … öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät. 3. Auf dem anderen Gerät Abgleich … öffnen. Unter Nur auf dem Server steht das Heft bereit. Mit Auf dieses Gerät holen laden."
+    "body": "1. Unter Konto oder Kurse anmelden. Auf diesem Gerät angemeldet bleiben erspart die Anmeldung beim nächsten Start. 2. In der Heftauswahl Synchronisation … öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät. 3. Auf dem anderen Gerät Synchronisation … öffnen. Unter Nur auf dem Server steht das Heft bereit. Mit Auf dieses Gerät holen laden."
   },
   {
     "group": "Kurse",
@@ -192,12 +217,12 @@
   {
     "group": "Präsentieren",
     "title": "Privates ausblenden und Klassenfenster öffnen",
-    "body": "Klassenansicht blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat. Ansicht → Präsentieren oder ⇧⌘P öffnet ein separates Klassenfenster. Nur dieses Fenster auf den erweiterten Bildschirm legen oder in der Konferenz teilen. Prüfe vor der Stunde, welches Fenster tatsächlich zu sehen ist. Bei Spiegelung des ganzen Bildschirms kann auch die Lehrkraftansicht erscheinen. Der Timer bleibt im Hauptfenster."
+    "body": "Der Präsentationsmodus blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat. Ansicht → Präsentieren oder ⇧⌘P öffnet ein separates Klassenfenster. Nur dieses Fenster auf den erweiterten Bildschirm legen oder in der Konferenz teilen. Prüfe vor der Stunde, welches Fenster tatsächlich zu sehen ist. Bei Spiegelung des ganzen Bildschirms kann auch die Lehrkraftansicht erscheinen. Der Timer bleibt im Hauptfenster."
   },
   {
     "group": "Lernen",
     "title": "Vorlesen und Pausieren",
-    "body": "Vorlesen (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über Ganze Seite vorlesen. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, in der Klassenansicht auch Privates."
+    "body": "Vorlesen (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über Ganze Seite vorlesen. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, in der Präsentationsmodus auch Privates."
   },
   {
     "group": "Zeichnen",

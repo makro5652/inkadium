@@ -88,7 +88,7 @@ extension Desk {
           m.finishInline()
           jump = true
         }.keyboardShortcut("k", modifiers: [.command, .shift])
-        icon("person.2.crop.square.stack", "Klassenansicht") { togglePrivacy() }
+        icon("person.2.crop.square.stack", "Präsentationsmodus") { togglePrivacy() }
       }
       compactMore
     }.padding(.horizontal, 8).frame(height: 44).background(AquaChrome())
@@ -96,7 +96,8 @@ extension Desk {
 
   // One row for the chosen tab. A second click on the tab hides it.
   var aquaRow: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
+    let height: CGFloat = m.ribbon == "Zeichnen" ? max(46, CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 19 : 2))) : 46
+    return ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: m.ribbon == "Zeichnen" ? 2 : 13) {
         switch m.ribbon {
         case "Start": startTools
@@ -110,18 +111,11 @@ extension Desk {
           }
         default: aquaTools
         }
-      }.fixedSize().padding(.horizontal, 12).frame(height: 46)
-    }.frame(height: 46).background(Color(nsColor: .controlBackgroundColor))
+      }.fixedSize().padding(.horizontal, 12).frame(height: height)
+    }.frame(height: height).background(Color(nsColor: .controlBackgroundColor))
   }
   @ViewBuilder var aquaTools: some View {
-    ForEach([Tool.select, .lasso, .hand], id: \.self) { compactTool($0) }
-    compactTool(.pen, .pen, also: [.felt])
-    compactTool(.marker, .pen)
-    compactTool(.erase, .erase)
-    compactTool(.text, .text)
-    shapeMenu
-    insertMenu
-    compactTool(.laser)
+    personalTools
     Divider().frame(height: 22).padding(.horizontal, 6)
     PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
       .help("Stiftfarbe")

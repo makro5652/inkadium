@@ -109,7 +109,7 @@ extension Desk {
       Button(m.pinnedBooks.contains(n.tag) ? "Heft lösen" : "Heft anheften") { m.togglePin(n.tag) }
     }
     if tag == nil { Button("Duplizieren") { m.duplicateNode(n.id) } }
-    if tag == nil && m.outline.shelf(n.id)?.id == n.id && n.kind == .book { Button("Abgleich …") { syncing = true } }
+    if tag == nil && m.outline.shelf(n.id)?.id == n.id && n.kind == .book { Button("Synchronisation …") { syncing = true } }
     Button("Link kopieren") { m.copyLink(n.id) }
     Button("Als PDF …") {
       m.export(m.outline.treePages(n.id).map { m.lib.pages[$0] }, name: n.title)

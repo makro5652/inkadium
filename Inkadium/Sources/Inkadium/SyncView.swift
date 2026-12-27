@@ -24,7 +24,7 @@ struct SyncPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Label("Abgleich", systemImage: "arrow.triangle.2.circlepath").font(.title2.bold())
+        Label("Synchronisation", systemImage: "arrow.triangle.2.circlepath").font(.title2.bold())
         Spacer()
         if sync.online {
           Button("Jetzt abgleichen") { act(nil) { await sync.run() } }.disabled(sync.running)

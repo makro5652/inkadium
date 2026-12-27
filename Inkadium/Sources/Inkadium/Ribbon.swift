@@ -116,6 +116,7 @@ extension Desk {
                   }
                 }.buttonStyle(.plain).padding(6).background(
                   teal.opacity(i == m.current ? 0.2 : 0.06), in: RoundedRectangle(cornerRadius: 7))
+                  .draggable("tab:" + id.uuidString).dropDestination(for: String.self) { values, _ in return tabDrop(id, values) }
               }
             }
           }.padding(.horizontal, 12)
@@ -311,7 +312,7 @@ extension Desk {
       Menu("Versionen") {
         versionItems
       }
-      Button("Abgleich …") { syncing = true }
+      Button("Synchronisation …") { syncing = true }
       Button("Konto …") { openAccount() }
       Button("Archiv …") { archive = true }
       Toggle("Einrasten", isOn: $m.snap)

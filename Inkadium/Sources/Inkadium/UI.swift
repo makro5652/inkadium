@@ -39,7 +39,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
             "n", modifiers: [.command, .option]
           ).disabled(!m.canAddSheets)
           Button("Sichern") { m.save() }.keyboardShortcut("s")
-          Button("Probestunde laden") { m.example() }
+          Button("Beispielnotizbuch öffnen") { m.example() }
           Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
           Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
           Button("Alle Notizbücher sichern …") { m.backup() }
@@ -86,7 +86,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
             "m", modifiers: [.control, .command]
           ).disabled(m.equation != nil)
           Button("Audio einfügen …") { m.choose(.audio) }
-          Button("Link einfügen …") { m.link() }.keyboardShortcut("k")
+          Button("Link einfügen …") { m.link() }.keyboardShortcut("k", modifiers: [.command, .option])
           Button("Aus Zwischenablage einfügen") { m.paste() }
         }.disabled(m.writing != nil || m.spreadsheet != nil)
       }
@@ -142,6 +142,16 @@ struct Desk: View {
   @State var sharing: ShareRequest?
   @State var courseSheet: CourseSheet?
   @State var jump = false
+  @StateObject var personal = PersonalDesk()
+  @State var space: String?
+  @State var interests = [String]()
+  @State var editingCover: Node?
+  @State var draftCover = CoverStyle(color: "1D5860")
+  @State var spaceQuery = ""
+  @State var setName = ""
+  @State var reference: (UUID, String, PDFDocument)?
+  @State var toolsVisible = false
+  @State var floatPosition = CGSize.zero
   @State var archive = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Kompakt"
@@ -180,7 +190,12 @@ struct Desk: View {
     @AppStorage(PadInput.key) var fingerDraws = true
   #endif
   @ViewBuilder var layout: some View {
-    if design == "Kompakt" { compactLayout } else if aqua { aquaLayout } else { classicLayout }
+    HStack(spacing: 0) {
+      Group {
+        if design == "Kompakt" { compactLayout } else if aqua { aquaLayout } else { classicLayout }
+      }.frame(maxWidth: .infinity)
+      referencePane
+    }
   }
   var classicLayout: some View {
     VStack(spacing: 0) {
@@ -237,6 +252,19 @@ struct Desk: View {
   // Four parts, because the compiler gives up on one long chain on slower machines.
   var body: some View {
     watched
+      .background { workspaceKeys }
+      .tint(accent)
+      .disabled(space != nil)
+      .accessibilityHidden(space != nil)
+      .overlay {
+        if space != nil {
+          workspacePanel.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background).accessibilityAddTraits(.isModal)
+        }
+      }
+      .onChange(of: m.page.id, initial: true) { _, id in personal.visit(id) }
+      .onChange(of: m.privacy) { _, on in if on { reference = nil; space = nil } }
+      .onChange(of: m.focusMode) { _, _ in toolsVisible = false }
       .overlay(alignment: .bottomTrailing) {
         if courses || preview != nil || jump || m.pick != nil {
           GuideButton(topic: preview != nil ? "Sichern" : guideTopic).padding(8)
@@ -359,7 +387,9 @@ struct Desk: View {
       .onAppear {
         school.attach(m)
         sync.attach(m, school)
-        if m.fresh && School.saved == nil { openAccount() } else { m.fresh = false }
+        if m.fresh && School.saved == nil { openSpace("Einrichtung") }
+        else if personal.options.home && !m.damaged { openSpace("Start") }
+        m.fresh = false
       }
       .task {
         var wait = 0
@@ -528,7 +558,7 @@ struct Desk: View {
       Button {
         togglePrivacy()
       } label: {
-        AquaLabel(name: m.privacy ? "Ansicht beenden" : "Klassenansicht", art: "view")
+        AquaLabel(name: m.privacy ? "Ansicht beenden" : "Präsentationsmodus", art: "view")
       }.fixedSize()
       Menu {
         exportItems
@@ -650,17 +680,17 @@ struct Desk: View {
       libraryList
       Divider()
       HStack {
-        Button {
+        if personal.options.cards { Button {
           m.study = true
         } label: {
           Label("Lernkarten", systemImage: "rectangle.stack")
-        }.buttonStyle(.plain).padding(.leading, 6)
+        }.buttonStyle(.plain).padding(.leading, 6) }
         Button {
           query = ""
           m.example()
         } label: {
           Label("Beispiel", systemImage: "sparkles")
-        }.buttonStyle(.plain).foregroundStyle(teal).padding(.leading, 6).help("Probestunde laden")
+        }.buttonStyle(.plain).foregroundStyle(teal).padding(.leading, 6).help("Beispielnotizbuch öffnen")
       }.font(.callout)
       Menu {
         ForEach(Paper.allCases, id: \.self) { p in
@@ -950,7 +980,7 @@ struct Desk: View {
     }
   }
   var curtainButton: some View {
-    icon("moon.fill", "Klassenansicht abdunkeln") { curtain = true }
+    icon("moon.fill", "Präsentationsmodus abdunkeln") { curtain = true }
   }
   @ViewBuilder func saveIndicator(compact: Bool) -> some View {
     let saved = m.status == "Gesichert"
@@ -1031,6 +1061,7 @@ struct Desk: View {
       syncLight
       icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
       if m.privacy { curtainButton }
+      workspaceButtons
       GuideButton(topic: guideTopic)
     }.font(.callout).padding(.horizontal, 12).frame(height: 44).background(AquaChrome())
   }

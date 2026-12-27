@@ -41,7 +41,7 @@ restart_app() {
 }
 if docker load -i "$tmp/image.tar.gz" && docker tag ghcr.io/makro5652/inkadium:latest "$repo:latest" && restart_app &&
   docker compose exec -T app node -e "fetch('http://127.0.0.1:8080/app.js').then(r=>r.text()).then(s=>process.exit(s.includes('Inhaltsbibliothek')?0:1))"; then
-  echo "Inkadium 1.6.8 ist bereit. Browser neu laden."
+  echo "Inkadium 1.6.9 ist bereit. Browser neu laden."
 else
   echo "Fehler beim Update. Starte bisheriges Image."
   docker compose stop app

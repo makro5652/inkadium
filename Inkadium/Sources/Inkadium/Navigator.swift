@@ -14,9 +14,14 @@ struct Jump {
 extension Desk {
   var jumps: [Jump] {
     var a = [
-      Jump("Kursnotizbücher", "person.3", "Unterricht") { courses = true },
-      Jump("Abgleich mit dem Server", "arrow.triangle.2.circlepath", "Unterricht") { syncing = true },
-      Jump("Konto", "person.crop.circle", "Unterricht") { openAccount() },
+      Jump("Startseite", "house", "Inkadium") { openSpace("Start") },
+      Jump("Werkzeugleiste anpassen", "slider.horizontal.3", "Inkadium") { openSpace("Anpassen") },
+      Jump("Vorlagen", "doc", "Inkadium") { openSpace("Vorlagen") },
+      Jump("Verlauf", "clock", "Inkadium") { openSpace("Verlauf") },
+      Jump("Seite daneben anzeigen", "rectangle.split.2x1", "Ansicht") { pinBeside(m.page) },
+      Jump("Kursnotizbücher", "person.3", "Organisation") { courses = true },
+      Jump("Synchronisation", "arrow.triangle.2.circlepath", "Organisation") { syncing = true },
+      Jump("Konto", "person.crop.circle", "Organisation") { openAccount() },
       Jump("PDF importieren", "doc.badge.plus", "Einfügen") { m.choose(.pdf) },
       Jump("Tabelle einfügen", "tablecells", "Einfügen") { m.table() },
       Jump("Bild importieren", "photo", "Einfügen") { m.choose(.image) },
@@ -28,7 +33,7 @@ extension Desk {
         "arrow.up.left.and.arrow.down.right", "Ansicht"
       ) { toggleWindow() },
       Jump("Fokusmodus", "viewfinder", "Ansicht") { m.toggleFocus() },
-      Jump("Lernkarten", "rectangle.stack", "Unterricht") { m.study = true },
+      Jump("Lernkarten", "rectangle.stack", "Organisation") { m.study = true },
       Jump("Seite als PDF exportieren", "square.and.arrow.up", "Ausgabe") { m.export([m.page]) },
       Jump("Audio importieren", "waveform", "Einfügen") { m.choose(.audio) },
       Jump("Link oder YouTube", "link", "Einfügen") { m.link() },
@@ -36,7 +41,7 @@ extension Desk {
       Jump("Alles zeigen", "arrow.up.left.and.arrow.down.right", "Ansicht") { m.fit() },
     ]
     #if os(macOS)
-      a.append(Jump("Präsentationsfenster", "display", "Unterricht") { m.present() })
+      a.append(Jump("Präsentationsfenster", "display", "Organisation") { m.present() })
     #endif
     for kind in Chemistry.allCases {
       a.append(Jump(kind.rawValue, "atom", "Chemie") { m.addChemistry(kind) })

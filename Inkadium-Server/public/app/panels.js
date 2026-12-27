@@ -123,7 +123,7 @@ export async function openArchive() {
   const d = sheet("Archiv", body, { cls: "tall" });
   await draw();
 }
-const copyOf = (p) => {
+export const copyOf = (p) => {
   const { assignment, course, parent, ...rest } = p;
   return { ...rest, id: uid(), node: page(state.page)?.node ?? state.book.toUpperCase() };
 };
@@ -273,7 +273,7 @@ export async function print(all) {
 
 export function account(signOut) {
   const l = state.license, mb = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB").replace(".", ",");
-  sheet("Konto und Abgleich", [
+  sheet("Konto und Synchronisation", [
     h("p", {}, h("b", {}, state.user.name), " · " + state.user.login),
     l && h("p", {}, `Tarif ${l.title}`, h("br"), l.books == null ? `${l.booksUsed} Hefte` : `Hefte ${l.booksUsed} von ${l.books}`, l.storage ? ` · Speicher ${mb(l.used)} von ${mb(l.storage)}` : ""),
     h("p", { role: "status" }, state.status + (state.failed ? " · " + state.failed.message : "")),
@@ -295,5 +295,5 @@ export async function tags() {
 export const help = () => sheet("Kurzbefehle", h("dl", { class: "keys" }, Object.entries({
   V: "Auswahl", A: "Lasso", H: "Hand", B: "Stift", M: "Textmarker", E: "Radierer", T: "Text", L: "Laser", 6: "Sechseck", "⇧B": "Pinselstudio", Leertaste: "Ansicht verschieben, solange gedrückt", "⌘Z · ⇧⌘Z": "Zurück, vor",
   "⌘C · ⌘X · ⌘V": "Kopieren, ausschneiden, einfügen", "⌘D": "Duplizieren", "⌘G · ⇧⌘G": "Gruppieren, Gruppe lösen", "⌘A": "Alles auswählen", Pfeile: "Auswahl verschieben, mit ⇧ weiter", "⌫": "Löschen", "⌘0": "Alles einpassen", "⌘2": "Auswahl einpassen",
-  "⌘K": "Link einfügen", "⇧⌘K": "Suche", "⇧⌘O": "Alle Hefte", "⌥⌘← · ⌥⌘→": "Vorige, nächste Seite", "⇧⌘F": "Fokus", "⌘P": "Drucken",
+  "⌘K": "Befehlssuche", "⌥⌘K": "Link einfügen", "⇧⌘K": "Suche", "⇧⌘O": "Alle Hefte", "⌥⌘← · ⌥⌘→": "Vorige, nächste Seite", "⇧⌘F": "Fokus", "⌘P": "Drucken",
 }).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));

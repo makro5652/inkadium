@@ -172,7 +172,7 @@ extension Desk {
       HStack {
         Button("Neuer Ordner") { create(.folder, in: nil) }
         Spacer()
-        Button("Abgleich …") { syncing = true }
+        Button("Synchronisation …") { syncing = true }
         Spacer()
         Button("Archiv …") { archive = true }
       }.buttonStyle(.plain).foregroundStyle(teal)

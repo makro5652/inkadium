@@ -68,10 +68,13 @@ import XCTest
     m.save()
     XCTAssertEqual(Board(root: m.root).page.items, m.page.items)
     m.chooseTool(.erase)
-    drag(CGPoint(x: 250, y: 150), CGPoint(x: 250, y: 250))
-    XCTAssertTrue(m.page.items.isEmpty)
-    m.performUndo(false)
-    XCTAssertEqual(m.page.items.count, 1)
+    for (mode, left) in [("Teilstück", 2), ("Alles", 0)] {
+      m.eraseMode = mode
+      drag(CGPoint(x: 250, y: 150), CGPoint(x: 250, y: 250))
+      XCTAssertEqual(m.page.items.count, left, mode)
+      m.performUndo(false)
+      XCTAssertEqual(m.page.items.count, 1)
+    }
   }
   // Waits until the background threads are done and compares with a complete drawing.
   func checkTiles(_ step: String, _ limit: Double = 0.004) async throws {

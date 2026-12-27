@@ -1,3 +1,4 @@
+import * as W from "./workspace.js";
 // Starts the web app: account, one writing tab at a time, keys, clipboard.
 import { $, closePop, fail, guard, h, say, toast } from "./dom.js";
 import * as S from "./store.js";
@@ -43,7 +44,7 @@ async function begin() {
     });
   await S.forgetOthers(me.user.id);
   await S.start(me.user, me.license);
-  U.build();
+  await W.init(); U.build();
   V.start();
   Object.assign(V.hooks, { text: (t, at) => editText(t, at), open: I.open, reflow });
   T.onRefresh(() => {
@@ -75,7 +76,7 @@ async function begin() {
   T.refresh();
   document.body.classList.add("ready");
   await S.sync();
-  if (want && !first.includes(want)) U.openBook(want);
+  if (want && !first.includes(want)) U.openBook(want); W.launch(want);
 }
 let release = () => {}, left = false;
 function expired() {
@@ -110,7 +111,7 @@ async function watch(channel, me) {
   document.body.classList.add("focus", "class", "ready");
   board.privacy = true;
   V.start();
-  document.title = "Klassenansicht";
+  document.title = "Präsentationsmodus";
   channel.onmessage = ({ data }) => {
     if (data.dark) { $(".blackout").hidden = false; return; }
     if (!data.page) return;
@@ -149,7 +150,8 @@ addEventListener("keydown", (e) => {
   if (cmd) {
     if (k === "z") return run(() => T.undo(e.shiftKey));
     if (k === "y") return run(() => T.undo(true));
-    if (k === "k") return run(e.shiftKey ? P.openSearch : I.insertLink);
+    if (k === "k") return run(e.shiftKey ? P.openSearch : e.altKey ? I.insertLink : W.commands);
+    if (e.altKey && /^Digit[123]$/.test(e.code)) return run(() => T.tool(W.shortcut(Number(e.code.slice(-1)) - 1)));
     if (k === "o" && e.shiftKey) return run(U.showBooks);
     if (k === "f" && e.shiftKey) return run(U.focus);
     if (k === "p") return run(() => P.print());

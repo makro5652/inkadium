@@ -2,6 +2,29 @@ import XCTest
 
 // Drives the real app with fingers. Start argument "-Test" uses an empty library.
 final class PadUITests: XCTestCase {
+  func testNotebookCover() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test", "-NWDesign", "Kompakt"]
+    app.launch()
+    let home = app.buttons["Startseite und Einstellungen"].firstMatch
+    XCTAssertTrue(home.waitForExistence(timeout: 20))
+    home.tap()
+    let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Einband gestalten ·")).firstMatch
+    XCTAssertTrue(edit.waitForExistence(timeout: 6))
+    edit.tap()
+    shot("Einband gestalten")
+    let band = app.switches["Gummiband"].firstMatch
+    let before = band.value as? String
+    band.tap()
+    app.buttons["Einband speichern"].firstMatch.tap()
+    shot("Meine Notizbücher")
+    edit.tap()
+    XCTAssertNotEqual(band.value as? String, before)
+    app.buttons["Abbrechen"].firstMatch.tap()
+    app.buttons["Schließen"].firstMatch.tap()
+    XCTAssertTrue(app.otherElements["Zeichenfläche"].firstMatch.waitForExistence(timeout: 5))
+  }
   func shot(_ name: String) {
     let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     a.name = name
@@ -240,10 +263,10 @@ final class PadUITests: XCTestCase {
     button("Werkzeuge links").tap()
     close()
     button("Ansicht").tap()
-    button("Klassenansicht").tap()
+    button("Präsentationsmodus").tap()
     sleep(1)
     XCTAssertFalse(button("Notizbuch").exists)
-    shot("33 Klassenansicht")
+    shot("33 Präsentationsmodus")
     button("Ansicht beenden").tap()
     button("Ansicht").tap()
     button("Fokus").tap()
@@ -309,7 +332,7 @@ final class PadUITests: XCTestCase {
     sleep(1)
     shot("52 Text gefärbt")
     app.buttons["Fertig"].firstMatch.tap()
-    app.buttons["Mehr"].firstMatch.tap()
+    app.buttons["Weitere Funktionen"].firstMatch.tap()
     app.buttons["Alle Notizbücher sichern …"].firstMatch.tap()
     sleep(4)
     shot("53 Sicherung speichern")

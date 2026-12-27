@@ -39,7 +39,7 @@ export function refresh() {
 }
 export const selection = new Set();
 export const current = () => (state.page ? page(state.page) : null);
-export const locked = () => (!current() ? "Keine Seite offen." : board.privacy ? "In der Klassenansicht wird nicht geschrieben." : lock(state.page));
+export const locked = () => (!current() ? "Keine Seite offen." : board.privacy ? "Im Präsentationsmodus wird nicht geschrieben." : lock(state.page));
 export const seen = (p, t) => visible(p, t) && !(board.privacy && t.hidden);
 export const free = (p, t) => seen(p, t) && !t.locked;
 export const selected = () => current()?.items.filter((t) => selection.has(t.id)) ?? [];

@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.6.8** · Neue Hilfe und Verbesserungen für den Unterricht.
+**1.6.9** · Persönliche Startseite und anpassbare Werkzeuge.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 

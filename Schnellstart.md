@@ -6,7 +6,7 @@ Die App ist lokal für diesen Apple-Silicon-Mac kompiliert und signiert. Starte 
 
 Wähle das [Fragezeichen](Vorschau/Hilfe.png) im Editor oder im Browser. Mit **F1** im Browser oder **⌘?** in der App öffnest du die Hilfe per Tastatur. Die Suche berücksichtigt alle Themen. Über die Themenauswahl wechselst du etwa zu **Präsentieren**, **Korrektur** oder **Sichern**. Die App enthält die Hilfetexte auch ohne Server.
 
-Im Browser erreichst du über die Seitenzahl in der Klassenansicht eine Übersicht ohne Seitennamen. **B** dunkelt ab, **L** wechselt zum Laser. Im Korrekturstapel springst du über die Namensliste direkt zu einer Abgabe oder mit **Nächste offene** zur nächsten wartenden Arbeit.
+Im Browser erreichst du über die Seitenzahl im Präsentationsmodus eine Übersicht ohne Seitennamen. **B** dunkelt ab, **L** wechselt zum Laser. Im Korrekturstapel springst du über die Namensliste direkt zu einer Abgabe oder mit **Nächste offene** zur nächsten wartenden Arbeit.
 
 ## Malen mit dem Pinselstudio
 
@@ -46,7 +46,7 @@ Die Eingabe unterstützt einen Teil der StarMath-Schreibweise. Geschweifte Klamm
 
 - **Gliedern** in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu.
 - Verschieben per Ziehen oder über **Verschieben nach …** im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein.
-- **Link kopieren** im Rechtsklickmenü und auf einer Seite einfügen. Alternativ **⌘K** und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben.
+- **Link kopieren** im Rechtsklickmenü und auf einer Seite einfügen. Alternativ **⌥⌘K** und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben.
 - Gelöschte Hefte, Ordner und Abschnitte liegen im **Archiv** unter der Heftauswahl. Hefte werden dort nach 30 Tagen automatisch endgültig gelöscht. Vorher lassen sie sich zurückholen oder selbst löschen.
 - Beim ersten Start mit 0.13 wird die bisherige Bibliothek als **Stand-vor-0.13.json** gesichert. Diese Datei enthält auch später gelöschte Inhalte und lässt sich bei Bedarf von Hand entfernen.
 
@@ -58,15 +58,15 @@ Inkadium läuft vollständig ohne Konto und nimmt dann keine Verbindung zum Serv
 - **Konto erstellen** öffnet die Registrierung im Browser, sobald sie geöffnet ist.
 - Voreingestellt ist https://inkadium.de. Einen eigenen Server unter **Anderer Server …** eintragen. Eine schon gespeicherte Adresse bleibt.
 - **Konto** zeigt Tarif, Hefte und Speicher. Dort auch **Abmelden**. Was der Tarif nicht enthält, ist gesperrt und beschriftet. Hefte auf dem Gerät bleiben davon unberührt.
-- Ist der Speicher auf dem Server voll, warten nur Seiten mit neuen Medien. Nach dem Freiräumen unter **Abgleich …** auf **Jetzt abgleichen** tippen.
+- Ist der Speicher auf dem Server voll, warten nur Seiten mit neuen Medien. Nach dem Freiräumen unter **Synchronisation …** auf **Jetzt abgleichen** tippen.
 
 ## Eigene Hefte auf Mac und iPad abgleichen
 
 Braucht den Kursserver ab 0.17 und auf allen Geräten dasselbe Konto.
 
 1. Unter **Konto** oder **Kurse** anmelden. **Auf diesem Gerät angemeldet bleiben** erspart die Anmeldung beim nächsten Start.
-2. In der Heftauswahl **Abgleich …** öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät.
-3. Auf dem anderen Gerät **Abgleich …** öffnen. Unter **Nur auf dem Server** steht das Heft bereit. Mit **Auf dieses Gerät holen** laden.
+2. In der Heftauswahl **Synchronisation …** öffnen und den Schalter beim gewünschten Heft einschalten. Jedes Heft wird einzeln eingeschaltet, alle anderen bleiben nur auf diesem Gerät.
+3. Auf dem anderen Gerät **Synchronisation …** öffnen. Unter **Nur auf dem Server** steht das Heft bereit. Mit **Auf dieses Gerät holen** laden.
 
 Danach gleicht die App von selbst ab, wenige Sekunden nach einer Schreibpause und etwa alle 20 Sekunden. Ohne Verbindung einfach weiterarbeiten.
 
@@ -186,6 +186,8 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 
 **Bild zuschneiden** (Mac und iPad). Bild auswählen und „Zuschneiden“ drücken. An den acht Griffen den Ausschnitt wählen oder ihn als Ganzes verschieben, dann „Fertig“. Der sichtbare Teil bleibt an seiner Stelle, Beschriftungen bleiben an ihrer Stelle im Bild. Das Original bleibt erhalten: Über „Zuschneiden → Zurücksetzen → Fertig“ ist wieder das ganze Bild da. „Abbrechen“ oder Esc ändert nichts. Im PDF steht nur der Ausschnitt. Ältere Versionen von Inkadium zeigen das ganze Bild.
 
+**Startseite und Werkzeugleisten.** Das Haus öffnet deine Notizbücher als Einbände. Mit der Palette gestaltest du Farbe, Muster und Schrift. Unter „Anpassen“ sortierst du die Werkzeuge, legst mehrere Leisten an und wählst Größe und Position. Beides gilt nur auf dem jeweiligen Gerät. **⌘K** öffnet die Befehlssuche, **⌥⌘K** fügt einen Link ein.
+
 **Chemie und Geometrie.** Unter „Zeichnen“ das Sechseck direkt wählen oder unter „Formen“ Dreieck, Quadrat, Fünfeck oder Sechseck auswählen. Vom Mittelpunkt nach außen ziehen. Die Richtung bestimmt die Drehung in 15°-Schritten. Ein Klick setzt eine Standardgröße. Für frei gezeichnete Linien, Vielecke, Rechtecke und Ellipsen mit dem normalen Stift in einem Zug zeichnen und am Ende kurz stillhalten, ohne abzusetzen: Die saubere Form erscheint und lässt sich sofort größer oder kleiner ziehen. „Formen → Auch ohne Stillhalten erkennen“ macht das bei jedem Strich nach dem Absetzen. Das Koordinatensystem ist ein einziges Objekt: zwei Achsen, die im Nullpunkt beginnen. Die Erkennung versucht auch unregelmäßige Vierecke und gedrehte Formen nachzuvollziehen.
 
 **Vorlagen.** Unter Ansicht → Vorlagen liegen fertige Seiten: Arbeitsblatt, Klassenarbeit, Tafelbild, Finanzen, Projekt, Planung und Notizen. Jede wird als neue, voll bearbeitbare Seite eingefügt. „Seite als Vorlage speichern“ ergänzt eigene.
@@ -204,12 +206,12 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 
 ## Unterricht
 
-- **Klassenansicht** blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat.
+- Der **Präsentationsmodus** blendet private Objekte und die Navigation im Hauptfenster aus. Markiere eine Auswahl mit dem durchgestrichenen Auge als privat. Auf der Lehrkraftansicht kennzeichnet ein orangefarbener Rahmen solche Objekte. Bei der Probestunde ist die Lösung privat.
 - **Ansicht → Präsentieren** oder ⇧⌘P öffnet ein separates Klassenfenster. Nur dieses Fenster auf den erweiterten Bildschirm legen oder in der Konferenz teilen. Prüfe vor der Stunde, welches Fenster tatsächlich zu sehen ist. Bei Spiegelung des ganzen Bildschirms kann auch die Lehrkraftansicht erscheinen. Der Timer bleibt im Hauptfenster.
 - **Ebenen** erreichst du über „Notizen“ rechts neben den Registerkarten. Wähle die aktive Ebene oder verschiebe eine Auswahl. Ein gefüllter Punkt kennzeichnet sichtbare Ebenen. Die Ebene „Lösungen“ ist nicht automatisch privat. Vertrauliche Informationen immer explizit privat markieren. Gesperrte Elemente über das Ebenenmenü wieder entsperren.
 - **Datenschutz.** Das Übermalen eines Textes entfernt diesen im normalen PDF nicht. Für solche Fälle eine abgeflachte Kopie erzeugen und jede Seite prüfen. Kommentare, Titel, Mediennamen und versehentlich öffentlich gezeichnete Inhalte ebenfalls kontrollieren. Eine Bibliothekssicherung enthält private Inhalte und alle Medien. Sie ist kein Schülerhandout.
 - **Vor der nächsten Klasse** die Seite per Rechtsklick duplizieren oder über Ansicht eine Vorlage speichern. Der Radierer nimmt nur weg, worüber er fährt, auch bei Linien, Pfeilen und Formen. Für „Teilstück“ gibt es im Radierer-Menü die Größen Klein, Mittel und Groß. „Radierer → Alles“ löscht mit einer Berührung den ganzen Strich. Unter Radierer lassen sich bestimmte Inhaltstypen pro Seite oder Heft entfernen. „Rückgängig“ im Hinweis oder ⌘Z stellt sie wieder her.
-- **Vorlesen** (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über **Ganze Seite vorlesen**. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, in der Klassenansicht auch Privates.
+- **Vorlesen** (⌥⌘L) liest nur, was du wählst: markierten Text, das Textfeld oder die Tabellenzelle, die du gerade bearbeitest, ausgewählte Objekte oder, ohne Auswahl, einen aufgezogenen Bereich, auch aus PDF, Bild und Handschrift. Die ganze Seite nur über **Ganze Seite vorlesen**. Pause, Stopp und Tempo stehen in der kleinen Leiste; Formeln werden übersprungen, im Präsentationsmodus auch Privates.
 - **Texterkennung** steht unter Ansicht. Die lokale Erkennung verarbeitet die Auswahl oder die Seite und öffnet einen Korrekturdialog. Handschrift und Formeln bitte prüfen. Lernkarten werden pro Heft von Hand erstellt.
 - **Links und Video.** Unter Einfügen eine vollständige Adresse hinterlegen. Ein Doppelklick mit dem Auswahlpfeil öffnet YouTube in einer separaten, temporären WebKit-Ansicht. Erst dabei wird eine Verbindung zu YouTube hergestellt. Bei gesperrter Einbettung die Browser-Schaltfläche verwenden. Andere Weblinks öffnen extern. Die App-Oberfläche und die Leinwand sind nativ.
 
@@ -249,5 +251,5 @@ Die vorliegende Version ist für einen begleiteten Pilotversuch gedacht. Für wi
 
 - Automatische Tests mit PNG, WAV, zwei PDF-Seiten, Hoch- und Querformat, Textsuche im Export, ausgeblendeten Inhalten, abgeflachtem PDF, Link, Wiederöffnen und Sicherungskopie.
 - Modelltests für Gruppenrotation, Skalierung, Treffererkennung, geteilten Strich, Ebenen, Versionen und Papierkorb. Die gemeinsame Drehung um 37° wurde im gerenderten PDF zusätzlich visuell geprüft.
-- Im laufenden Fenster wurden Werkzeugleisten, Probestunde, Bildauswahl, Drehbefehl, Griffinteraktion, Undo, Wiedergabestatus, Klassenansicht und Neustart geprüft. Die App meldete Wiedergabe. Die Tonausgabe wurde nicht akustisch abgehört.
+- Im laufenden Fenster wurden Werkzeugleisten, Probestunde, Bildauswahl, Drehbefehl, Griffinteraktion, Undo, Wiedergabestatus, Präsentationsmodus und Neustart geprüft. Die App meldete Wiedergabe. Die Tonausgabe wurde nicht akustisch abgehört.
 - Noch offen sind Tests mit echtem Grafiktablett, Mikrofon, externem Beamer, Onlinevideo, OCR-Qualität, großen Unterrichtsbibliotheken und längerem Dauereinsatz.

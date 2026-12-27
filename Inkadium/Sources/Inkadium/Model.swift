@@ -224,7 +224,7 @@ struct Library: Codable, Equatable {
   var sync: [String: BookSync]?  // Notebooks that are kept in step with the server.
   var syncAll: String?  // The account all notebooks go to, new ones and those of other devices too.
   var syncOff: [String]?  // Taken out by hand, not switched on again by that.
-  var pages = [Sheet(name: "Meine erste Tafel")], presets = [String: Ink]()
+  var pages = [Sheet(book: "Mein erstes Notizbuch", name: "Meine erste Notiz")], presets = [String: Ink]()
 }
 struct Editor: Identifiable {
   let id = UUID()

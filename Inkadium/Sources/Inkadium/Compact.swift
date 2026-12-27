@@ -8,21 +8,40 @@ let compactBar = Color(nsColor: .dynamic(light: "F3F5F7", dark: "30343F"))
 enum CompactPop: Equatable { case pen, erase, text, view, overview, tabs }
 
 extension Desk {
+  var collapsedTools: Bool { personal.options.hide && m.focusMode && !toolsVisible }
   var compactLayout: some View {
     VStack(spacing: 0) {
       if !m.focusMode { compactTop }
-      if toolEdge == "oben" { compactTools(.horizontal) }
+      if !collapsedTools && toolEdge == "oben" { compactTools(.horizontal) }
       HStack(spacing: 0) {
-        if toolEdge == "links" { compactTools(.vertical) }
+        if !collapsedTools && toolEdge == "links" { compactTools(.vertical) }
         if compactSide && sidePinned && !narrow { side.frame(width: previews ? 270 : 222) }
         VStack(spacing: 0) {
           // The course bar is the one bar that may take room from the sheet.
           if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
           compactCanvas
         }
-        if toolEdge == "rechts" { compactTools(.vertical) }
+        if !collapsedTools && toolEdge == "rechts" { compactTools(.vertical) }
       }
-      if toolEdge == "unten" { compactTools(.horizontal) }
+      if !collapsedTools && toolEdge == "unten" { compactTools(.horizontal) }
+    }
+    .overlay(alignment: .bottom) {
+      if collapsedTools {
+        icon("pencil.tip", "Werkzeuge einblenden") { toolsVisible = true }.background(.regularMaterial, in: Circle())
+      } else if toolEdge == "schwebend" {
+        GeometryReader { geo in
+          let w = min(540, geo.size.width * 0.85)
+          HStack {
+            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").padding(10)
+              .gesture(DragGesture(coordinateSpace: .named("palette")).onChanged { drag in
+                floatPosition = CGSize(width: drag.location.x + w/2 - 20, height: drag.location.y)
+              })
+            compactTools(.horizontal)
+          }.frame(width: w).background(compactBar, in: Capsule()).shadow(radius: 5)
+            .position(x: min(geo.size.width-w/2, max(w/2, floatPosition == .zero ? geo.size.width/2 : floatPosition.width)),
+                      y: min(geo.size.height-44, max(44, floatPosition == .zero ? geo.size.height-100 : floatPosition.height)))
+        }.coordinateSpace(name: "palette")
+      }
     }
     .onGeometryChange(for: CGFloat.self) {
       $0.safeAreaInsets.top
@@ -160,7 +179,7 @@ extension Desk {
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
             icon("xmark", "Tab schließen") { m.tabs.removeAll { $0 == id } }
-          }
+          }.draggable("tab:" + id.uuidString).dropDestination(for: String.self) { values, _ in return tabDrop(id, values) }
         }
       }
       row(
@@ -218,17 +237,17 @@ extension Desk {
   var compactMore: some View {
     Menu {
       if !m.privacy {
-        Button {
+        if personal.options.courses { Button {
           m.finishInline()
           courses = true
         } label: {
           Label("Kurse", systemImage: "person.2")
-        }
+        } }
         Button {
           m.finishInline()
           syncing = true
         } label: {
-          Label("Abgleich …", systemImage: "arrow.triangle.2.circlepath")
+          Label("Synchronisation …", systemImage: "arrow.triangle.2.circlepath")
         }
         Button {
           openAccount()
@@ -269,11 +288,11 @@ extension Desk {
           Label("Archiv …", systemImage: "archivebox")
         }
       }
-      Button {
+      if personal.options.cards { Button {
         m.study = true
       } label: {
         Label("Lernkarten", systemImage: "rectangle.stack")
-      }
+      } }
       Divider()
       Button {
         m.prompt("Schlagwörter", m.page.tags ?? "") { str in m.edit { $0.tags = str } }
@@ -316,7 +335,7 @@ extension Desk {
     } label: {
       namedLabel("ellipsis.circle", "Mehr")
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-      .help("Mehr").accessibilityLabel("Mehr")
+      .help("Weitere Funktionen").accessibilityLabel("Weitere Funktionen")
 
   }
 
@@ -325,22 +344,16 @@ extension Desk {
   func compactTools(_ axis: Axis) -> some View {
     let layout =
       axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 2))
+    let extent = CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 28 : 4))
     return ScrollView(axis == .vertical ? .vertical : .horizontal, showsIndicators: false) {
       layout {
-        ForEach([Tool.select, .lasso, .hand], id: \.self) { compactTool($0) }
-        compactTool(.pen, .pen, also: [.felt])
-        compactTool(.marker, .pen)
-        compactTool(.erase, .erase)
-        compactTool(.text, .text)
-        if showShapes { shapeMenu }
-        if showInsert { insertMenu }
-        if showLaser { compactTool(.laser) }
+        personalTools
         if m.focusMode || m.privacy || narrow { compactUndo }
         PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
           .help("Stiftfarbe")
       }.padding(2)
     }.scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
-      .frame(width: axis == .vertical ? 48 : nil, height: axis == .horizontal ? 48 : nil)
+      .frame(width: axis == .vertical ? max(48, extent) : nil, height: axis == .horizontal ? max(48, extent) : nil)
       .background(compactBar)
   }
   // Tapping the active tool opens its settings.
@@ -356,7 +369,10 @@ extension Desk {
         m.chooseTool(t)
       }
     } label: {
-      toolFace(t.icon, active)
+      VStack(spacing: 0) {
+        toolFace(t.icon, active)
+        if personal.options.bar.labels { Text(t.rawValue).font(.caption2).lineLimit(1).minimumScaleFactor(0.6).frame(width: 60) }
+      }
     }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
       .accessibilityAddTraits(active ? .isSelected : [])
     if let settings {
@@ -387,10 +403,11 @@ extension Desk {
     }
   }
   func toolFace(_ symbol: String, _ active: Bool) -> some View {
-    Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
+    let n = CGFloat(personal.options.bar.size)
+    return Image(systemName: symbol).font(.system(size: n * 0.41, weight: .medium)).frame(width: n, height: n)
       .foregroundStyle(active ? Color.white : Color.primary)
       .background(
-        active ? Color(nsColor: NSColor(hex: design == "Aqua Klassik" ? "0069BC" : "007984")) : .clear,
+        active ? accent : .clear,
         in: RoundedRectangle(cornerRadius: 8)
       ).contentShape(Rectangle())
   }
@@ -576,7 +593,7 @@ extension Desk {
   var compactView: some View {
     VStack(alignment: .leading, spacing: 8) {
       // These leave the popover. It has to be gone before something else can appear.
-      row(m.privacy ? "Ansicht beenden" : "Klassenansicht", "eye") { leave { togglePrivacy() } }
+      row(m.privacy ? "Ansicht beenden" : "Präsentationsmodus", "eye") { leave { togglePrivacy() } }
       row(m.focusMode ? "Fokus beenden" : "Fokus", "rectangle.expand.vertical") {
         leave { m.toggleFocus() }
       }
@@ -586,7 +603,7 @@ extension Desk {
         }
         row("Präsentieren", "display") { leave { m.present() } }
       #endif
-      row("Unterrichtstimer", "timer") { leave { timerAsked = true } }
+      row("Timer", "timer") { leave { timerAsked = true } }
       row("Vorlesen", "speaker.wave.2") { leave { m.readAloud() } }
       row("Bereich vorlesen", "rectangle.dashed") { leave { m.pickReadingArea() } }
       row("Ganze Seite vorlesen", "doc.plaintext") { leave { m.readPage() } }
@@ -724,6 +741,7 @@ extension Desk {
         }
         if !m.privacy { saveIndicator(compact: true) }
         if m.privacy { curtainButton }
+        workspaceButtons
         GuideButton(topic: guideTopic)
         LessonClock(ask: $timerAsked)
         syncLight

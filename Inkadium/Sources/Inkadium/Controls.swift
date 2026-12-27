@@ -46,9 +46,9 @@ struct LessonClock: View {
             .monospacedDigit().foregroundStyle(left == 0 ? Color.red : Color.primary)
             .padding(.horizontal, ask == nil ? 0 : 8).frame(minHeight: ask == nil ? nil : 44)
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Unterrichtstimer").popover(isPresented: $configure) {
+        }.buttonStyle(.plain).help("Timer").popover(isPresented: $configure) {
           VStack(spacing: 14) {
-            Text("Unterrichtstimer").font(.headline)
+            Text("Timer").font(.headline)
             HStack {
               ForEach([1, 3, 5, 10, 15], id: \.self) { n in
                 Button("\(n) min") {

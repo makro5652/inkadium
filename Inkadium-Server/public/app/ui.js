@@ -1,3 +1,4 @@
+import * as W from "./workspace.js";
 // The frame around the sheet: top bar, tool row, notebooks, tree and floating bars.
 import { $, ask, btn, colorDot, colors, confirmed, drop, guard, h, icon, menu, say, toast } from "./dom.js";
 import * as S from "./store.js";
@@ -28,6 +29,7 @@ export function go(id) {
   const book = S.entries.get(id).book, other = state.page !== id;
   selection.clear();
   Object.assign(state, { book, page: id });
+  W.visit(id);
   board.last = { ...board.last, [book]: id };
   board.recent = [book, ...board.recent.filter((b) => b !== book)].slice(0, 5);
   T.keepPrefs();
@@ -327,17 +329,17 @@ function drawTop() {
   $(".tabsrow").replaceChildren(...[["Start", "home"], ["Einfügen", "plus"], ["Zeichnen", "pen"], ["Ansicht", "eye"]].map(([n, i]) => btn(i, n, () => T.set({ tab: n }), { text: n, on: board.tab === n, cls: "tab" })));
   const u = S.past.length > 0 || board.editor, r = S.future.length > 0;
   $(".topright").replaceChildren(
-    btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
-    btn("people", "Klassenansicht", () => privacy(true), { cls: "opt", disabled: !p }), btn("more", "Mehr", (e) => moreMenu(e.currentTarget), { text: "Mehr", cls: "named" }));
+    btn("home", "Startseite", W.home), btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
+    btn("people", "Präsentationsmodus", () => privacy(true), { cls: "opt", disabled: !p }), btn("more", "Weitere Funktionen", (e) => moreMenu(e.currentTarget), { text: "Mehr", cls: "named" }));
   const s = $(".saved");
   s.textContent = state.status;
   s.className = "saved" + (state.failed || state.warning ? " bad" : "");
-  s.title = state.warning || state.failed?.message || "Konto und Abgleich";
+  s.title = state.warning || state.failed?.message || "Konto und Synchronisation";
 }
 export function privacy(on) {
   T.finishEdit();
   selection.clear();
-  board.privacy = on;
+  if (on) $(".reference")?.remove(); board.privacy = on;
   if (!on) board.dark = false;
   T.refresh();
   V.redraw();
@@ -345,10 +347,10 @@ export function privacy(on) {
 function moreMenu(a) {
   const p = !!T.current(), off = { disabled: !p };
   menu(a, [
-    ["Suche", P.openSearch, { icon: "search" }], ["Übersicht", P.overview, { icon: "grid", disabled: !state.book }], ["Klassenansicht", () => privacy(true), { icon: "people", ...off }], ["Klassenansicht in eigenem Tab", () => window.open("/app/#klasse", "notizwerk-klasse"), { icon: "screen", ...off }], ["Kurse", () => location.assign("/"), { icon: "home" }], "-",
+    ["Startseite", W.home], ["Befehlssuche", W.commands], ["Suche", P.openSearch, { icon: "search" }], ["Übersicht", P.overview, { icon: "grid", disabled: !state.book }], ["Präsentationsmodus", () => privacy(true), { icon: "people", ...off }], ["Präsentationsmodus in eigenem Tab", () => window.open("/app/#klasse", "notizwerk-klasse"), { icon: "screen", ...off }], W.visible("courses") && ["Kurse", () => location.assign("/"), { icon: "home" }], "-",
     ["Exportieren", [["Seite als PDF", () => P.exportPDF(), off], ["Heft als PDF", () => P.exportPDF(true), off], ["Seite als Bild", P.exportPNG, off], ["Text der Seite", P.exportText, off]]],
     ["Drucken", [["Diese Seite", () => P.print(), off], ["Ganzes Heft", () => P.print(true), off]]], "-",
-    ["Vorlagen …", () => P.templates(a), { icon: "copy", ...off }], ["Versionen …", () => P.versions(a), { icon: "clock", ...off }], ["Archiv …", P.openArchive, { icon: "archive" }], ["Lernkarten", P.study, { icon: "cards", disabled: !state.book }], "-",
+    ["Vorlagen …", () => P.templates(a), { icon: "copy", ...off }], ["Versionen …", () => P.versions(a), { icon: "clock", ...off }], ["Archiv …", P.openArchive, { icon: "archive" }], W.visible("cards") && ["Lernkarten", P.study, { icon: "cards", disabled: !state.book }], "-",
     ["Werkzeugleiste anpassen", [
       ...["Formen", "Einfügen", "Laser"].map((name) => {
         const visible = !board.hiddenTools.includes(name);
@@ -356,7 +358,7 @@ function moreMenu(a) {
       }),
       "-", ["Zurücksetzen", () => T.set({ hiddenTools: [] })],
     ]],
-    ["Unterrichtstimer", () => timerMenu(a), { icon: "timer" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Abgleich", () => P.account(signOut), { icon: "sync" }],
+    ["Timer", () => timerMenu(a), { icon: "timer" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Synchronisation", () => P.account(signOut), { icon: "sync" }],
   ]);
 }
 const line = () => h("hr");
@@ -428,11 +430,11 @@ let toolKey = "";
 function drawTools() {
   const box = $(".tools"), s = board.tab === "Start" ? looks() : 0, p = T.current();
   // Rebuilding under the pointer would break sliders and focus.
-  const key = JSON.stringify([board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
+  const key = JSON.stringify([W.revision(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
   if (key === toolKey) return;
   toolKey = key;
   const at = [...box.children].indexOf(document.activeElement), left = box.scrollLeft;
-  box.replaceChildren(...rows[board.tab]().flat(9).filter(Boolean));
+  box.replaceChildren(...W.customize(rows[board.tab]().flat(9).filter(Boolean)));
   box.scrollLeft = left;
   if (at >= 0) box.children[at]?.focus({ preventScroll: true });
 }
@@ -473,7 +475,7 @@ function drawFloat() {
     }),
     btn("rotl", "Nach links drehen", () => T.turn(-Math.PI / 2)), btn("rotr", "Nach rechts drehen", () => T.turn(Math.PI / 2)),
     drop("Transformieren", () => [["Horizontal spiegeln", () => T.flip(false)], ["Vertikal spiegeln", () => T.flip(true)], ["Originalform", T.straighten], one && g.isMedia(one) && ["Zuschneiden …", () => I.crop(one), { icon: "crop" }], ["Als Sticker sichern …", I.saveSticker, { icon: "smile" }]]),
-    btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt in Klassenansicht und PDF", T.hide),
+    btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt im Präsentationsmodus und PDF", T.hide),
     drop("Anordnen", () => [["Ganz nach vorn", () => T.order("front")], ["Eine Ebene nach vorn", () => T.order("up")], ["Eine Ebene nach hinten", () => T.order("down")], ["Ganz nach hinten", () => T.order("back")], "-", list.length > 1 && !all && ["Gruppieren", T.group], list.some((t) => t.group) && ["Gruppe lösen", T.ungroup], list.length > 1 && ["Ausrichten", T.arrangements.map((n) => [n, () => T.arrange(n)])], ["Ebene", T.layers().map((n) => [n, () => T.changeItems(T.selected(), (t) => ({ ...t, layer: n })), { checked: list.every((t) => (t.layer ?? "Notizen") === n) }])]]),
     btn("trash", "Löschen", T.removeSelected, { cls: "danger" })));
 }
@@ -494,7 +496,7 @@ function drawChip() {
 // MARK: Timer
 
 let ends = 0, ticking;
-const timerMenu = (a) => menu(a, ["Unterrichtstimer", ...[1, 3, 5, 10, 15].map((m) => [m === 1 ? "1 Minute" : m + " Minuten", () => runTimer(m)]), ends > 0 && ["Timer beenden", () => runTimer(0)]]);
+const timerMenu = (a) => menu(a, ["Timer", ...[1, 3, 5, 10, 15].map((m) => [m === 1 ? "1 Minute" : m + " Minuten", () => runTimer(m)]), ends > 0 && ["Timer beenden", () => runTimer(0)]]);
 function runTimer(m) {
   clearInterval(ticking);
   ends = m ? Date.now() + m * 60000 : 0;
@@ -555,7 +557,7 @@ export function build() {
   $(".find").addEventListener("input", (e) => ((query = e.target.value), T.refresh()));
   $(".bookfind").addEventListener("input", (e) => ((bookQuery = e.target.value), T.refresh()));
   $(".directory header").append(btn("close", "Heftauswahl schließen", () => ((directory = false), T.refresh())));
-  $(".directory footer").append(btn("plus", "Neues Heft", newBook, { text: "Neues Heft" }), btn("sync", "Konto und Abgleich", () => P.account(signOut), { text: "Abgleich …" }), btn("archive", "Archiv", P.openArchive, { text: "Archiv …" }));
+  $(".directory footer").append(btn("plus", "Neues Heft", newBook, { text: "Neues Heft" }), btn("sync", "Konto und Synchronisation", () => P.account(signOut), { text: "Synchronisation …" }), btn("archive", "Archiv", P.openArchive, { text: "Archiv …" }));
   $(".outline footer").append(btn("cards", "Lernkarten", P.study, { text: "Lernkarten" }), h("div", { class: "split" }, btn("plus", "Neue Seite", () => newPage(), { text: "Neue Seite" }), btn("down", "Papier der neuen Seite", (e) => menu(e.currentTarget, ["Neue Seite", ...["Endlos", "A4 Hoch", "A4 Quer"].map((n) => [n, () => newPage(place(), { paper: n })]), "-", ["Neuer Abschnitt", () => add("Abschnitt", holder())], ["Neuer Ordner", () => add("Ordner", holder())]]))));
   const zoom = say("100 %", { title: "Auf 100 % · lange drücken für die ganze Seite", "aria-label": "Zoom", onclick: () => (Date.now() - held > 500 && held ? V.fit() : V.zoomTo(1)), onpointerdown: () => (held = Date.now()) });
   let held = 0;
@@ -569,7 +571,7 @@ export function build() {
     btn("left", "Vorige Seite", () => neighbor(-1)),
     say("", { class: "pageCount", title: "Seitenübersicht", onclick: P.overview }),
     btn("right", "Nächste Seite", () => neighbor(1)),
-    btn("timer", "Unterrichtstimer", (e) => timerMenu(e.currentTarget), { cls: "lessonTime" }), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { onclick: () => (board.privacy ? privacy(false) : focus()) }));
+    btn("timer", "Timer", (e) => timerMenu(e.currentTarget), { cls: "lessonTime" }), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { onclick: () => (board.privacy ? privacy(false) : focus()) }));
   $(".blackout").addEventListener("click", () => ((board.dark = false), T.refresh()));
   V.hooks.moved = () => {
     drawChip();
