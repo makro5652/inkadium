@@ -119,8 +119,22 @@ class ScreenTest {
         touch(MotionEvent.TOOL_TYPE_FINGER, 400f to 1250f, 450f to 1290f, 500f to 1350f)
         val moved = items.first { it.id == before.id }
         assertTrue(moved.box.x > before.box.x + 20)
+        rule.onNodeWithContentDescription("Strecken und spiegeln").tap()
+        rule.onNodeWithText("Strecken oder stauchen").assertExists()
+        rule.onNodeWithText("Waagerecht spiegeln").tap()
+        assertEquals(-moved.sx, items.first { it.id == before.id }.sx, 1e-9)
+        shot("05-strecken")
         rule.onNodeWithContentDescription("Löschen").tap()
         assertEquals(6, items.size)
+
+        // In front of a class: nothing private, no tools.
+        rule.onNodeWithContentDescription("Weitere Funktionen").tap()
+        rule.onNodeWithText("Präsentationsmodus").tap()
+        rule.onNodeWithContentDescription("Laserpointer").tap()
+        touch(MotionEvent.TOOL_TYPE_FINGER, *wave(800f))
+        assertEquals(6, items.size)
+        shot("07-praesentation")
+        rule.onNodeWithContentDescription("Präsentation beenden").tap()
 
         rule.onNodeWithContentDescription("Einfügen").tap()
         shot("06-einfuegen")

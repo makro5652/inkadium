@@ -115,6 +115,22 @@ extension Board {
     guard degrees.isFinite, abs(degrees) < 1e6 else { return }
     changeSelected { $0 = $0.around(pivot, by: degrees * .pi / 180) }
   }
+  // Changes one side of the only selected object, the other side stays. The middle keeps its place.
+  func askStretch(wide: Bool) {
+    prompt(wide ? "Breite in Prozent · Höhe bleibt" : "Höhe in Prozent · Breite bleibt", "100") {
+      [weak self] text in
+      let plain = text.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "%", with: "")
+      guard let self, let p = Double(plain.trimmingCharacters(in: .whitespaces)), p.isFinite else { return }
+      self.stretch(wide: wide, by: p / 100)
+    }
+  }
+  func stretch(wide: Bool, by factor: Double) {
+    let f = min(50, max(0.02, factor))
+    guard selected.count == 1, factor > 0 else { return }
+    changeSelected { t in
+      if wide { t.sx = (t.sx ?? 1) * f } else { t.sy = (t.sy ?? 1) * f }
+    }
+  }
   func flip(_ horizontal: Bool) {
     let p = selected.reduce(CGRect.null) { $0.union($1.bounds) }.center
     changeSelected { t in

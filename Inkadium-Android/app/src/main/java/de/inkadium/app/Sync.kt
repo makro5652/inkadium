@@ -25,6 +25,8 @@ class Sync(context: Context, private val store: Store, private val api: Api) {
     /** A short note for the person. */
     var note: (String) -> Unit = {}
 
+    /** Checks what else has to be sent before signing out, and returns how to tidy up. */
+    var leaves: () -> () -> Unit = { {} }
     private fun tell(s: State, text: String = "") { main.post { told(s, text) } }
     fun shown(on: Boolean) { visible = on; soon(0) }
     @Synchronized fun soon(after: Long = 1200) {
@@ -161,7 +163,9 @@ class Sync(context: Context, private val store: Store, private val api: Api) {
     fun signOut() {
         round()
         if (store.unsaved()) throw IOException("Es ist noch nicht alles abgeglichen. Bitte mit Verbindung erneut abmelden.")
+        val tidy = leaves()
         api.signOut()
+        tidy()
         store.leave()
         tell(State.Local)
     }

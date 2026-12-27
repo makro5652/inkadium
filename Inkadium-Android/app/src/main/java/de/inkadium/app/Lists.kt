@@ -129,6 +129,7 @@ fun LibraryScreen(core: Core, bar: SnackbarHostState) {
     }
     Scaffold(
         topBar = { Bar(core, "Meine Hefte", false) {
+            if (core.api.signedIn) IconButton({ core.go(Place.Courses) }) { Icon(Icons.Default.School, "Kurse") }
             IconButton({ core.go(Place.Search) }) { Icon(Icons.Default.Search, "Suchen") }
             IconButton({ core.go(Place.Archive) }) { Icon(Icons.Default.Archive, "Archiv") }
             SyncSign(core)
@@ -195,6 +196,7 @@ private fun NodeMenu(core: Core, book: String, id: String, open: Boolean, close:
             line("Nach unten", Icons.Default.ArrowDownward) { store.shift(id, 1) }
             line("Verschieben", Icons.Default.DriveFileMove) { dialog = "ort" }
         }
+        if (whole) line("Lernkarten", Icons.Default.Style) { core.go(Place.Cards(id)) }
         if (whole && store.book(id)?.born == 0L && core.api.signedIn) line("Mit Mac und iPad abgleichen", Icons.Default.Sync) { core.link(id) }
         line("Löschen", Icons.Default.Delete) { dialog = "weg" }
     }
@@ -235,7 +237,7 @@ fun PagesScreen(core: Core, bar: SnackbarHostState, book: String) {
     val store = core.store
     if (store.entry(book) == null) { LaunchedEffect(Unit) { core.back() }; return }
     val tree = store.tree(book)
-    val closed = remember { mutableStateMapOf<String, Boolean>() }
+    val closed = core.folded
     var menu by remember { mutableStateOf("") }
     val rows = buildList {
         var n = 0
@@ -253,7 +255,7 @@ fun PagesScreen(core: Core, bar: SnackbarHostState, book: String) {
         LazyColumn(Modifier.fillMaxSize().padding(inside), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (rows.isEmpty()) item { Text("Dieses Heft ist noch leer.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(rows, { it.id }) { r ->
-                val open = { if (r.page) core.go(Place.Sheet(r.id)) else closed[r.id] = closed[r.id] != true }
+                val open = { if (r.page) core.go(Place.Sheet(r.id)) else core.fold(r.id) }
                 Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = r.id }, onClick = open).padding(start = (16 + 16 * r.depth.coerceAtMost(6)).dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (r.page) {
                         Thumb(core, r.id, Modifier.size(66.dp, 84.dp))

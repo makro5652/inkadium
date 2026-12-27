@@ -140,6 +140,12 @@ export function flip(vertical) {
     return { ...n, angle: -(t.angle ?? 0), ...(vertical ? { sy: -(t.sy ?? 1) } : { sx: -(t.sx ?? 1) }) };
   });
 }
+/** One side of the only selected object, the other side and the middle stay. */
+export function stretch(wide, factor) {
+  const list = selected(), f = Math.min(50, Math.max(0.02, factor));
+  if (list.length !== 1 || !(factor > 0)) return;
+  changeItems(list, (t) => ({ ...t, ...(wide ? { sx: (t.sx ?? 1) * f } : { sy: (t.sy ?? 1) * f }) }));
+}
 export const straighten = () => changeItems(selected(), ({ angle, sx, sy, ...t }) => t);
 export const group = () => {
   const id = uid();

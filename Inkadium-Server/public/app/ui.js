@@ -495,10 +495,17 @@ function drawFloat() {
       if (plain.length) T.changeItems(plain, (t) => ({ ...t, ink: { ...t.ink, color: c } }), words.length > 0);
     }),
     btn("rotl", "Nach links drehen", () => T.turn(-Math.PI / 2)), btn("rotr", "Nach rechts drehen", () => T.turn(Math.PI / 2)),
+    one?.kind === "Bild" && say("Zuschneiden", { onclick: () => I.crop(one) }),
+    one && drop("Strecken", () => [["Breite ändern …", () => askStretch(true)], ["Höhe ändern …", () => askStretch(false)], "-", ["Breiter", () => T.stretch(true, 1.1)], ["Schmaler", () => T.stretch(true, 1 / 1.1)], ["Höher", () => T.stretch(false, 1.1)], ["Flacher", () => T.stretch(false, 1 / 1.1)]]),
     drop("Transformieren", () => [["Horizontal spiegeln", () => T.flip(false)], ["Vertikal spiegeln", () => T.flip(true)], ["Originalform", T.straighten], one && g.isMedia(one) && ["Zuschneiden …", () => I.crop(one), { icon: "crop" }], ["Als Sticker sichern …", I.saveSticker, { icon: "smile" }]]),
     btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt im Präsentationsmodus und PDF", T.hide),
     drop("Anordnen", () => [["Ganz nach vorn", () => T.order("front")], ["Eine Ebene nach vorn", () => T.order("up")], ["Eine Ebene nach hinten", () => T.order("down")], ["Ganz nach hinten", () => T.order("back")], "-", list.length > 1 && !all && ["Gruppieren", T.group], list.some((t) => t.group) && ["Gruppe lösen", T.ungroup], list.length > 1 && ["Ausrichten", T.arrangements.map((n) => [n, () => T.arrange(n)])], ["Ebene", T.layers().map((n) => [n, () => T.changeItems(T.selected(), (t) => ({ ...t, layer: n })), { checked: list.every((t) => (t.layer ?? "Notizen") === n) }])]]),
     btn("trash", "Löschen", T.removeSelected, { cls: "danger" })));
+}
+async function askStretch(wide) {
+  const v = await ask(wide ? "Breite in Prozent" : "Höhe in Prozent", "100", { hint: "100 ist die jetzige Größe. " + (wide ? "Die Höhe" : "Die Breite") + " bleibt gleich. Auch die Griffe an den Seiten strecken und stauchen." });
+  const p = parseFloat((v ?? "").replace(",", "."));
+  if (p > 0) T.stretch(wide, p / 100);
 }
 function drawChip() {
   const l = state.book ? S.tree(state.book).treePages() : [], i = l.indexOf(state.page), chip = $(".chip");

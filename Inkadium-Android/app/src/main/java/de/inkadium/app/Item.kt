@@ -311,7 +311,7 @@ fun fragments(whole: Item, point: Pt, radius: Double): List<Item> {
 
 /** The frame around selected objects, with grips. */
 class Frame(items: List<Item>, zoom: Double) {
-    enum class Grip { Move, Rotate, Corner, Width }
+    enum class Grip { Move, Rotate, Corner, Edge }
     class Hold(val grip: Grip, val i: Int = 0)
     private val one = items.singleOrNull()
     val angle = one?.angle ?: 0.0
@@ -319,7 +319,8 @@ class Frame(items: List<Item>, zoom: Double) {
     val turn: Turn
     val corners: List<Pt>
     val knob: Pt
-    val side: Pt
+    /** Top, right, bottom, left. Only one object can be stretched. */
+    val edges: List<Pt>
 
     init {
         val r = if (one != null) one.box.middle.let { m -> Box(m.x - one.box.w * abs(one.sx) / 2, m.y - one.box.h * abs(one.sy) / 2, one.box.w * abs(one.sx), one.box.h * abs(one.sy)) }
@@ -331,7 +332,7 @@ class Frame(items: List<Item>, zoom: Double) {
         turn = Turn(co, si, -si, co, m.x - co * m.x + si * m.y, m.y - si * m.x - co * m.y)
         corners = listOf(Pt(rect.x, rect.y), Pt(rect.r, rect.y), Pt(rect.r, rect.b), Pt(rect.x, rect.b))
         knob = Pt(m.x, rect.y - 34 / zoom)
-        side = Pt(rect.r, m.y)
+        edges = if (one == null) emptyList() else listOf(Pt(m.x, rect.y), Pt(rect.r, m.y), Pt(m.x, rect.b), Pt(rect.x, m.y))
     }
     val text get() = one?.isText == true
 
@@ -340,9 +341,11 @@ class Frame(items: List<Item>, zoom: Double) {
         val reach = 24 / zoom
         if (dist(p, knob) <= reach) return Hold(Grip.Rotate)
         val inner = min(reach, max(10 / zoom, min(rect.w, rect.h) / 3))
-        if (text && dist(p, side) <= inner) return Hold(Grip.Width)
+        val e = edges.indices.minByOrNull { dist(p, edges[it]) }
         val i = corners.indices.minBy { dist(p, corners[it]) }
-        if (dist(p, corners[i]) <= (if (rect.has(p)) inner else reach)) return Hold(Grip.Corner, i)
+        val near = if (rect.has(p)) inner else reach
+        if (e != null && dist(p, edges[e]) <= near && dist(p, edges[e]) < dist(p, corners[i])) return Hold(Grip.Edge, e)
+        if (dist(p, corners[i]) <= near) return Hold(Grip.Corner, i)
         return if (rect.has(p)) Hold(Grip.Move) else null
     }
     fun target(t: Item, hold: Hold, a: Pt, b: Pt): Item = when (hold.grip) {
@@ -361,9 +364,16 @@ class Frame(items: List<Item>, zoom: Double) {
             val (dx, dy) = a.x - q.x to a.y - q.y
             t.around(q, 0.0, (((b.x - q.x) * dx + (b.y - q.y) * dy) / max(1e-4, dx * dx + dy * dy)).coerceIn(0.02, 50.0))
         }
-        Grip.Width -> {
+        Grip.Edge -> if (text && hold.i == 1) {
+            // The right side of a text sets its width, the text wraps anew.
             val (p, q) = turn.back().let { it(a) to it(b) }
             Texts.fitted(t.edit { put("textWidth", max(60.0, Math.round((t.textWidth ?: max(60.0, t.box.w)) + (q.x - p.x) / max(0.02, abs(t.sx))).toDouble())) })
+        } else {
+            val (p, q) = turn.back().let { it(a) to it(b) }
+            val from = edges[(hold.i + 2) % 4]
+            val m = rect.middle
+            if (hold.i % 2 == 0) ((q.y - from.y) / (p.y - from.y)).coerceIn(0.02, 50.0).let { f -> turn(Pt(m.x, from.y + (m.y - from.y) * f)).let { c -> t.moved(c.x - m.x, c.y - m.y).edit { put("sy", t.sy * f) } } }
+            else ((q.x - from.x) / (p.x - from.x)).coerceIn(0.02, 50.0).let { f -> turn(Pt(from.x + (m.x - from.x) * f, m.y)).let { c -> t.moved(c.x - m.x, c.y - m.y).edit { put("sx", t.sx * f) } } }
         }
     }
 }

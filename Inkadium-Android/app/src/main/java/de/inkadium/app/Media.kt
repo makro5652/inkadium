@@ -20,8 +20,11 @@ class Media(private val store: Store, private val sync: Sync) {
     private val failed = HashMap<String, Long>()
     private val broken = HashSet<String>()
     val listeners = mutableSetOf<() -> Unit>()
+    /** Pictures of an open course page. They never become files of a notebook. */
+    val pinned = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
 
     fun get(name: String, index: Int): Picture {
+        pinned[name]?.let { return Picture.Ready(it) }
         if (name.isEmpty()) return Picture.Missing
         val hash = store.hash(name) ?: return Picture.Missing
         val pdf = name.endsWith(".pdf", true)
@@ -42,6 +45,7 @@ class Media(private val store: Store, private val sync: Sync) {
     }
     /** For output: waits until the picture is there. */
     fun now(name: String, index: Int): Picture {
+        pinned[name]?.let { return Picture.Ready(it) }
         val hash = store.hash(name) ?: return Picture.Missing
         val pdf = name.endsWith(".pdf", true)
         val key = if (pdf) "$hash#$index" else hash

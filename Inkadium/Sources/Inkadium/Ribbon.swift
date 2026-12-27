@@ -364,6 +364,16 @@ extension Desk {
         if !m.selected.contains(where: { $0.kind == .frame }) {
           icon("rotate.left", "90° nach links") { m.rotateSelection(-90) }
           icon("rotate.right", "90° nach rechts") { m.rotateSelection(90) }
+          if m.selected.count == 1 {
+            Menu("Strecken") {
+              Button("Breite ändern …") { m.askStretch(wide: true) }
+              Button("Höhe ändern …") { m.askStretch(wide: false) }
+              Button("Breiter") { m.stretch(wide: true, by: 1.1) }
+              Button("Schmaler") { m.stretch(wide: true, by: 1 / 1.1) }
+              Button("Höher") { m.stretch(wide: false, by: 1.1) }
+              Button("Flacher") { m.stretch(wide: false, by: 1 / 1.1) }
+            }
+          }
           Menu("Transformieren") {
             Button("Um Winkel drehen …") {
               m.prompt("Drehung in Grad · relativ", "45") { s in

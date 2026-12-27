@@ -190,14 +190,8 @@ class Painter(private val pictures: (String, Int) -> Picture) {
             val (w, h) = b.width * z to b.height * z
             return c.drawBitmap(b, null, Box(t.box.x + (t.box.w - w) / 2, t.box.y + (t.box.h - h) / 2, w, h).f(), q)
         }
-        val crop = t.j.optJSONArray("crop")
         // The whole picture around the visible part.
-        val whole = if (crop == null) t.box else {
-            val v = DoubleArray(4) { crop.optJSONArray(it / 2)?.optDouble(it % 2) ?: if (it < 2) 0.0 else 1.0 }
-            val (w, h) = t.box.w / v[2] to t.box.h / v[3]
-            Box(t.box.x - v[0] * w, t.box.y - v[1] * h, w, h)
-        }
-        c.drawBitmap(b, null, whole.f(), q)
+        c.drawBitmap(b, null, t.whole.f(), q)
     }
     private fun unknown(c: Canvas, t: Item, text: String) {
         c.clipRect(t.box.f())
@@ -251,13 +245,32 @@ class Painter(private val pictures: (String, Int) -> Picture) {
         t.look = Outline(path)
         return path
     }
+    /** Keeps colour only where the paper takes it. The grain belongs to the place where the stroke began. */
+    private fun grain(c: Canvas, r: RectF, tile: Bitmap, unit: Double, at: Pt) = c.drawRect(r, pen(Paint.Style.FILL, 0xFF000000.toInt()).apply {
+        isFilterBitmap = true
+        shader = android.graphics.BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(unit.toFloat(), -unit.toFloat()); postTranslate(at.x.toFloat(), at.y.toFloat()) }) }
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    })
     private fun lines(c: Canvas, t: Item) {
         c.translate(t.box.x.toFloat(), t.box.y.toFloat())
         if (t.isBrush) {
-            for (coat in BrushLook.of(t).coats) c.drawPath(coat.path, pen(Paint.Style.FILL, if (coat.white) 0xFFFFFFFF.toInt() else rgb(t.ink.color)).apply {
-                if (!coat.white) shader = shade(t)
-                alpha = (255 * coat.alpha * t.ink.opacity).toInt()
-            })
+            val look = BrushLook.of(t)
+            // Coats that take away colour or let paper through need a layer of their own.
+            val whole = look.mottle > 0 || look.coats.any { it.lift }
+            val room = RectF(0f, 0f, t.box.w.toFloat(), t.box.h.toFloat()).apply { inset(-t.ink.width.toFloat(), -t.ink.width.toFloat()) }
+            if (whole) c.saveLayerAlpha(room, (255 * t.ink.opacity).toInt())
+            for (coat in look.coats) {
+                val alpha = (255 * coat.alpha * if (whole) 1.0 else t.ink.opacity).toInt()
+                if (coat.paper != null) c.saveLayerAlpha(room, alpha)
+                c.drawPath(coat.path, pen(Paint.Style.FILL, if (coat.white) 0xFFFFFFFF.toInt() else rgb(t.ink.color)).apply {
+                    if (!coat.white) shader = shade(t)
+                    if (coat.paper == null) this.alpha = alpha
+                    if (coat.lift) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                })
+                if (coat.paper != null) { grain(c, room, Grain.paper(coat.paper), look.grain, look.anchor); c.restore() }
+            }
+            if (look.mottle > 0) grain(c, room, Grain.pigment(look.mottle), 0.625, look.anchor)
+            if (whole) c.restore()
             return
         }
         val path = outline(t)

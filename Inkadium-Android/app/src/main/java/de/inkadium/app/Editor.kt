@@ -107,6 +107,19 @@ class Editor(val store: Store, val live: Live, private val say: (String) -> Unit
     }
     fun grouped(t: Item) = if (t.group == null) setOf(t.id) else page.items.filter { it.group == t.group && !it.locked }.map { it.id }.toSet()
 
+    // MARK: Form
+
+    /** Factors for width and height of one object. Its middle stays. */
+    fun stretch(w: Double, h: Double) = change(chosen.take(1)) { t -> t.edit { put("sx", t.sx * w).put("sy", t.sy * h) } }
+    fun flip(level: Boolean) {
+        val m = Box.hull(chosen)?.middle ?: return
+        change(chosen) { t ->
+            val c = t.box.middle
+            t.moved(if (level) 2 * (m.x - c.x) else 0.0, if (level) 0.0 else 2 * (m.y - c.y)).edit { put("angle", -t.angle); if (level) put("sx", -t.sx) else put("sy", -t.sy) }
+        }
+    }
+    fun straighten() = change(chosen) { it.edit { for (k in listOf("angle", "sx", "sy")) remove(k) } }
+
     // MARK: Text
 
     /** Writes a text back. A title gives the page its name. False if its look cannot be kept. */

@@ -34,6 +34,11 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     var open: (Item, Pt) -> Unit = { _, _ -> }
     var newText: (Pt) -> Unit = {}
     var zoomed: (Double) -> Unit = {}
+    /** Others are watching: private objects stay away and texts do not open. */
+    var guest = false
+        set(v) { if (field != v) { field = v; draw() } }
+    /** The finger points instead of drawing. */
+    var laser = false
 
     private val density = resources.displayMetrics.density.toDouble()
     private var at = View3(0.0, 0.0, 1.0)
@@ -57,12 +62,13 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     private var preview: Page? = null
     private var skip: Set<String> = emptySet()
 
+    private fun shown(p: Page) = if (!guest) p else p.with(p.items.filter { !it.hidden && it.kind != "Druckrahmen" })
     private fun draw() {
         invalidate()
         if (width == 0 || height == 0 || !isAttachedToWindow) return
         if (busy) { again = true; return }
         busy = true
-        val page = preview ?: editor.page
+        val page = shown(preview ?: editor.page)
         val v = at
         val left = skip
         val b = spare?.takeIf { it.width == width && it.height == height } ?: createBitmap(width, height)
@@ -103,7 +109,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         page.size?.let { c.clipRect(0f, 0f, it.x.toFloat(), it.y.toFloat()) }
         // What was added since the picture was drawn.
         shot?.let { s ->
-            val (old, now) = s.page.items to (preview ?: page).items
+            val (old, now) = s.page.items to shown(preview ?: page).items
             if (now !== old && now.size > old.size && old.indices.all { now[it] === old[it] }) for (i in old.size until now.size) if (now[i].id !in skip) above.item(c, now[i])
         }
         act?.items()?.forEach { above.item(c, it) }
@@ -125,7 +131,13 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val blue = 0xFF087FE8.toInt()
         c.drawRect(f.rect.f(), pen(Paint.Style.STROKE, blue))
         c.drawLine(f.knob.x.toFloat(), f.knob.y.toFloat(), f.knob.x.toFloat(), f.rect.y.toFloat(), mark)
-        for (p in f.corners + if (f.text) listOf(f.side) else emptyList()) {
+        for (p in f.edges) {
+            val s = 5 / z
+            val r = Box(p.x - s, p.y - s, 2 * s, 2 * s).f()
+            c.drawRect(r, pen(Paint.Style.FILL, -1))
+            c.drawRect(r, pen(Paint.Style.STROKE, blue))
+        }
+        for (p in f.corners) {
             c.drawCircle(p.x.toFloat(), p.y.toFloat(), (6 / z).toFloat(), pen(Paint.Style.FILL, -1))
             c.drawCircle(p.x.toFloat(), p.y.toFloat(), (6 / z).toFloat(), pen(Paint.Style.STROKE, blue))
         }
@@ -205,7 +217,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
-            val t = editor.page.hit(p, 8 / (at.z / density)) { it.kind in opens }
+            val t = editor.page.hit(p, 8 / (at.z / density)) { it.kind in opens && !(guest && (it.hidden || it.kind == "Text" || it.kind == "Tabelle")) }
             if (t != null) open(t, p) else fit()
             return true
         }
@@ -213,7 +225,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
             // Links and sounds answer to one tap, also below other objects.
-            editor.page.hit(p, 0.0) { it.kind in setOf("Link", "Audio", "Datei") }?.let { open(it, p) }
+            editor.page.hit(p, 0.0) { it.kind in setOf("Link", "Audio", "Datei") && !(guest && it.hidden) }?.let { open(it, p) }
             return true
         }
     })
@@ -295,7 +307,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val id = e.getPointerId(i)
         val p = toPage(e.getX(i), e.getY(i))
         val tool = editor.tool
-        act = if (tool == Tool.Hand && !rub || !pen && editor.penOnly && tool in setOf(Tool.Pen, Tool.Eraser)) Panning(id, e.getX(i), e.getY(i))
+        act = if (laser) Pointing(id, p) else if (tool == Tool.Hand && !rub || !pen && editor.penOnly && tool in setOf(Tool.Pen, Tool.Eraser)) Panning(id, e.getX(i), e.getY(i))
         else if (editor.page.readOnly != null) Panning(id, e.getX(i), e.getY(i))
         else if (rub) Rubbing(id, p)
         else when (tool) {
@@ -309,6 +321,14 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     }
     private inner class Panning(id: Int, private var x: Float, private var y: Float) : Act(id) {
         override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) { pan((x - this.x).toDouble(), (y - this.y).toDouble()); this.x = x; this.y = y }
+    }
+    private inner class Pointing(id: Int, var p: Pt) : Act(id) {
+        override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) { this.p = p }
+        override fun paint(c: Canvas) {
+            val z = at.z / density
+            c.drawCircle(p.x.toFloat(), p.y.toFloat(), (14 / z).toFloat(), mark.apply { style = Paint.Style.FILL; color = 0x55FF2020 })
+            c.drawCircle(p.x.toFloat(), p.y.toFloat(), (6 / z).toFloat(), mark.apply { color = 0xFFFF2020.toInt() })
+        }
     }
     private inner class Tapping(id: Int, val p: Pt, val x: Float, val y: Float) : Act(id) {
         var far = false
@@ -326,20 +346,36 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val widths = mutableListOf(width(force ?: 1f))
         val ink = pen.ink()
         private var made: Item? = null
+        /** A clean shape once the pen rests at the end of a stroke. It then follows the pen. */
+        private var shape: Item? = null
+        private var held = start
+        private var calm = start
+        private var now = start
+        private val rest = Runnable {
+            if (act !== this || shape != null) return@Runnable
+            shape = Shapes.found(item())
+            held = now
+            if (shape != null) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); invalidate() }
+        }
+        private fun wait(on: Boolean) { removeCallbacks(rest); if (on && pen.kind == "Stift") postDelayed(rest, 600) }
         fun width(f: Float) = (f * 1.5 + 0.15).coerceIn(0.2, 1.65)
         fun item() = made ?: run {
             val one = points.size == 1
             Item.path(pen.kind, if (one) listOf(points[0], Pt(points[0].x + 0.01, points[0].y)) else points, ink, if (!pressed) null else if (one) listOf(widths[0], widths[0]) else widths).also { made = it }
         }
-        override fun items() = listOf(item())
+        override fun items() = listOf(shape?.let { if (dist(held, now) * at.z / density < 8) it else Shapes.stretched(it, held, now) } ?: item())
+        override fun cancel() = wait(false)
         override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) {
+            now = p
+            if (shape != null) return
+            if (dist(p, calm) * at.z / density > 4) { calm = p; wait(true) }
             if (dist(p, points.last()) * at.z / density < 0.7) return
             points += p
             val n = e.findPointerIndex(id)
             widths += width(if (h < 0) e.getPressure(n) else e.getHistoricalPressure(n, h))
             made = null
         }
-        override fun end() = editor.add(listOf(item()))
+        override fun end() { wait(false); editor.add(items()) }
     }
     private inner class Shaping(id: Int, val a: Pt) : Act(id) {
         var b = a

@@ -158,6 +158,130 @@ class CoreTest {
             assertFalse(r.toString(), r.getJSONArray("results").getJSONObject(0).optBoolean("conflict"))
         }
     }
+    @Test fun picturesAreCutAndStretched() {
+        val t = Item.make("Bild", Box(100.0, 100.0, 200.0, 100.0)) { put("sx", 2.0).put("angle", 0.5) }
+        val c = t.cropped(Box(0.5, 0.0, 0.5, 0.5))
+        assertEquals(100.0, c.box.w, 0.01); assertEquals(50.0, c.box.h, 0.01)
+        // What stays visible keeps its place.
+        val (a, b) = t.turn(Pt(250.0, 125.0)) to c.turn(c.box.middle)
+        assertEquals(a.x, b.x, 0.01); assertEquals(a.y, b.y, 0.01)
+        val whole = c.cropped(Box(0.0, 0.0, 1.0, 1.0))
+        assertTrue(whole.j.isNull("crop")); assertEquals(100.0, whole.box.x, 0.01); assertEquals(200.0, whole.box.w, 0.01)
+        // The right grip pulls only the width, the left side stays.
+        val r = Item.make("Bild", Box(100.0, 100.0, 200.0, 100.0))
+        val f = Frame(listOf(r), 1.0)
+        val e = f.edges[1]
+        assertEquals(Frame.Grip.Edge, f.grip(e, 1.0)!!.grip)
+        val n = f.target(r, Frame.Hold(Frame.Grip.Edge, 1), e, Pt(e.x + f.rect.w, e.y))
+        assertEquals(2.0, n.sx, 0.01); assertEquals(1.0, n.sy, 0.0); assertEquals(100.0, n.bounds.x, 4.0)
+        assertEquals(0.5, cropDrag(Box(0.0, 0.0, 1.0, 1.0), -1, 0, 0.5, 0.3).x, 1e-9)
+        assertEquals(0.05, cropDrag(Box(0.0, 0.0, 1.0, 1.0), 1, 0, -3.0, 0.0).w, 1e-9)
+    }
+    @Test fun restingMakesShapes() {
+        fun kind(vararg p: Pt) = Shapes.found(stroke(*p))
+        assertEquals("Linie", kind(Pt(0.0, 0.0), Pt(50.0, 0.5), Pt(100.0, 0.0), Pt(200.0, 0.0))!!.kind)
+        val circle = Array(40) { (it * Math.PI / 19.5).let { a -> Pt(200 + 80 * Math.cos(a), 200 + 80 * Math.sin(a)) } }
+        assertEquals("Ellipse", kind(*circle)!!.kind)
+        val corners = listOf(Pt(0.0, 0.0), Pt(200.0, 0.0), Pt(200.0, 100.0), Pt(0.0, 100.0), Pt(0.0, 0.0))
+        val frame = corners.zipWithNext().flatMap { (a, b) -> List(20) { Pt(a.x + (b.x - a.x) * it / 20, a.y + (b.y - a.y) * it / 20) } }.toTypedArray()
+        assertEquals(5, kind(*frame)!!.points.size)
+        assertNull(kind(*Array(60) { Pt(it * 5.0, 40 * Math.sin(it / 3.0)) }))
+    }
+    @Test fun foldedStaysFolded() {
+        Core(app, Plain).run { fold("a"); fold("b"); fold("b") }
+        assertEquals(setOf("a"), Core(app, Plain).folded.keys.toSet())
+    }
+    @Test fun cardsTemplatesVersions() {
+        val s = Core(app, Plain).store
+        val b = s.addBook("Heft")
+        s.addCard(b, "Na", "Natrium")
+        val (id, body) = s.cards(b).single()
+        s.putCard(b, id, body.with { put("card", getJSONObject("card").with { put("known", true) }) })
+        assertTrue(Store(app).cards(b).single().second.getJSONObject("card").getBoolean("known"))
+        val p = s.tree(b).all().single()
+        s.keep("Version", "Vorher", p)
+        s.keep("Vorlage", "Protokoll", p)
+        assertEquals(1, s.kept("Version", p).size); assertEquals(0, s.kept("Version", "x").size)
+        val n = s.unpack(s.kept("Vorlage", null).single(), b, p)
+        assertEquals(listOf(p, n), s.tree(b).all())
+        assertEquals("Protokoll", s.title(n))
+        s.putCard(b, id, null)
+        assertTrue(s.cards(b).isEmpty())
+    }
+    @Test fun coursesWithServer() {
+        assumeTrue(address != null)
+        val admin = Other()
+        admin.call("login", JSONObject().put("login", "admin").put("password", "nur-ein-test-1!"))
+        val tag = System.nanoTime().toString().takeLast(8)
+        fun person(role: String): Pair<Core, String> {
+            val login = role.take(3) + tag
+            val first = "erstes-Wort-77!"
+            admin.call("createUser", JSONObject().put("login", login).put("name", "Test $role").put("role", role).put("password", first))
+            val o = Other()
+            o.call("login", JSONObject().put("login", login).put("password", first))
+            o.call("password", JSONObject().put("current", first).put("password", first + "x"))
+            // Every person has a device of their own.
+            val own = object : android.content.ContextWrapper(app) {
+                override fun getSharedPreferences(n: String, m: Int) = app.getSharedPreferences(n + login, m)
+                override fun getFilesDir() = File(app.filesDir, login).apply { mkdirs() }
+            }
+            val api = Api(own, Plain)
+            val id = api.signIn(address!!, login, first + "x")
+            devices[role] = Courses(own, api)
+            return Core(app, Plain) to id
+        }
+        person("teacher")
+        val pupil = person("student").second
+        val (t, s) = devices.getValue("teacher") to devices.getValue("student")
+        assertTrue(t.staff); assertFalse(s.staff)
+        // The class is made in the browser.
+        val web = Other()
+        web.call("login", JSONObject().put("login", "tea$tag").put("password", "erstes-Wort-77!x"))
+        val course = web.call("createCourse", JSONObject().put("title", "Chemie $tag")).getString("id")
+        web.call("member", JSONObject().put("course", course).put("users", array(listOf(pupil))).put("add", true))
+        val painter = Painter { _, _ -> Picture.Missing }
+        val sheet = Sheets.make("X", "Säuren").with(listOf(stroke(Pt(50.0, 50.0), Pt(300.0, 50.0)), Item.make("Rechteck", Box(10.0, 1500.0, 50.0, 50.0))))
+        val node = t.handOut(course, sheet, painter)
+        assertEquals(1, t.distribute(node, true, emptyList(), emptyList(), System.currentTimeMillis() / 1000 + 86400, false).getInt("count"))
+        val task = s.course(course).getJSONArray("nodes").objects().first { it.text("area") == "student" && it.text("kind") == "page" }.getString("id")
+        assertEquals(1, s.list().single().getInt("waiting"))
+
+        // The pupil writes, saves, comes back to the same strokes and hands in.
+        val pictures = HashMap<String, Bitmap>()
+        val seeing = Painter { n, _ -> pictures[n]?.let { Picture.Ready(it) } ?: Picture.Missing }
+        var w = s.open(task).work
+        assertTrue(w.base.getJSONArray("pages").length() > 1)
+        val below = s.below(w.base) { n, b -> pictures[n] = b }
+        assertTrue(s.editable(w.base))
+        val mine = listOf(stroke(Pt(100.0, 200.0), Pt(400.0, 220.0)))
+        s.keep(task, Work(w.base, mine, w.answers, w.mark, true))
+        assertTrue(s.unsent())
+        w = s.send(w.base, below, mine, w.answers.map { "pH 3" }, seeing)
+        assertFalse(s.unsent())
+        s.open(task).let { o -> assertNull(o.other); assertEquals(1, o.work.items.size); assertEquals("pH 3", o.work.answers[0]); w = o.work }
+        w = s.send(w.base, below, mine, w.answers, seeing, true)
+        assertFalse(s.editable(s.open(task).work.base))
+
+        // The teacher corrects in red and gives it back.
+        var c = t.open(task).work
+        assertTrue(t.editable(c.base)); assertEquals("pH 3", c.answers[0])
+        val under = t.below(c.base) { n, b -> pictures[n] = b }
+        val red = listOf(stroke(Pt(100.0, 300.0), Pt(200.0, 300.0)))
+        c = t.send(c.base, under, red, c.answers, seeing)
+        assertEquals(1, t.open(task).work.items.size)
+        // A second change of the same correction.
+        c = t.send(t.open(task).work.base, under, red + red.map { it.moved(0.0, 30.0) }, c.answers, seeing)
+        t.review(c.base, "returned", "Bitte den pH-Wert begründen.")
+        val back = s.open(task).work
+        assertEquals("Bitte den pH-Wert begründen.", back.base.getString("feedback"))
+        assertTrue(s.editable(back.base))
+        assertTrue(s.below(back.base) { n, b -> pictures[n] = b }.any { it.asset.endsWith("-0-rot") })
+        // Changed elsewhere meanwhile: unsent strokes are kept and offered.
+        s.keep(task, Work(back.base, back.items + stroke(Pt(5.0, 5.0), Pt(50.0, 5.0)), back.answers, "0", true))
+        assertNotNull(s.open(task).other)
+        assertTrue(s.newPage(course, "Notiz").isNotEmpty())
+    }
+    private val devices = HashMap<String, Courses>()
     @Test fun syncWithServer() {
         assumeTrue(address != null)
         val core = Core(app, Plain)

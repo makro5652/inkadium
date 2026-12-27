@@ -49,6 +49,7 @@ class Store(context: Context) {
             db.execSQL("create table trash(id text primary key, at integer not null, kind text not null, title text not null, book text not null, body blob not null)")
         }
         override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+        override fun onOpen(db: SQLiteDatabase) { db.execSQL("create table if not exists kept(id text primary key, at integer not null, kind text not null, title text not null, book text not null, body blob not null)") }
     }
     private val db by lazy { helper.writableDatabase }
     private val main = Handler(Looper.getMainLooper())
@@ -137,13 +138,14 @@ class Store(context: Context) {
     fun commit(l: Live, change: (Page) -> Page) {
         l.ref.updateAndGet { change(it) }
         due?.cancel(false)
-        due = worker.schedule({ runCatching { flush() }; wanted() }, 600, TimeUnit.MILLISECONDS)
+        due = worker.schedule({ runCatching { flush() }; if (l === live) wanted() }, 600, TimeUnit.MILLISECONDS)
     }
-    @Synchronized fun flush() {
-        val l = live ?: return
+    @Synchronized fun flush() { live?.let(::settle) }
+    /** Also for a page that was left a moment ago. */
+    @Synchronized fun settle(l: Live) {
         val now = l.page
         if (now === l.saved) return
-        val e = entries[l.id] ?: return
+        val e = entries[l.id]?.takeIf { !it.gone && it.kind == "page" } ?: return
         // Older apps must not lose the place of a subpage.
         set(e.book, l.id, "page", now.json().put("v", if (now.j.isNull("parent")) 1 else 2))
         l.saved = now
@@ -293,6 +295,28 @@ class Store(context: Context) {
         sort(book, list.filter { it.getString("kind") == "page" || it.getString("kind") == "node" && it.getString("id") != book }.map { it.getString("id") })
         db.delete("trash", "id=?", arrayOf(t.id))
     }
+    // MARK: Cards, templates, versions
+
+    @Synchronized fun cards(book: String): List<Pair<String, JSONObject>> = entries.values.filter { it.book == book && it.kind == "card" && !it.gone }.sortedBy { it.id }.mapNotNull { e -> blob("entries", "body", e.id)?.let { e.id to it } }
+    fun putCard(book: String, id: String, body: JSONObject?) = change { set(book, id, "card", body) }
+    fun addCard(book: String, front: String, back: String) = newID().let { id -> putCard(book, id.low(), JSONObject().put("v", 1).put("card", JSONObject().put("id", id).put("book", "").put("front", front).put("back", back).put("known", false))) }
+    /** The last field of a kept page names the page it was taken from. */
+    fun keep(kind: String, name: String, page: String) = change {
+        db.insertOrThrow("kept", null, ContentValues().apply { put("id", newID()); put("at", System.currentTimeMillis()); put("kind", kind); put("title", name); put("book", page); put("body", zip(page(page)!!.json().toString())) })
+        if (kind == "Version") db.execSQL("delete from kept where kind='Version' and id not in (select id from kept where kind='Version' order by at desc limit 60)")
+    }
+    @Synchronized fun kept(kind: String, page: String?): List<Trash> = db.rawQuery("select id,at,kind,title,book from kept where kind=? and (? is null or book=?) order by at desc".replace("? is null or ", if (page == null) "1 or " else ""), arrayOf(kind, page ?: "")).use { c -> buildList { while (c.moveToNext()) add(Trash(c.getString(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4))) } }
+    fun dropKept(t: Trash) { synchronized(this) { db.delete("kept", "id=?", arrayOf(t.id)) }; hear() }
+    /** A kept page becomes a new one behind "after". */
+    fun unpack(t: Trash, book: String, after: String): String = change {
+        val home = tree(book).home(after)
+        val p = Page(blob("kept", "body", t.id)!!).edit { for (k in listOf("assignment", "course", "parent", "star")) remove(k); put("id", newID()); put("node", home.up()) }
+        // The own title of the page follows the name that was given.
+        val named = Sheets.renamed(p, t.title)
+        set(book, named.id, "page", named.json().put("v", 1))
+        sort(book, listOf(named.id), after = after)
+        named.id
+    }
     fun erase(t: Trash) { synchronized(this) { db.delete("trash", "id=?", arrayOf(t.id)) }; hear() }
 
     // MARK: Files
@@ -410,6 +434,7 @@ class Store(context: Context) {
         val used = HashSet<String>()
         for (e in entries.values.filter { it.kind == "page" && !it.gone }) blob("entries", "body", e.id)?.let { used += Page(it).media }
         for (t in archive()) blob("trash", "body", t.id)?.optJSONArray("entries")?.objects()?.filter { it.optString("kind") == "page" }?.forEach { used += Page(it.getJSONObject("body")).media }
+        for (t in kept("Vorlage", null) + kept("Version", null)) blob("kept", "body", t.id)?.let { used += Page(it).media }
         for (n in names.keys.filter { it !in used }) { names.remove(n); db.delete("names", "name=?", arrayOf(n)) }
         val keep = names.values.toSet()
         media.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }

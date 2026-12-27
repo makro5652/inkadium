@@ -28,6 +28,10 @@ sealed interface Place {
     data object Account : Place
     data object Archive : Place
     data object Search : Place
+    data class Cards(val book: String) : Place
+    data object Courses : Place
+    data class Course(val id: String) : Place
+    data class Work(val course: String, val page: String) : Place
 }
 
 /** Lives as long as the app and connects its parts. */
@@ -46,17 +50,30 @@ class Core(app: Application, safe: Safe = Vault) {
     var note by mutableStateOf<String?>(null)
     /** What a shortcut asked for. */
     var quick by mutableStateOf(false)
+    /** Presentation mode goes on from page to page. */
+    var showing by mutableStateOf(false)
+    /** What an open page has to save before the app is left. */
+    var leaving: (() -> Unit)? = null
+    val courses = Courses(app, api)
+    private val look = app.getSharedPreferences("ansicht", android.content.Context.MODE_PRIVATE)
+    /** What was folded or unfolded by hand. It stays that way, also after a restart. */
+    val folded = androidx.compose.runtime.mutableStateMapOf<String, Boolean>().apply { look.getStringSet("gefaltet", null)?.forEach { put(it, true) } }
+    fun fold(key: String) {
+        if (folded.remove(key) == null) folded[key] = true
+        look.edit().putStringSet("gefaltet", folded.keys.toSet()).apply()
+    }
 
     init {
         store.heard = { tick++ }
         store.wanted = { sync.soon() }
         sync.told = { s, text -> state = s; trouble = text }
         sync.note = ::say
+        sync.leaves = { if (courses.unsent()) throw java.io.IOException("Eine Kursseite ist noch nicht gesendet. Bitte öffne sie und sichere sie zuerst."); { courses.clear() } }
         if (!api.signedIn) state = Sync.State.Local
     }
     fun say(text: String) { note = text }
     fun go(p: Place) { if (path.last() != p) path += p }
-    fun back() { if (path.size > 1) path.removeAt(path.size - 1) }
+    fun back() { if (showing) { showing = false; return }; if (path.size > 1) path.removeAt(path.size - 1) }
     /** From page to page the way back leads to the list. */
     fun turn(page: String) { if (path.last() is Place.Sheet) path[path.size - 1] = Place.Sheet(page) else go(Place.Sheet(page)) }
 }
@@ -75,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); core.sync.shown(true) }
     override fun onStop() {
         core.sync.shown(false)
+        runCatching { core.leaving?.invoke() }.onFailure { core.say("Die letzte Änderung ließ sich nicht sichern.") }
         // Nothing drawn may get lost when the system ends the app.
         runCatching { core.store.flush() }.onFailure { core.say("Der Speicher ist voll. Die letzte Änderung wurde nicht gesichert.") }
         super.onStop()
@@ -98,7 +116,7 @@ fun Look(content: @Composable () -> Unit) {
 fun Root(core: Core) {
     val bar = androidx.compose.runtime.remember { SnackbarHostState() }
     LaunchedEffect(core.note) { core.note?.let { bar.showSnackbar(it); core.note = null } }
-    BackHandler(core.path.size > 1) { core.back() }
+    BackHandler(core.path.size > 1 || core.showing) { core.back() }
     when (val p = core.path.last()) {
         Place.Library -> LibraryScreen(core, bar)
         is Place.Pages -> PagesScreen(core, bar, p.book)
@@ -106,5 +124,9 @@ fun Root(core: Core) {
         Place.Account -> AccountScreen(core, bar)
         Place.Archive -> ArchiveScreen(core, bar)
         Place.Search -> SearchScreen(core, bar)
+        is Place.Cards -> CardsScreen(core, bar, p.book)
+        Place.Courses -> CoursesScreen(core, bar)
+        is Place.Course -> androidx.compose.runtime.key(p.id) { CourseScreen(core, bar, p.id) }
+        is Place.Work -> androidx.compose.runtime.key(p.page) { WorkScreen(core, bar, p.course, p.page) }
     }
 }

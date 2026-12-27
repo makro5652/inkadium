@@ -55,6 +55,8 @@ class Api(context: Context, private val safe: Safe = Vault) {
     val server: String get() = store.getString("server", null) ?: HOME
     val user: String? get() = store.getString("nutzer", null)
     val name: String get() = store.getString("name", null) ?: ""
+    /** "student" for pupils. Known after the first contact with the server. */
+    val role: String? get() = store.getString("rolle", null)
     val signedIn get() = user != null && token != null
 
     /** Signs in and links this device, so that no password is needed again. */
@@ -69,7 +71,7 @@ class Api(context: Context, private val safe: Safe = Vault) {
             it.getString("token")
         }
         token = access
-        store.edit().putString("server", origin).putString("nutzer", person.getString("id")).putString("name", person.optString("name")).putString("zugang", safe.close(access)).apply()
+        store.edit().putString("server", origin).putString("nutzer", person.getString("id")).putString("name", person.optString("name")).putString("rolle", person.optString("role")).putString("zugang", safe.close(access)).apply()
         return person.getString("id")
     }
     fun signOut() {
@@ -84,7 +86,7 @@ class Api(context: Context, private val safe: Safe = Vault) {
     private fun forget() {
         token = null
         session = null
-        store.edit().remove("nutzer").remove("name").remove("zugang").remove("geraet").apply()
+        store.edit().remove("nutzer").remove("name").remove("zugang").remove("geraet").remove("rolle").apply()
     }
 
     fun call(op: String, more: JSONObject.() -> Unit = {}): JSONObject = again { send(server, JSONObject().put("op", op).put("api", 2).apply(more)) }
@@ -96,7 +98,7 @@ class Api(context: Context, private val safe: Safe = Vault) {
     private fun resume() {
         val access = token ?: throw ServerError(401, "Bitte anmelden.")
         try {
-            send(server, JSONObject().put("op", "resume").put("api", 2).put("token", access))
+            send(server, JSONObject().put("op", "resume").put("api", 2).put("token", access)).obj("user")?.text("role")?.let { store.edit().putString("rolle", it).apply() }
         } catch (e: ServerError) {
             throw if (e.status == 401) ServerError(401, "Der Zugang dieses Geräts wurde beendet. Bitte neu anmelden.") else e
         }

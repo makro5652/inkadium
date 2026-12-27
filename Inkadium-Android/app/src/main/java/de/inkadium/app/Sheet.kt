@@ -69,6 +69,10 @@ private sealed interface Over {
     data object Link : Over
     data object Paper : Over
     data object Name : Over
+    class Crop(val item: Item) : Over
+    data object Stretch : Over
+    class Kept(val kind: String) : Over
+    data object Hand : Over
 }
 
 /** Plays the sound of a page, one at a time. */
@@ -77,7 +81,7 @@ private class Sound { var id by mutableStateOf<String?>(null); var player: Media
 @Composable
 fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     val live = remember { core.store.open(id) }
-    if (live == null) { LaunchedEffect(Unit) { core.say("Diese Seite gibt es nicht mehr."); core.back() }; return }
+    if (live == null) { LaunchedEffect(Unit) { core.showing = false; core.say("Diese Seite gibt es nicht mehr."); core.back() }; return }
     val editor = remember { Editor(core.store, live, core::say) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -85,9 +89,20 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     var over by remember { mutableStateOf<Over?>(null) }
     var more by remember { mutableStateOf(false) }
     val sound = remember { Sound() }
-    DisposableEffect(Unit) { onDispose { sound.stop(); core.store.flush() } }
+    val tape = remember { Recorder(context, core.store) }
+    fun keepTape(a: String?) = a?.let { editor.add(listOf(Item.make("Audio", around(sheet.spot(), 288.0, 56.0)) { put("asset", a).put("value", "Aufnahme " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, java.util.Locale.GERMANY).format(System.currentTimeMillis())) })) }
+    val record = rememberRecording(core) { sound.stop(); tape.start(core::say) }
+    DisposableEffect(Unit) {
+        val leave = { keepTape(tape.stopNow()); Unit }
+        core.leaving = leave
+        onDispose { runCatching(leave); core.leaving = null; sound.stop(); if (core.store.live !== live) core.store.settle(live); core.store.flush() }
+    }
+    val showing = core.showing
+    var dim by remember { mutableStateOf(false) }
+    ShowEffect(showing, tape.running)
+    LaunchedEffect(showing) { sheet.guest = showing; sheet.laser = false; editor.tool = Tool.Hand; editor.selection = emptySet(); editor.refresh() }
     // Something arrived from another device, or the page is gone.
-    LaunchedEffect(core.tick) { if (core.store.live !== live) { if (core.path.last() == Place.Sheet(id)) { core.say("Die Seite wurde auf einem anderen Gerät gelöscht oder verschoben."); core.back() } } else editor.refresh() }
+    LaunchedEffect(core.tick) { if (core.store.live !== live) { if (core.path.last() == Place.Sheet(id)) { core.showing = false; core.say("Die Seite wurde auf einem anderen Gerät gelöscht oder verschoben."); core.back() } } else editor.refresh() }
     editor.tick
     val book = core.store.entry(id)?.book ?: return
     val list = core.store.tree(book).all()
@@ -141,7 +156,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     Scaffold(
         snackbarHost = { SnackbarHost(bar) }, contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            if (!showing) Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(core::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
                     Column(Modifier.weight(1f).clickable(onClickLabel = "Seite umbenennen") { over = Over.Name }) {
@@ -158,6 +173,11 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
                             line("Nächste Seite", Icons.AutoMirrored.Filled.NavigateNext, n >= 0 && n < list.size - 1) { core.turn(list[n + 1]) }
                             line("Neue Seite dahinter", Icons.Default.NoteAdd) { core.turn(core.store.addPage(book, core.store.tree(book).home(id), null, editor.page.paper, editor.page.grid, id)) }
                             HorizontalDivider()
+                            line("Präsentationsmodus", Icons.Default.Slideshow) { core.showing = true }
+                            line("Vorlagen", Icons.Default.DashboardCustomize) { over = Over.Kept("Vorlage") }
+                            line("Versionen", Icons.Default.History) { over = Over.Kept("Version") }
+                            if (core.api.signedIn && core.courses.staff) line("In einem Kurs verteilen", Icons.Default.School) { over = Over.Hand }
+                            HorizontalDivider()
                             line("Ganze Breite", Icons.Default.FitScreen) { sheet.fit() }
                             line("Papier und Raster", Icons.Default.GridOn) { over = Over.Paper }
                             line("Objekte entsperren", Icons.Default.LockOpen) { editor.unlockAll() }
@@ -171,7 +191,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
                 }
             }
         },
-        bottomBar = { Tools(editor, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onFile = { files.launch(arrayOf("*/*")) }, onTerm = { over = Over.Term(null, sheet.spot()) }, onLink = { over = Over.Link }, onTable = {
+        bottomBar = { if (showing) ShowBar(core, sheet, editor, n, list, { dim = true }) else Tools(editor, onRecord = record, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onFile = { files.launch(arrayOf("*/*")) }, onTerm = { over = Over.Term(null, sheet.spot()) }, onLink = { over = Over.Link }, onTable = {
             val t = Item.make("Tabelle", Box(0.0, 0.0, 414.0, 102.0), Ink.base())
             editor.add(listOf(Grid.with(t, Grid.of(t).j).let { it.moved(sheet.spot().x - it.box.w / 2, sheet.spot().y - it.box.h / 2) }), true)
         }) },
@@ -179,8 +199,10 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         Box(Modifier.fillMaxSize().padding(inside).clip(RoundedCornerShape(0.dp))) {
             AndroidView({ sheet }, Modifier.fillMaxSize().semantics { contentDescription = "Seite ${editor.page.name}" })
             editor.page.readOnly?.let { Text(it, Modifier.fillMaxWidth().background(Color(0xFFFBE9C1)).padding(14.dp, 8.dp), color = Color(0xFF5C4300), style = MaterialTheme.typography.bodySmall) }
+            if (tape.running) Button({ tape.stop { a -> if (a == null) core.say("Es wurde nichts aufgenommen.") else keepTape(a) } }, Modifier.align(Alignment.BottomCenter).padding(12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Stop, null); Text("Aufnahme läuft · beenden") }
             sound.id?.let { FilledTonalButton(sound::stop, Modifier.align(Alignment.TopCenter).padding(8.dp)) { Icon(Icons.Default.Stop, null); Text("Aufnahme beenden") } }
-            if (editor.chosen.isNotEmpty()) SelectionBar(editor, Modifier.align(Alignment.TopCenter)) { t -> open(t, t.box.middle) }
+            if (editor.chosen.isNotEmpty() && !showing) SelectionBar(editor, Modifier.align(Alignment.TopCenter), { over = Over.Crop(it) }, { over = Over.Stretch }) { t -> open(t, t.box.middle) }
+            if (dim && showing) Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = "Wieder zeigen") { dim = false })
         }
     }
 
@@ -222,6 +244,10 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         }
         Over.Paper -> PaperDialog(editor, shut) { sheet.fit() }
         Over.Name -> if (editor.page.readOnly == null) Ask("Seite umbenennen", editor.page.name, close = shut) { name -> editor.edit { Sheets.renamed(it, name) } } else { core.say(editor.page.readOnly!!); shut() }
+        is Over.Crop -> CropDialog(core, o.item, shut) { part -> editor.change(listOf(o.item)) { it.cropped(part) } }
+        Over.Stretch -> StretchDialog(shut, editor::stretch)
+        is Over.Kept -> KeptDialog(core, o.kind, id, book, shut)
+        Over.Hand -> HandOutDialog(core, id, shut)
         null -> {}
     }
 }
@@ -242,8 +268,38 @@ private val eraser = ImageVector.Builder("Radierer", 24.dp, 24.dp, 24f, 24f).app
 }.build()
 private val penIcons = mapOf("Füller" to Icons.Default.HistoryEdu, "Kugelschreiber" to Icons.Default.Draw, "Bleistift" to Icons.Default.Create, "Pinsel" to Icons.Default.Brush, "Filzstift" to Icons.Default.BorderColor, "Textmarker" to Icons.Default.Highlight)
 
+/** The screen stays on, in front of a class nothing but the sheet is seen. */
 @Composable
-private fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, onFile: () -> Unit, onTerm: () -> Unit, onLink: () -> Unit, onTable: () -> Unit) {
+private fun ShowEffect(showing: Boolean, recording: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.context as? android.app.Activity)?.window
+    DisposableEffect(showing, recording) {
+        view.keepScreenOn = showing || recording
+        val bars = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        if (showing) { bars?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+        onDispose { view.keepScreenOn = false; bars?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
+}
+@Composable
+private fun ShowBar(core: Core, sheet: SheetView, editor: Editor, n: Int, list: List<String>, dark: () -> Unit) {
+    var laser by remember { mutableStateOf(false) }
+    fun take(t: Tool, light: Boolean = false) { editor.tool = t; laser = light; sheet.laser = light }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 4.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            IconButton({ core.turn(list[n - 1]) }, enabled = n > 0) { Icon(Icons.AutoMirrored.Filled.NavigateBefore, "Vorige Seite") }
+            Text("${n + 1} / ${list.size}")
+            IconButton({ core.turn(list[n + 1]) }, enabled = n >= 0 && n < list.size - 1) { Icon(Icons.AutoMirrored.Filled.NavigateNext, "Nächste Seite") }
+            Choice(Icons.Default.PanTool, "Ansehen", editor.tool == Tool.Hand && !laser) { take(Tool.Hand) }
+            Choice(Icons.Default.Adjust, "Laserpointer", laser) { take(Tool.Hand, true) }
+            Choice(Icons.Default.Draw, "Stift", editor.tool == Tool.Pen && !laser) { take(Tool.Pen) }
+            IconButton(dark) { Icon(Icons.Default.BrightnessLow, "Bild schwarz") }
+            IconButton({ core.showing = false }) { Icon(Icons.Default.Close, "Präsentation beenden") }
+        }
+    }
+}
+/** Without "onFile" only pictures can be inserted, as on course pages. */
+@Composable
+fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, onFile: (() -> Unit)? = null, onTerm: () -> Unit = {}, onLink: () -> Unit = {}, onTable: () -> Unit = {}, onRecord: () -> Unit = {}) {
     var add by remember { mutableStateOf(false) }
     var free by remember { mutableStateOf(false) }
     val pen = editor.pen
@@ -271,7 +327,7 @@ private fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, on
                     IconButton({ add = true }) { Icon(Icons.Default.AddCircleOutline, "Einfügen") }
                     DropdownMenu(add, { add = false }) {
                         val on = editor.page.readOnly == null
-                        for ((text, icon, run) in listOf(Triple("Foto aufnehmen", Icons.Default.PhotoCamera, onPhoto), Triple("Bild", Icons.Default.Image, onPicture), Triple("PDF oder Datei", Icons.Default.AttachFile, onFile), Triple("Tabelle", Icons.Default.TableChart, onTable), Triple("Formel", Icons.Default.Functions, onTerm), Triple("Link", Icons.Default.Link, onLink)))
+                        for ((text, icon, run) in listOf(Triple("Foto aufnehmen", Icons.Default.PhotoCamera, onPhoto), Triple("Bild", Icons.Default.Image, onPicture)) + if (onFile == null) emptyList() else listOf(Triple("Ton aufnehmen", Icons.Default.Mic, onRecord), Triple("PDF oder Datei", Icons.Default.AttachFile, onFile), Triple("Tabelle", Icons.Default.TableChart, onTable), Triple("Formel", Icons.Default.Functions, onTerm), Triple("Link", Icons.Default.Link, onLink)))
                             DropdownMenuItem({ Text(text) }, { add = false; run() }, enabled = on, leadingIcon = { Icon(icon, null) })
                     }
                 }
@@ -301,7 +357,8 @@ fun ColorDialog(start: String, close: () -> Unit, done: (String) -> Unit) {
     })
 }
 @Composable
-private fun SelectionBar(editor: Editor, modifier: Modifier, open: (Item) -> Unit) {
+fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stretch: () -> Unit, open: (Item) -> Unit) {
+    var form by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(false) }
     val list = editor.chosen
     Surface(modifier.padding(8.dp), RoundedCornerShape(14.dp), shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -312,6 +369,17 @@ private fun SelectionBar(editor: Editor, modifier: Modifier, open: (Item) -> Uni
                 IconButton({ editor.change(listOf(t)) { it.edit { put("index", it.index - 1) } } }, enabled = t.index > 1) { Icon(Icons.AutoMirrored.Filled.NavigateBefore, "Vorige PDF-Seite") }
                 Text("${t.index} / $n")
                 IconButton({ editor.change(listOf(t)) { it.edit { put("index", it.index + 1) } } }, enabled = t.index < n) { Icon(Icons.AutoMirrored.Filled.NavigateNext, "Nächste PDF-Seite") }
+            }
+            list.singleOrNull()?.takeIf { it.kind == "Bild" }?.let { t -> IconButton({ crop(t) }) { Icon(Icons.Default.Crop, "Zuschneiden") } }
+            Box {
+                IconButton({ form = true }) { Icon(Icons.Default.AspectRatio, "Strecken und spiegeln") }
+                DropdownMenu(form, { form = false }) {
+                    @Composable fun line(text: String, run: () -> Unit) = DropdownMenuItem({ Text(text) }, { form = false; run() })
+                    if (list.size == 1) line("Strecken oder stauchen", stretch)
+                    line("Waagerecht spiegeln") { editor.flip(true) }
+                    line("Senkrecht spiegeln") { editor.flip(false) }
+                    line("Originalform", editor::straighten)
+                }
             }
             IconButton({ editor.remove() }) { Icon(Icons.Default.Delete, "Löschen", tint = MaterialTheme.colorScheme.error) }
             IconButton({ editor.duplicate() }) { Icon(Icons.Default.ContentCopy, "Duplizieren") }
@@ -375,7 +443,7 @@ fun typed(runs: List<Run>, base: Run, next: String): List<Run> {
     return joined(head + look.copy(text = put) + tail)
 }
 @Composable
-private fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean) {
+fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean) {
     val base = remember { Texts.plain(t).copy(text = "") }
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     var runs by remember { mutableStateOf(joined(Texts.runs(t))) }
@@ -385,9 +453,6 @@ private fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean
     val title = t.role == "title"
     val lossy = remember { runs.any { it.lossy } }
     val focus = remember { FocusRequester() }
-    val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    // The window of the dialog has to be there first.
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() }; keys?.show() }
     fun look(f: (Run) -> Run) {
         val s = field.selection
         if (runs.isEmpty()) next = f(next) else runs = if (s.collapsed) runs.map(f) else changed(runs, s.min, s.max, f)
@@ -395,6 +460,10 @@ private fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean
     }
     val first = field.selection.let { s -> var at = 0; runs.firstOrNull { at += it.text.length; at > s.min } ?: runs.lastOrNull() ?: next }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        // Inside the dialog, so that its window and the field are there first.
+        val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val ready = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(ready) { if (ready && !lossy) { runCatching { focus.requestFocus() }; keys?.show() } }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,7 +476,8 @@ private fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean
                 BasicTextField(field, { v ->
                     if (v.text != field.text) runs = typed(runs, next, v.text).ifEmpty { emptyList() }
                     field = v.copy(annotatedString = styled(runs, dark))
-                }, Modifier.weight(1f).fillMaxWidth().padding(18.dp).focusRequester(focus), readOnly = lossy, singleLine = title, textStyle = TextStyle(fontSize = 18.sp, color = LocalContentColor.current), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
+                }, Modifier.weight(1f).fillMaxWidth().padding(18.dp).focusRequester(focus), readOnly = lossy, singleLine = title, textStyle = TextStyle(fontSize = 18.sp, color = LocalContentColor.current), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+                    decorationBox = { inner -> Box { if (field.text.isEmpty()) Text("Hier schreiben", color = MaterialTheme.colorScheme.onSurfaceVariant); inner() } })
                 if (!title && !lossy) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Choice(Icons.Default.FormatBold, "Fett", first.bold) { val on = !first.bold; look { it.copy(bold = on) } }
                     Choice(Icons.Default.FormatItalic, "Kursiv", first.italic) { val on = !first.italic; look { it.copy(italic = on) } }
