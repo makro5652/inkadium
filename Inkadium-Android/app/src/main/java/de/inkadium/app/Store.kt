@@ -299,7 +299,9 @@ class Store(context: Context) {
 
     @Synchronized fun cards(book: String): List<Pair<String, JSONObject>> = entries.values.filter { it.book == book && it.kind == "card" && !it.gone }.sortedBy { it.id }.mapNotNull { e -> blob("entries", "body", e.id)?.let { e.id to it } }
     fun putCard(book: String, id: String, body: JSONObject?) = change { set(book, id, "card", body) }
-    fun addCard(book: String, front: String, back: String) = newID().let { id -> putCard(book, id.low(), JSONObject().put("v", 1).put("card", JSONObject().put("id", id).put("book", "").put("front", front).put("back", back).put("known", false))) }
+    private fun card(id: String, front: String, back: String) = JSONObject().put("v", 1).put("card", JSONObject().put("id", id).put("book", "").put("front", front).put("back", back).put("known", false))
+    fun addCard(book: String, front: String, back: String) = addCards(book, listOf(front to back))
+    fun addCards(book: String, list: List<Pair<String, String>>) = change { for ((front, back) in list) newID().let { id -> set(book, id.low(), "card", card(id, front, back)) } }
     /** The last field of a kept page names the page it was taken from. */
     fun keep(kind: String, name: String, page: String) = change {
         db.insertOrThrow("kept", null, ContentValues().apply { put("id", newID()); put("at", System.currentTimeMillis()); put("kind", kind); put("title", name); put("book", page); put("body", zip(page(page)!!.json().toString())) })

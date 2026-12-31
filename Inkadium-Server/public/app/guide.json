@@ -10,6 +10,11 @@
     "body": "Sobald ein Stift gewählt ist, schwebt über dem Blatt eine Leiste mit Stiftarten, drei Strichbreiten und Farben. Während des Schreibens tritt sie zurück. Unter „Anpassen“ lässt sie sich ausblenden. Eine Haftnotiz liegt unter „Einfügen“: Farbe wählen, verschieben und mit einem Doppelklick beschriften."
   },
   {
+    "group": "Zeichnen",
+    "title": "Bilder zuschneiden und strecken",
+    "body": "Wähle ein Bild aus. In der Leiste darüber stehen „Zuschneiden“ und „Strecken“. Beim Strecken änderst du Breite oder Höhe in Prozent oder in kleinen Schritten, die andere Seite bleibt. Schneller geht es mit den Griffen an den Seiten. Unter „Transformieren“ stellst du die ursprüngliche Form wieder her."
+  },
+  {
     "group": "Start",
     "title": "Startseite und Einbände",
     "body": "Öffne das Haus und wähle ein Notizbuch. Mit der Farbpalette oder „Gestalten“ änderst du Farbe, Muster, Schrift, Größe, Etikett und Gummiband. Prüfe die Vorschau und wähle „Einband speichern“. Einbände und Startoptionen gelten auf diesem Gerät oder in diesem Browser. Aktiviere unten die Übersicht für den nächsten Start oder öffne wie gewohnt direkt die letzte Seite."
@@ -97,7 +102,7 @@
   {
     "group": "Lernen",
     "title": "Lernkarten, Vorlesen und Texterkennung",
-    "body": "Lege Frage und Antwort unter Lernkarten an. Versuche die Antwort vor dem Umdrehen. Wähle zum Vorlesen eine Seite oder einen Bereich. Über Text erkennen kannst du Handschrift oder eine Auswahl in Text umwandeln. Prüfe die Erkennung vor dem Übernehmen."
+    "body": "Lege Frage und Antwort unter Lernkarten an oder füge viele Karten auf einmal ein, eine je Zeile in der Form „Frage; Antwort“. Zwei Spalten aus einer Tabelle gehen auch. „Nur offene Karten“ lässt aus, was du schon weißt. Versuche die Antwort vor dem Umdrehen. Wähle zum Vorlesen eine Seite oder einen Bereich. Über Text erkennen kannst du Handschrift oder eine Auswahl in Text umwandeln. Prüfe die Erkennung vor dem Übernehmen."
   },
   {
     "group": "Präsentieren",

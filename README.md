@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.7.0** · Gezeichnete Stifte, schwebende Stiftleiste und Haftnotizen.
+**1.8.0** · Bilder strecken, viele Lernkarten auf einmal, tägliche Sicherung auf dem Server.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 

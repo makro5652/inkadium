@@ -199,21 +199,39 @@ fun rememberRecording(core: Core, start: () -> Unit): () -> Unit {
 
 // MARK: Cards
 
+/** One card in each line, question and answer apart by a tab, a semicolon or a dash with spaces. Second: lines without an answer. */
+fun cardLines(text: String): Pair<List<Pair<String, String>>, List<String>> {
+    val rest = ArrayList<String>()
+    val cards = text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
+        val cut = Regex("\\t|;| [–—-] ").find(line)
+        val front = cut?.let { line.substring(0, it.range.first).trim() }.orEmpty()
+        val back = cut?.let { line.substring(it.range.last + 1).trim() }.orEmpty()
+        if (front.isEmpty() || back.isEmpty()) { rest += line; null } else front.take(5000) to back.take(5000)
+    }
+    return cards to rest
+}
+
 @Composable
 fun CardsScreen(core: Core, bar: SnackbarHostState, book: String) {
     core.tick
-    val cards = core.store.cards(book)
+    val every = core.store.cards(book)
+    val left = every.filter { it.second.obj("card")?.optBoolean("known") != true }
+    var only by rememberSaveable { mutableStateOf(false) }
+    // With nothing left to learn all cards are shown again.
+    val cards = if (only && left.isNotEmpty()) left else every
     var i by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
+    var several by rememberSaveable { mutableStateOf(false) }
     val at = i.coerceIn(0, maxOf(0, cards.size - 1))
-    Scaffold(topBar = { Bar(core, "Lernkarten") }, snackbarHost = { SnackbarHost(bar) }, floatingActionButton = { ExtendedFloatingActionButton({ Text("Neue Karte") }, { Icon(Icons.Default.Add, "Neue Karte") }, { adding = true }) }) { inside ->
+    Scaffold(topBar = { Bar(core, "Lernkarten") { IconButton({ several = true }) { Icon(Icons.Default.PostAdd, "Mehrere Karten einfügen") } } }, snackbarHost = { SnackbarHost(bar) }, floatingActionButton = { ExtendedFloatingActionButton({ Text("Neue Karte") }, { Icon(Icons.Default.Add, "Neue Karte") }, { adding = true }) }) { inside ->
         Column(Modifier.fillMaxSize().padding(inside).padding(20.dp).padding(bottom = 72.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             val c = cards.getOrNull(at)?.second?.obj("card")
             if (c == null) { Text("Lege die erste Karte für „${core.store.title(book)}“ an.", Modifier.padding(top = 40.dp)); return@Column }
             val known = c.optBoolean("known")
-            Text("${at + 1} von ${cards.size} · ${cards.count { it.second.obj("card")?.optBoolean("known") == true }} gewusst", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${at + 1} von ${cards.size} · ${every.size - left.size} von ${every.size} gewusst", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FilterChip(only && left.isNotEmpty(), { only = !only; i = 0; open = false }, { Text("Nur offene Karten") }, enabled = left.isNotEmpty())
             Box(Modifier.weight(1f).fillMaxWidth().background(if (open) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(18.dp)).clickable(onClickLabel = if (open) "Frage zeigen" else "Antwort zeigen") { open = !open }.verticalScroll(rememberScrollState()).padding(24.dp), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (open) "Antwort" else "Frage", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -222,19 +240,36 @@ fun CardsScreen(core: Core, bar: SnackbarHostState, book: String) {
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 IconButton({ gone = true }) { Icon(Icons.Default.Delete, "Karte löschen") }
-                OutlinedButton({ core.attempt { cards[at].let { (id, b) -> core.store.putCard(book, id, b.with { put("card", c.with { put("known", !known) }) }) } } }) { Text(if (known) "Wiederholen" else "Gewusst") }
+                OutlinedButton({ core.attempt { cards[at].let { (id, b) -> core.store.putCard(book, id, b.with { put("card", c.with { put("known", !known) }) }) } }; open = false }) { Text(if (known) "Wiederholen" else "Gewusst") }
                 Button({ i = (at + 1) % cards.size; open = false }) { Text("Weiter") }
             }
         }
     }
     if (gone) Confirm("Karte löschen?", "Sie verschwindet beim Abgleich auch auf den anderen Geräten.", "Löschen", { gone = false }) { core.attempt { core.store.putCard(book, cards[at].first, null) }; open = false }
+    if (several) {
+        var text by rememberSaveable { mutableStateOf("") }
+        val (list, rest) = cardLines(text)
+        val shut = { several = false }
+        AlertDialog(shut, { TextButton({
+            core.attempt { core.store.addCards(book, list); core.say(if (list.size == 1) "Eine Karte angelegt." else "${list.size} Karten angelegt.") }
+            open = false
+            // Lines without an answer stay to be completed.
+            if (rest.isEmpty()) shut() else text = rest.joinToString("\n")
+        }, enabled = list.isNotEmpty()) { Text(if (list.size == 1) "1 Karte anlegen" else "${list.size} Karten anlegen") } }, dismissButton = { TextButton(shut) { Text("Schließen") } }, title = { Text("Mehrere Karten") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Eine Karte je Zeile: Frage; Antwort. Auch zwei Spalten aus einer Tabelle lassen sich einfügen.")
+                OutlinedTextField(text, { text = it.take(100000) }, label = { Text("Karten") }, minLines = 5, maxLines = 10)
+                if (rest.isNotEmpty() && text.isNotBlank()) Text(if (rest.size == 1) "Eine Zeile hat keine Antwort." else "${rest.size} Zeilen haben keine Antwort.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        })
+    }
     if (adding) {
         var front by rememberSaveable { mutableStateOf("") }
         var back by rememberSaveable { mutableStateOf("") }
         val shut = { adding = false }
         AlertDialog(shut, { TextButton({
             shut()
-            core.attempt { core.store.addCard(book, front.trim(), back.trim()); i = core.store.cards(book).size - 1; open = false }
+            core.attempt { core.store.addCard(book, front.trim(), back.trim()); only = false; i = core.store.cards(book).size - 1; open = false }
         }, enabled = front.isNotBlank() && back.isNotBlank()) { Text("Anlegen") } }, dismissButton = { TextButton(shut) { Text("Abbrechen") } }, title = { Text("Neue Karte") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(front, { front = it.take(5000) }, label = { Text("Frage") }, minLines = 2)

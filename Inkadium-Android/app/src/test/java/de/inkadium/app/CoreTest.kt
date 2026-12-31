@@ -187,6 +187,15 @@ class CoreTest {
         assertEquals(5, kind(*frame)!!.points.size)
         assertNull(kind(*Array(60) { Pt(it * 5.0, 40 * Math.sin(it / 3.0)) }))
     }
+    @Test fun cardsFromAList() {
+        val (cards, rest) = cardLines("Na; Natrium\nK\tKalium\nFe – Eisen\n\npH-Wert\nH2O - Wasser; flüssig\r\n")
+        assertEquals(listOf("Na" to "Natrium", "K" to "Kalium", "Fe" to "Eisen", "H2O" to "Wasser; flüssig"), cards)
+        assertEquals(listOf("pH-Wert"), rest)
+        val s = Core(app, Plain).store
+        val b = s.addBook("Heft")
+        s.addCards(b, cards)
+        assertEquals(4, Store(app).cards(b).size)
+    }
     @Test fun toolsStayAsTheyWere() {
         Core(app, Plain).desk.run { pen = pens[3]; pen.color = "DA291C"; pen.width = pen.sizes[2]; penOnly = true; shape = "Pfeil"; save() }
         Core(app, Plain).desk.run { assertEquals("Pinsel", pen.name); assertEquals("DA291C", pen.color); assertEquals(pen.sizes[2], pen.width, 0.0); assertTrue(penOnly); assertEquals("Pfeil", shape); assertEquals("000000", pens[0].color) }
