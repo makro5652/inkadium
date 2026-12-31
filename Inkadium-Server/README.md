@@ -109,6 +109,12 @@ umask 077
 docker compose exec -T app node backup.mjs > "kurse-$(date +%Y%m%d-%H%M%S).sqlite"
 ```
 
+**Automatisch:** Der Server legt einmal am Tag eine geprüfte Kopie der Datenbank ohne Sitzungen im Volume unter `sicherungen` ab und behält die letzten sieben. Stand und **Jetzt sichern** stehen unter `/verwaltung`. Das hilft bei Fehlern und Schäden an der Datenbank, nicht beim Verlust des Servers. Deshalb regelmäßig eine Kopie an einem anderen Ort aufbewahren, etwa mit dem Befehl oben. Gelöschte Konten verschwinden spätestens nach sieben weiteren Sicherungen auch aus diesen Kopien. Liste der Kopien:
+
+```sh
+docker compose exec -T app ls -lh /data/sicherungen
+```
+
 Diese Datei enthält Kurse, Konten und die Texte der privaten Hefte, aber nicht deren Bilder, PDFs und Aufnahmen. Sie getrennt sichern, nach der Datenbank. Ein Update rührt sie nicht an.
 
 ```sh
@@ -128,7 +134,7 @@ Den Teststack nur bei freien Ports auf einem getrennten Testhost starten. Konten
 
 ## Grenzen
 
-Die Administration hat Einblick in alle Kurse ihrer Einrichtung. Lehrkräfte sehen für die Zuweisung das Schülerverzeichnis ihrer Einrichtung und die Arbeiten ihrer eigenen oder zugewiesenen Kurse. Eine Linkfreigabe ohne Passwort gibt es nicht. Einzelne Konten lassen sich löschen, ganze Einrichtungen bisher nur sperren. Lokale Kopien und die SQLite-Datei sind nicht anwendungsseitig verschlüsselt. Es gibt noch keine Mehrfaktor-Anmeldung, Löschfristen, vollständigen Prüfprotokolle oder automatischen Backups. Vor echten Schülerdaten Datenschutz, Zugriffskonzept, Löschung, Wiederherstellung und Last mit der Schule klären.
+Die Administration hat Einblick in alle Kurse ihrer Einrichtung. Lehrkräfte sehen für die Zuweisung das Schülerverzeichnis ihrer Einrichtung und die Arbeiten ihrer eigenen oder zugewiesenen Kurse. Eine Linkfreigabe ohne Passwort gibt es nicht. Einzelne Konten lassen sich löschen, ganze Einrichtungen bisher nur sperren. Lokale Kopien und die SQLite-Datei sind nicht anwendungsseitig verschlüsselt. Es gibt noch keine Mehrfaktor-Anmeldung, Löschfristen, vollständigen Prüfprotokolle oder automatischen Sicherungen an einem anderen Ort. Vor echten Schülerdaten Datenschutz, Zugriffskonzept, Löschung, Wiederherstellung und Last mit der Schule klären.
 
 `npm ci --ignore-scripts --omit=optional` und `npm test` prüfen das Backend mit temporären Konten. PDF.js wird lokal ausgeliefert. Der Server wurde direkt mit Node getestet. Der Container-Build und die Installation hinter Traefik werden auf GitHub geprüft.
 

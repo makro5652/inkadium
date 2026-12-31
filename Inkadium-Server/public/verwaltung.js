@@ -60,6 +60,7 @@ const views = {
     return `${o.todo.length ? `<article class="todo"><h2>Noch zu erledigen</h2>${o.todo.map(([t, text]) => `<div class="row line"><span class="grow">${esc(text)}</span>${btn("Öffnen", "tab", t)}</div>`).join("")}</article>` : ""}
      <article><h2>Stand</h2>${[["Konten", n(o.accounts)], ["davon Privatpersonen", n(o.private)], ["Einrichtungen", n(o.orgs)], ["Medien auf dem Server", size(o.media)], ["Registrierung", o.signup ? "offen" : "geschlossen"]]
        .map(([k, v]) => `<div class="row line"><span class="grow">${k}</span><strong>${v}</strong></div>`).join("")}</article>
+     <article><h2>Sicherung</h2><div class="row line"><span class="grow">${o.backup.last ? "Letzte Sicherung" : "Noch keine Sicherung. Die erste entsteht kurz nach dem Start."}</span><strong>${o.backup.last ? new Date(o.backup.last.at * 1000).toLocaleString("de-DE") + " · " + size(o.backup.last.size) : ""}</strong>${btn("Jetzt sichern", "backup")}</div><p class="muted">Täglich, die letzten sieben bleiben auf dem Server. Bilder, PDFs und Aufnahmen sind nicht enthalten. Gegen einen Ausfall des Servers zusätzlich eine Kopie an einem anderen Ort aufbewahren.</p></article>
      <article><h2>Lizenzen</h2>${o.licenses.map((l) => `<div class="row line"><span class="grow">${esc(l.title)} · ${stateNames[l.state]}</span><strong>${n(l.count)}</strong></div>`).join("") || "Keine."}<p class="muted">Privatpersonen ohne eigene Lizenz nutzen den Tarif „Frei“.</p></article>`;
   },
   einrichtungen: () => listed(search("Name oder Kürzel") + `<details><summary>Einrichtung anlegen …</summary>${form("create",
@@ -166,7 +167,7 @@ actions(
       await saved(gaps.length ? `Gespeichert. Noch ${gaps.length} offen, die Seite bleibt verborgen.` : "Gespeichert und öffentlich.");
     },
   },
-  { tab: show, more, lockOrg: (id) => lock(id, "org"), lockUser: (id) => lock(id, "user") },
+  { tab: show, more, async backup() { msg("Sichere …"); await api("operatorBackup"); await saved("Gesichert."); }, lockOrg: (id) => lock(id, "org"), lockUser: (id) => lock(id, "user") },
 );
 run(async () => {
   const { user } = await api("me").catch(() => ({}));

@@ -73,16 +73,28 @@ export function openSearch() {
 
 // MARK: Cards
 
+/** One card in each line, question and answer apart by a tab, a semicolon or a dash with spaces. */
+export function cardLines(text) {
+  const cards = [], rest = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const m = /^(.*?)(?:\t|;| [–—-] )(.*)$/.exec(line), front = m?.[1].trim(), back = m?.[2].trim();
+    if (front && back) cards.push({ front, back });
+    else rest.push(line);
+  }
+  return { cards, rest };
+}
 export function study() {
   T.finishEdit();
-  let i = 0, open = false;
+  let i = 0, open = false, only = false;
   const book = state.book, body = h("div", { class: "study" }), write = !T.locked();
   const draw = () => {
-    const all = cards(book), e = all[Math.min(i, all.length - 1)], c = e?.body.card;
-    const front = h("input", { placeholder: "Frage", "aria-label": "Frage" }), back = h("input", { placeholder: "Antwort", "aria-label": "Antwort" });
+    const every = cards(book), left = every.filter((x) => !x.body.card.known), all = only && left.length ? left : every, e = all[Math.min(i, all.length - 1)], c = e?.body.card;
+    const front = h("input", { placeholder: "Frage", "aria-label": "Frage" }), back = h("input", { placeholder: "Antwort", "aria-label": "Antwort" }), many = h("textarea", { rows: 5, "aria-label": "Mehrere Karten, eine je Zeile" });
     body.replaceChildren(
       ...(c ? [
-        h("p", { class: "dim" }, `${all.indexOf(e) + 1} / ${all.length}  ·  ${all.filter((x) => x.body.card.known).length} gewusst`),
+        h("p", { class: "dim" }, `${all.indexOf(e) + 1} / ${all.length}  ·  ${every.length - left.length} von ${every.length} gewusst`),
+        write && h("label", {}, h("input", { type: "checkbox", checked: only && left.length > 0, disabled: !left.length, onchange: (x) => ((only = x.target.checked), (i = 0), (open = false), draw()) }), " Nur offene Karten"),
         h("div", { class: "card", "aria-live": "polite" }, open ? c.back : c.front),
         h("footer", {}, say(open ? "Frage" : "Antwort", { onclick: () => ((open = !open), draw()) }),
           write && say(c.known ? "Wiederholen" : "Gewusst", { onclick: () => (change(book, [[e.id, "card", { ...e.body, card: { ...c, known: !c.known } }]]), draw()) }),
@@ -98,6 +110,16 @@ export function study() {
         open = false;
         draw();
       } }, h("hr"), front, back, h("footer", {}, h("button", {}, "Karte hinzufügen"))) || "",
+      write && h("details", {}, h("summary", {}, "Mehrere Karten einfügen"), h("p", { class: "dim" }, "Eine Karte je Zeile: Frage; Antwort. Auch zwei Spalten aus einer Tabelle lassen sich einfügen."), many,
+        h("footer", {}, say("Karten anlegen", { onclick: () => {
+          const { cards: list, rest } = cardLines(many.value);
+          if (!list.length) return toast("In keiner Zeile stehen Frage und Antwort.");
+          change(book, list.map((c) => { const id = uid(); return [low(id), "card", { v: 1, card: { id, book: "", ...c, known: false } }]; }));
+          open = false;
+          draw();
+          toast(`${list.length} ${list.length === 1 ? "Karte" : "Karten"} angelegt.` + (rest.length ? ` ${rest.length} ${rest.length === 1 ? "Zeile" : "Zeilen"} ohne Antwort übrig.` : ""));
+          if (rest.length) { const d = body.querySelector("details"); d.open = true; d.querySelector("textarea").value = rest.join("\n"); }
+        } }))) || "",
     );
   };
   draw();

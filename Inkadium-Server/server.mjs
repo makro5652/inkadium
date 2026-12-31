@@ -23,6 +23,7 @@ import { legal } from "./legal.mjs";
 import { billing } from "./billing.mjs";
 import { signup } from "./signup.mjs";
 import { operator } from "./operator.mjs";
+import { daily } from "./daily.mjs";
 const derive = promisify(scrypt);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const uid = () => randomUUID();
@@ -64,6 +65,8 @@ export async function app({
   quota,
   smtp = {},
   stripe = {},
+  // Copies the database once a day.
+  copies = false,
   // Both replaced in tests, which never talk to other services.
   connect,
   fetch: remote = fetch,
@@ -169,7 +172,9 @@ export async function app({
   const accounts = signup({
     db, get, all, run, atomic, directory, hash, valid, guarded, digest, signOut, org, license, billing: pay, post, law, base,
   });
-  const operation = operator({ get, all, run, atomic, hash, guarded, signOut, org, license, billing: pay, post, law, accounts });
+  const saver = daily({ directory });
+  if (copies) saver.start();
+  const operation = operator({ get, all, run, atomic, hash, guarded, signOut, org, license, billing: pay, post, law, accounts, saver });
   // A device that signed in before has its own attempt counter. Failed logins
   // elsewhere cannot lock its owner out. The cookie never replaces the password.
   const deviceAge = 180 * 86400;
@@ -636,7 +641,7 @@ export async function app({
       reply(500, { error: "Serverfehler." });
     }
   });
-  srv.on("close", () => db.close());
+  srv.on("close", () => { saver.stop(); db.close(); });
   return srv;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -654,6 +659,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     password: env.ADMIN_PASSWORD,
     origin,
     local,
+    copies: true,
     quota: Number(env.SYNC_QUOTA_MB) || undefined,
     smtp: { url: env.SMTP_URL, from: env.MAIL_FROM },
     stripe: { key: env.STRIPE_SECRET_KEY, secret: env.STRIPE_WEBHOOK_SECRET },

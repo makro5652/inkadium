@@ -1221,6 +1221,21 @@ import PDFKit
     again.undo()
     precondition(again.page.items.count == bare)
     print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
+    // Several cards from a list or a table, lines without an answer stay.
+    let list = Card.lines("Na; Natrium\nK\tKalium\nFe – Eisen\n\npH-Wert\nH2O - Wasser; flüssig\r\n", book: "Heft 0")
+    precondition(list.cards.map(\.front) == ["Na", "K", "Fe", "H2O"] && list.rest == ["pH-Wert"])
+    precondition(list.cards[3].back == "Wasser; flüssig" && list.cards.allSatisfy { !$0.known })
+    // One side is stretched, the other side and the middle stay, and one undo takes it back.
+    again.edit { $0.items.append(Item(kind: .rect, box: CGRect(x: 50, y: 60, width: 120, height: 80))) }
+    let box = again.page.items.last!
+    again.selection = [box.id]
+    again.stretch(wide: true, by: 1.5)
+    precondition(abs((again.page.items.last!.sx ?? 1) - 1.5) < 0.001 && (again.page.items.last!.sy ?? 1) == 1)
+    precondition(again.page.items.last!.box == box.box)
+    again.stretch(wide: false, by: 0)
+    precondition((again.page.items.last!.sy ?? 1) == 1)
+    again.undo()
+    precondition(again.page.items.last == box)
     try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
     print("OK", tmp.path)
   }

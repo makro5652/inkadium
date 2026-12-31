@@ -20,7 +20,7 @@ const one = (x, list) => {
 };
 const PB = 2 ** 50;
 
-export function operator({ get, all, run, atomic, hash, guarded, signOut, org, license, billing, post, law, accounts }) {
+export function operator({ get, all, run, atomic, hash, guarded, signOut, org, license, billing, post, law, accounts, saver }) {
   // Lists come in parts, newest first. "after" is the place where the last part ended.
   function part(a, query, ...values) {
     const list = all(query + " limit " + (most + 1), ...values, a.after === undefined ? Number.MAX_SAFE_INTEGER : whole(a.after, Number.MAX_SAFE_INTEGER));
@@ -46,7 +46,9 @@ export function operator({ get, all, run, atomic, hash, guarded, signOut, org, l
     return {
       operatorOverview() {
         const site = accounts.open.site(), n = (q) => get("select count(*) as n from " + q).n;
+        const backup = saver.state();
         const todo = [
+          backup.error && ["start", backup.error],
           !post.ready() && ["einstellungen", "E-Mail-Versand einrichten"],
           ...Object.keys(pages).filter((p) => !law.done(p)).map((p) => ["texte", pages[p] + " ausfüllen"]),
           site.plans.some((p) => p.price === null) && ["tarife", "Preise eintragen"],
@@ -54,10 +56,17 @@ export function operator({ get, all, run, atomic, hash, guarded, signOut, org, l
           billing.on() && !law.text("datenschutz").includes("Stripe") && ["texte", "Datenschutz: Zahlungsdienst Stripe ergänzen"],
         ].filter(Boolean);
         return {
-          todo, signup: site.signup, orgs: n("orgs"), accounts: n("users"), private: n("people where org is null"),
+          todo, backup, signup: site.signup, orgs: n("orgs"), accounts: n("users"), private: n("people where org is null"),
           media: get("select coalesce(sum(size),0) as n from sync_blobs").n,
           licenses: all("select p.title,l.state,count(*) as count from licenses l join plans p on p.id=l.plan group by p.id,l.state order by p.pos"),
         };
+      },
+      async operatorBackup() {
+        await saver.make();
+        const s = saver.state();
+        requireValue(!s.error, s.error, 500);
+        note("Gesichert", "Datenbank");
+        return s;
       },
       operatorOrgs(a) {
         const r = part(
