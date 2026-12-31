@@ -203,7 +203,7 @@ fun rememberRecording(core: Core, start: () -> Unit): () -> Unit {
 fun cardLines(text: String): Pair<List<Pair<String, String>>, List<String>> {
     val rest = ArrayList<String>()
     val cards = text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
-        val cut = Regex("\\t|;| [–—-] ").find(line)
+        val cut = Regex("\\t").find(line) ?: Regex(";| [|–—-] ").find(line)
         val front = cut?.let { line.substring(0, it.range.first).trim() }.orEmpty()
         val back = cut?.let { line.substring(it.range.last + 1).trim() }.orEmpty()
         if (front.isEmpty() || back.isEmpty()) { rest += line; null } else front.take(5000) to back.take(5000)
@@ -211,8 +211,13 @@ fun cardLines(text: String): Pair<List<Pair<String, String>>, List<String>> {
     return cards to rest
 }
 
+/** Texts and tables of a page as lines for cards. Of a table the first column asks, the others answer. */
+fun cardText(items: List<Item>) = items.joinToString("\n") { t ->
+    if (t.kind != "Tabelle") t.value
+    else t.value.lines().map { l -> l.split("|").map { it.trim() } }.filter { l -> l.any { it.isNotEmpty() } }.joinToString("\n") { it[0] + "\t" + it.drop(1).filter { c -> c.isNotEmpty() }.joinToString(" · ") }
+}
 @Composable
-fun CardsScreen(core: Core, bar: SnackbarHostState, book: String) {
+fun CardsScreen(core: Core, bar: SnackbarHostState, book: String, draft: String = "") {
     core.tick
     val every = core.store.cards(book)
     val left = every.filter { it.second.obj("card")?.optBoolean("known") != true }
@@ -223,7 +228,7 @@ fun CardsScreen(core: Core, bar: SnackbarHostState, book: String) {
     var open by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
-    var several by rememberSaveable { mutableStateOf(false) }
+    var several by rememberSaveable { mutableStateOf(draft.isNotEmpty()) }
     val at = i.coerceIn(0, maxOf(0, cards.size - 1))
     Scaffold(topBar = { Bar(core, "Lernkarten") { IconButton({ several = true }) { Icon(Icons.Default.PostAdd, "Mehrere Karten einfügen") } } }, snackbarHost = { SnackbarHost(bar) }, floatingActionButton = { ExtendedFloatingActionButton({ Text("Neue Karte") }, { Icon(Icons.Default.Add, "Neue Karte") }, { adding = true }) }) { inside ->
         Column(Modifier.fillMaxSize().padding(inside).padding(20.dp).padding(bottom = 72.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
@@ -247,7 +252,7 @@ fun CardsScreen(core: Core, bar: SnackbarHostState, book: String) {
     }
     if (gone) Confirm("Karte löschen?", "Sie verschwindet beim Abgleich auch auf den anderen Geräten.", "Löschen", { gone = false }) { core.attempt { core.store.putCard(book, cards[at].first, null) }; open = false }
     if (several) {
-        var text by rememberSaveable { mutableStateOf("") }
+        var text by rememberSaveable { mutableStateOf(if (every.isEmpty() || draft.isNotEmpty()) draft else "") }
         val (list, rest) = cardLines(text)
         val shut = { several = false }
         AlertDialog(shut, { TextButton({

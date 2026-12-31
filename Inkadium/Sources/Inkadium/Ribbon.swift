@@ -340,6 +340,13 @@ extension Desk {
             .disabled(m.scanning)
         }
         Button { m.readAloud() } label: { Label("Vorlesen", systemImage: "speaker.wave.2") }
+        if m.selected.contains(where: { ($0.kind == .text || $0.kind == .table) && $0.formula != true }) {
+          Button("Lernkarten daraus") {
+            m.cardDraft = Card.text(
+              m.selected.filter { ($0.kind == .text || $0.kind == .table) && $0.formula != true })
+            m.study = true
+          }
+        }
         if m.grouped { Button("Gruppe lösen") { m.groupSelection(false) } }
         if m.units.count > 1 {
           Button("Gruppieren") { m.groupSelection(true) }

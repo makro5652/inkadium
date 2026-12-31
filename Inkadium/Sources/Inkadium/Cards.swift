@@ -94,6 +94,12 @@ struct StudyPanel: View {
         }
       }
     }.frame(width: 480).padding(25)
+      .onAppear {
+        guard !m.cardDraft.isEmpty else { return }
+        many = m.cardDraft
+        m.cardDraft = ""
+        several = true
+      }
   }
   func clampIndex() { index = min(index, max(0, cards.count - 1)) }
 }

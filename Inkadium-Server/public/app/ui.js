@@ -494,6 +494,7 @@ function drawFloat() {
       if (words.length) format({ color: c });
       if (plain.length) T.changeItems(plain, (t) => ({ ...t, ink: { ...t.ink, color: c } }), words.length > 0);
     }),
+    texts.some((t) => !t.formula && t.value.trim()) && btn("cards", "Lernkarten daraus", () => P.study(P.cardText(texts.filter((t) => !t.formula)))),
     btn("rotl", "Nach links drehen", () => T.turn(-Math.PI / 2)), btn("rotr", "Nach rechts drehen", () => T.turn(Math.PI / 2)),
     one?.kind === "Bild" && say("Zuschneiden", { onclick: () => I.crop(one) }),
     one && drop("Strecken", () => [["Breite ändern …", () => askStretch(true)], ["Höhe ändern …", () => askStretch(false)], "-", ["Breiter", () => T.stretch(true, 1.1)], ["Schmaler", () => T.stretch(true, 1 / 1.1)], ["Höher", () => T.stretch(false, 1.1)], ["Flacher", () => T.stretch(false, 1 / 1.1)]]),

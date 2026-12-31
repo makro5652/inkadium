@@ -212,7 +212,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
             editor.page.readOnly?.let { Text(it, Modifier.fillMaxWidth().background(Color(0xFFFBE9C1)).padding(14.dp, 8.dp), color = Color(0xFF5C4300), style = MaterialTheme.typography.bodySmall) }
             if (tape.running) Button({ tape.stop { a -> if (a == null) core.say("Es wurde nichts aufgenommen.") else keepTape(a) } }, Modifier.align(Alignment.BottomCenter).padding(12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Stop, null); Text("Aufnahme läuft · beenden") }
             sound.id?.let { FilledTonalButton(sound::stop, Modifier.align(Alignment.TopCenter).padding(8.dp)) { Icon(Icons.Default.Stop, null); Text("Aufnahme beenden") } }
-            if (editor.chosen.isNotEmpty() && !showing) SelectionBar(editor, Modifier.align(Alignment.TopCenter), { over = Over.Crop(it) }, { over = Over.Stretch }) { t -> open(t, t.box.middle) }
+            if (editor.chosen.isNotEmpty() && !showing) SelectionBar(editor, Modifier.align(Alignment.TopCenter), { over = Over.Crop(it) }, { over = Over.Stretch }, { core.go(Place.Cards(book, it)) }) { t -> open(t, t.box.middle) }
             if (!showing && n >= 0 && editor.chosen.isEmpty()) Surface(Modifier.align(Alignment.BottomEnd).padding(10.dp), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f), shadowElevation = 3.dp) {
                 Row {
                     IconButton({ core.turn(list[n - 1]) }, enabled = n > 0) { Icon(Icons.AutoMirrored.Filled.NavigateBefore, "Vorige Seite") }
@@ -377,7 +377,7 @@ fun ColorDialog(start: String, close: () -> Unit, done: (String) -> Unit) {
     })
 }
 @Composable
-fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stretch: () -> Unit, open: (Item) -> Unit) {
+fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stretch: () -> Unit, cards: ((String) -> Unit)? = null, open: (Item) -> Unit) {
     val context = LocalContext.current
     var form by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(false) }
@@ -404,6 +404,8 @@ fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stret
             }
             IconButton({ editor.remove() }) { Icon(Icons.Default.Delete, "Löschen", tint = MaterialTheme.colorScheme.error) }
             IconButton({ editor.duplicate() }) { Icon(Icons.Default.LibraryAdd, "Duplizieren") }
+            val words = list.filter { (it.isText || it.kind == "Tabelle") && it.value.isNotBlank() }
+            if (cards != null && words.isNotEmpty()) IconButton({ cards(cardText(words)) }) { Icon(Icons.Default.Style, "Lernkarten daraus") }
             IconButton({ editor.copy(context) }) { Icon(Icons.Default.ContentCopy, "Kopieren") }
             IconButton({ editor.copy(context, true) }) { Icon(Icons.Default.ContentCut, "Ausschneiden") }
             IconButton({ colors = true }) { Icon(Icons.Default.Palette, "Farbe") }

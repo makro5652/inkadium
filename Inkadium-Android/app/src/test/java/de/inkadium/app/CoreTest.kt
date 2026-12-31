@@ -191,6 +191,8 @@ class CoreTest {
         val (cards, rest) = cardLines("Na; Natrium\nK\tKalium\nFe – Eisen\n\npH-Wert\nH2O - Wasser; flüssig\r\n")
         assertEquals(listOf("Na" to "Natrium", "K" to "Kalium", "Fe" to "Eisen", "H2O" to "Wasser; flüssig"), cards)
         assertEquals(listOf("pH-Wert"), rest)
+        val grid = Item.make("Tabelle", Box(0.0, 0.0, 100.0, 50.0)) { put("value", "Zellkern | steuert | DNA\n | \nChloroplast | Fotosynthese") }
+        assertEquals(listOf("Zellkern" to "steuert · DNA", "Chloroplast" to "Fotosynthese"), cardLines(cardText(listOf(grid))).first)
         val s = Core(app, Plain).store
         val b = s.addBook("Heft")
         s.addCards(b, cards)

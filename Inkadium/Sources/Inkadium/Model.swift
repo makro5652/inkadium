@@ -367,6 +367,7 @@ final class Board: ObservableObject {
   @Published var face = "System"
   @Published var focusMode = false
   @Published var study = false
+  var cardDraft = ""  // Lines the card panel starts with.
   @Published var clip: Clip?
   @Published var scanning = false
   @Published var replay = false
@@ -770,13 +771,24 @@ struct Card: Codable, Identifiable, Equatable {
   var known = false
 }
 extension Card {
+  // Texts and tables of a page as lines for cards. Of a table the first column asks, the others answer.
+  static func text(_ items: [Item]) -> String {
+    items.map { t -> String in
+      guard t.kind == .table else { return t.value }
+      return t.value.components(separatedBy: "\n").compactMap { line -> String? in
+        let cells = line.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard cells.contains(where: { !$0.isEmpty }) else { return nil }
+        return cells[0] + "\t" + cells.dropFirst().filter { !$0.isEmpty }.joined(separator: " · ")
+      }.joined(separator: "\n")
+    }.joined(separator: "\n")
+  }
   // One card in each line, question and answer apart by a tab, a semicolon or a dash with spaces.
   static func lines(_ text: String, book: String) -> (cards: [Card], rest: [String]) {
     var cards = [Card](), rest = [String]()
     for line in text.components(separatedBy: .newlines)
     where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-      let cuts = ["\t", ";", " – ", " — ", " - "].compactMap { line.range(of: $0) }
-      let cut = cuts.min { $0.lowerBound < $1.lowerBound }
+      let cuts = [";", " | ", " – ", " — ", " - "].compactMap { line.range(of: $0) }
+      let cut = line.range(of: "\t") ?? cuts.min { $0.lowerBound < $1.lowerBound }
       let front = cut.map { line[..<$0.lowerBound].trimmingCharacters(in: .whitespaces) } ?? ""
       let back = cut.map { line[$0.upperBound...].trimmingCharacters(in: .whitespaces) } ?? ""
       if front.isEmpty || back.isEmpty { rest.append(line) } else {

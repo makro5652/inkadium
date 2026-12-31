@@ -102,7 +102,7 @@
   {
     "group": "Lernen",
     "title": "Lernkarten, Vorlesen und Texterkennung",
-    "body": "Lege Frage und Antwort unter Lernkarten an oder füge viele Karten auf einmal ein, eine je Zeile in der Form „Frage; Antwort“. Zwei Spalten aus einer Tabelle gehen auch. „Nur offene Karten“ lässt aus, was du schon weißt. Versuche die Antwort vor dem Umdrehen. Wähle zum Vorlesen eine Seite oder einen Bereich. Über Text erkennen kannst du Handschrift oder eine Auswahl in Text umwandeln. Prüfe die Erkennung vor dem Übernehmen."
+    "body": "Lege Frage und Antwort unter Lernkarten an oder füge viele Karten auf einmal ein, eine je Zeile in der Form „Frage; Antwort“. Zwei Spalten aus einer Tabelle gehen auch. Oder wähle auf der Seite einen Text oder eine Tabelle aus und dann „Lernkarten daraus“: Die erste Spalte fragt, die übrigen antworten. „Nur offene Karten“ lässt aus, was du schon weißt. Versuche die Antwort vor dem Umdrehen. Wähle zum Vorlesen eine Seite oder einen Bereich. Über Text erkennen kannst du Handschrift oder eine Auswahl in Text umwandeln. Prüfe die Erkennung vor dem Übernehmen."
   },
   {
     "group": "Präsentieren",

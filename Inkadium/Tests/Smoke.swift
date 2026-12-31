@@ -1225,6 +1225,9 @@ import PDFKit
     let list = Card.lines("Na; Natrium\nK\tKalium\nFe – Eisen\n\npH-Wert\nH2O - Wasser; flüssig\r\n", book: "Heft 0")
     precondition(list.cards.map(\.front) == ["Na", "K", "Fe", "H2O"] && list.rest == ["pH-Wert"])
     precondition(list.cards[3].back == "Wasser; flüssig" && list.cards.allSatisfy { !$0.known })
+    let grid = Item(kind: .table, box: .zero, value: "Zellkern | steuert | DNA\n | \nChloroplast | Fotosynthese")
+    let made = Card.lines(Card.text([grid]), book: "Heft 0").cards
+    precondition(made.map(\.front) == ["Zellkern", "Chloroplast"] && made[0].back == "steuert · DNA")
     // One side is stretched, the other side and the middle stay, and one undo takes it back.
     again.edit { $0.items.append(Item(kind: .rect, box: CGRect(x: 50, y: 60, width: 120, height: 80))) }
     let plain = again.page.items.last!

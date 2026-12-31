@@ -436,15 +436,15 @@ async function importPupils() {
   await handOut(done, error);
   await again();
 }
+// For Excel in German: semicolons, a mark for UTF-8, and nothing that is taken for a formula.
+function csv(rows) {
+  const cell = (t) => '"' + String(t ?? "").replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
+  return new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r\n")], { type: "text/csv" });
+}
 // First passwords are shown once, afterwards they can only be reset.
 async function handOut(list, error) {
   const made = list.filter((p) => p.password), unclear = list.filter((p) => p.unclear), known = list.length - made.length - unclear.length;
-  const cell = (t) => '"' + String(t ?? "").replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"';
-  const url = URL.createObjectURL(new Blob(
-    ["\ufeff" + [["Name", "Klasse", "Benutzername", "Startpasswort"], ...made.map((p) => [p.name, p.class, p.login, p.password])]
-      .map((r) => r.map(cell).join(";")).join("\r\n")],
-    { type: "text/csv" },
-  ));
+  const url = URL.createObjectURL(csv([["Name", "Klasse", "Benutzername", "Startpasswort"], ...made.map((p) => [p.name, p.class, p.login, p.password])]));
   await ask(
     made.length === 1 ? "Konto angelegt" : `${made.length} Konten angelegt`,
     (error ? `<p><strong>${esc(error)}</strong></p>` : "") +
@@ -638,11 +638,26 @@ document.addEventListener("toggle", (e) => {
     if (t) list.innerHTML = nameRows(t);
   }
 }, true);
+// Everybody in one row, every task in one column, for the own records.
+function saveOverview() {
+  const all = tasks().sort((a, b) => a.due - b.due || a.title.localeCompare(b.title, "de", { numeric: true }));
+  const text = (n) => (!n ? "" : overdue(n) ? "Überfällig" : states[n.state] + (!unfinished(n) && late(n) ? ", verspätet" : ""));
+  const rows = [
+    ["Name", ...all.map((t) => t.title)],
+    ["Frist", ...all.map((t) => (t.dues.length > 1 ? "verschieden" : t.dues[0] ? new Date(t.dues[0] * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : ""))],
+    ...pupils().map((m) => [m.name, ...all.map((t) => text(t.list.find((n) => n.owner === m.id)))]),
+  ];
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(csv(rows));
+  link.download = "Aufgaben.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
 const fold = (key, label, body) => `<details data-key="${key}" class="older"><summary>${label}</summary>${body}</details>`;
 function teacherTasksHTML() {
   const all = tasks(), active = all.filter((t) => !t.done), done = all.filter((t) => t.done);
   const pending = all.reduce((sum, t) => sum + t.pending, 0);
-  return `<article><h2>Aufgaben</h2>${all.length ? `<p>${pending ? `<strong>${pending} ${pending === 1 ? "Abgabe" : "Abgaben"} zu korrigieren</strong>` : "Nichts zu korrigieren."}</p>` : '<p class="muted">Noch nichts verteilt.</p>'}
+  return `<article><div class="row"><h2 class="grow">Aufgaben</h2>${all.length ? btn("Übersicht für Excel", "taskTable") : ""}</div>${all.length ? `<p>${pending ? `<strong>${pending} ${pending === 1 ? "Abgabe" : "Abgaben"} zu korrigieren</strong>` : "Nichts zu korrigieren."}</p>` : '<p class="muted">Noch nichts verteilt.</p>'}
     ${active.map(taskHTML).join("")}${done.length ? fold("erledigt", `Erledigte und ältere Aufgaben · ${done.length}`, done.map(taskHTML).join("")) : ""}</article>`;
 }
 function myTasksHTML(list) {
@@ -1617,6 +1632,7 @@ document.onclick = (e) => {
     if (a === "password") return password();
     if (a === "home") return home();
     if (a === "go" || a === "peer") return go(id);
+    if (a === "taskTable") return saveOverview();
     if (a === "correct") return go(handedCopies(id).find((n) => n.state === "submitted").id);
     if (a === "archiveList") return archiveList();
     if (a === "resetPupil") return resetPupil(users.find((u) => u.id === id));

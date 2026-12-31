@@ -28,7 +28,7 @@ sealed interface Place {
     data object Account : Place
     data object Archive : Place
     data object Search : Place
-    data class Cards(val book: String) : Place
+    data class Cards(val book: String, val draft: String = "") : Place
     data object Courses : Place
     data class Course(val id: String) : Place
     data class Work(val course: String, val page: String) : Place
@@ -142,7 +142,7 @@ fun Root(core: Core) {
         Place.Account -> AccountScreen(core, bar)
         Place.Archive -> ArchiveScreen(core, bar)
         Place.Search -> SearchScreen(core, bar)
-        is Place.Cards -> CardsScreen(core, bar, p.book)
+        is Place.Cards -> CardsScreen(core, bar, p.book, p.draft)
         Place.Courses -> CoursesScreen(core, bar)
         is Place.Course -> androidx.compose.runtime.key(p.id) { CourseScreen(core, bar, p.id) }
         is Place.Work -> androidx.compose.runtime.key(p.page) { WorkScreen(core, bar, p.course, p.page) }

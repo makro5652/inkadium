@@ -78,19 +78,25 @@ export function cardLines(text) {
   const cards = [], rest = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const m = /^(.*?)(?:\t|;| [–—-] )(.*)$/.exec(line), front = m?.[1].trim(), back = m?.[2].trim();
+    const m = /^([^\t]*)\t(.*)$/.exec(line) ?? /^(.*?)(?:;| [|–—-] )(.*)$/.exec(line), front = m?.[1].trim(), back = m?.[2].trim();
     if (front && back) cards.push({ front, back });
     else rest.push(line);
   }
   return { cards, rest };
 }
-export function study() {
+/** Texts and tables of a page as lines for cards. Of a table the first column asks, the others answer. */
+export const cardText = (list) => list.map((t) => (t.kind !== "Tabelle" ? t.value : t.value.split("\n").map((line) => {
+  const [front, ...back] = line.split("|").map((c) => c.trim());
+  return front + "\t" + back.filter(Boolean).join(" · ");
+}).filter((line) => line.trim()).join("\n"))).join("\n");
+export function study(draft = "") {
   T.finishEdit();
   let i = 0, open = false, only = false;
   const book = state.book, body = h("div", { class: "study" }), write = !T.locked();
   // Stays the same while the cards change, so that nothing typed is lost.
   const many = h("textarea", { rows: 5, "aria-label": "Mehrere Karten, eine je Zeile" });
-  const several = (write && h("details", {}, h("summary", {}, "Mehrere Karten einfügen"), h("p", { class: "dim" }, "Eine Karte je Zeile: Frage; Antwort. Auch zwei Spalten aus einer Tabelle lassen sich einfügen."), many,
+  many.value = typeof draft === "string" ? draft : "";
+  const several = (write && h("details", { open: many.value !== "" }, h("summary", {}, "Mehrere Karten einfügen"), h("p", { class: "dim" }, "Eine Karte je Zeile: Frage; Antwort. Auch zwei Spalten aus einer Tabelle lassen sich einfügen."), many,
         h("footer", {}, say("Karten anlegen", { onclick: () => {
           const { cards: list, rest } = cardLines(many.value);
           if (!list.length) return toast("In keiner Zeile stehen Frage und Antwort.");
