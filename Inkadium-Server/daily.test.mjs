@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { app } from "./server.mjs";
@@ -48,4 +48,14 @@ test("daily copies are complete, hold no access and only the newest stay", async
   await full.make();
   assert.match(full.state().error, /Speicherplatz/);
   assert.equal(readdirSync(root).length, 4);
+});
+test("the image gets every module the server needs", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const need = new Set(["server.mjs", "backup.mjs"]);
+  for (const f of need) for (const m of read(f).matchAll(/["']\.\/([a-z]+\.mjs)["']/g)) need.add(m[1]);
+  const docker = read("Dockerfile"), ignore = read(".dockerignore");
+  for (const f of need) {
+    assert.ok(docker.includes(f), f + " fehlt im Dockerfile");
+    assert.ok(ignore.includes("!" + f), f + " fehlt in .dockerignore");
+  }
 });

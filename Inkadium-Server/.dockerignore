@@ -5,6 +5,8 @@
 !public/**
 !server.mjs
 !backup.mjs
+!copy.mjs
+!daily.mjs
 !checks.mjs
 !notebook.mjs
 !web.mjs
