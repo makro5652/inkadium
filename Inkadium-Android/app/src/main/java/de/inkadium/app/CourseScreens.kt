@@ -86,7 +86,7 @@ fun CourseScreen(core: Core, bar: SnackbarHostState, id: String) {
             val tasks = nodes.filter { it.text("kind") == "page" && it.text("area") == "student" && if (staff) it.text("state") == "submitted" && it.text("owner") in names else it.optBoolean("fixed") || !it.isNull("due") }
                 .sortedWith(compareBy({ !staff && it.text("state") !in setOf("open", "returned") }, { if (it.isNull("due")) Long.MAX_VALUE else it.getLong("due") }))
             val parts = listOf(Triple("library", "Inhaltsbibliothek", lines(nodes, "library", null))) + if (staff) listOf(Triple("prep", "Vorbereitung", lines(nodes, "prep", null))) + people.map { p -> Triple(p.getString("id"), "Heft von " + p.getString("name"), lines(nodes, "student", p.getString("id"))) } else listOf(Triple("mein", "Mein Heft", lines(nodes, "student", core.courses.me)))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), core.roll("k$id"), contentPadding = PaddingValues(bottom = 96.dp)) {
                 item { Text(if (staff) "Zu korrigieren" else "Meine Aufgaben", Modifier.padding(16.dp, 10.dp), style = MaterialTheme.typography.titleMedium) }
                 if (tasks.isEmpty()) item { Text(if (staff) "Gerade liegt keine Abgabe vor." else "Gerade ist nichts zu tun.", Modifier.padding(16.dp, 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(tasks, { "a" + it.getString("id") }) { n ->
@@ -227,7 +227,7 @@ private fun WorkSheet(core: Core, bar: SnackbarHostState, start: Work, below: Li
     val edit = courses.editable(d)
     val correcting = edit && courses.staff
     val live = remember { Live(id, courses.page(start.base, below, start.items)) }
-    val editor = remember { Editor(core.store, live, core::say).also { e -> if (correcting) { e.pens.take(2).forEach { it.color = "C8102E" }; e.tool = Tool.Pen } } }
+    val editor = remember { Editor(core.store, live, say = core::say).also { e -> if (correcting) { e.pens.take(2).forEach { it.color = "C8102E" }; e.tool = Tool.Pen } } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheet = remember { SheetView(context, editor, core.media, HashMap()) }
@@ -286,7 +286,7 @@ private fun WorkSheet(core: Core, bar: SnackbarHostState, start: Work, below: Li
                 }
             }
         },
-        bottomBar = { if (edit) Tools(editor, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) },
+        bottomBar = { if (edit) Tools(editor, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onPaste = { editor.paste(context, sheet.spot(), core::say) { picture(it) } }) },
     ) { inside ->
         Box(Modifier.fillMaxSize().padding(inside).clipToBounds()) {
             AndroidView({ sheet }, Modifier.fillMaxSize().semantics { contentDescription = "Kursseite" })

@@ -82,7 +82,7 @@ private class Sound { var id by mutableStateOf<String?>(null); var player: Media
 fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     val live = remember { core.store.open(id) }
     if (live == null) { LaunchedEffect(Unit) { core.showing = false; core.say("Diese Seite gibt es nicht mehr."); core.back() }; return }
-    val editor = remember { Editor(core.store, live, core::say) }
+    val editor = remember { Editor(core.store, live, core.desk, core::say) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheet = remember { SheetView(context, editor, core.media, core.views) }
@@ -95,18 +95,29 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     DisposableEffect(Unit) {
         val leave = { keepTape(tape.stopNow()); Unit }
         core.leaving = leave
-        onDispose { runCatching(leave); core.leaving = null; sound.stop(); if (core.store.live !== live) core.store.settle(live); core.store.flush() }
+        onDispose { runCatching(leave); core.leaving = null; core.desk.save(); sound.stop(); if (core.store.live !== live) core.store.settle(live); core.store.flush() }
     }
     val showing = core.showing
     var dim by remember { mutableStateOf(false) }
     ShowEffect(showing, tape.running)
-    LaunchedEffect(showing) { sheet.guest = showing; sheet.laser = false; editor.tool = Tool.Hand; editor.selection = emptySet(); editor.refresh() }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(showing) {
+        sheet.guest = showing
+        sheet.laser = false
+        // Turning a page keeps the tool, starting and ending the presentation does not.
+        if (showing || shown) editor.tool = Tool.Hand
+        shown = showing
+        editor.selection = emptySet()
+        editor.refresh()
+    }
+    LaunchedEffect(Unit) { core.seen(id) }
     // Something arrived from another device, or the page is gone.
     LaunchedEffect(core.tick) { if (core.store.live !== live) { if (core.path.last() == Place.Sheet(id)) { core.showing = false; core.say("Die Seite wurde auf einem anderen Gerät gelöscht oder verschoben."); core.back() } } else editor.refresh() }
     editor.tick
     val book = core.store.entry(id)?.book ?: return
     val list = core.store.tree(book).all()
     val n = list.indexOf(id)
+    fun next() = core.write(core.store.addPage(book, core.store.tree(book).home(id), null, editor.page.paper, editor.page.grid, id))
 
     fun work(text: String, run: suspend () -> Unit) = scope.launch { core.say(text); runCatching { run() }.onFailure { core.say(it.message ?: "Das hat nicht geklappt.") } }
     fun open(t: Item, at: Pt) {
@@ -171,7 +182,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
                             @Composable fun line(text: String, icon: ImageVector, on: Boolean = true, run: () -> Unit) = DropdownMenuItem({ Text(text) }, { more = false; core.attempt(run) }, enabled = on, leadingIcon = { Icon(icon, null) })
                             line("Vorige Seite", Icons.AutoMirrored.Filled.NavigateBefore, n > 0) { core.turn(list[n - 1]) }
                             line("Nächste Seite", Icons.AutoMirrored.Filled.NavigateNext, n >= 0 && n < list.size - 1) { core.turn(list[n + 1]) }
-                            line("Neue Seite dahinter", Icons.Default.NoteAdd) { core.turn(core.store.addPage(book, core.store.tree(book).home(id), null, editor.page.paper, editor.page.grid, id)) }
+                            line("Neue Seite dahinter", Icons.Default.NoteAdd) { next() }
                             HorizontalDivider()
                             line("Präsentationsmodus", Icons.Default.Slideshow) { core.showing = true }
                             line("Vorlagen", Icons.Default.DashboardCustomize) { over = Over.Kept("Vorlage") }
@@ -191,7 +202,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
                 }
             }
         },
-        bottomBar = { if (showing) ShowBar(core, sheet, editor, n, list, { dim = true }) else Tools(editor, onRecord = record, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onFile = { files.launch(arrayOf("*/*")) }, onTerm = { over = Over.Term(null, sheet.spot()) }, onLink = { over = Over.Link }, onTable = {
+        bottomBar = { if (showing) ShowBar(core, sheet, editor, n, list, { dim = true }) else Tools(editor, onRecord = record, onPhoto = { runCatching { photo.launch(core.output.camera(true).second) }.onFailure { core.say("Keine Kamera-App gefunden.") } }, onPicture = { images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, onPaste = { editor.paste(context, sheet.spot(), core::say) { picture(it, "Bild") } }, onFile = { files.launch(arrayOf("*/*")) }, onTerm = { over = Over.Term(null, sheet.spot()) }, onLink = { over = Over.Link }, onTable = {
             val t = Item.make("Tabelle", Box(0.0, 0.0, 414.0, 102.0), Ink.base())
             editor.add(listOf(Grid.with(t, Grid.of(t).j).let { it.moved(sheet.spot().x - it.box.w / 2, sheet.spot().y - it.box.h / 2) }), true)
         }) },
@@ -202,6 +213,13 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
             if (tape.running) Button({ tape.stop { a -> if (a == null) core.say("Es wurde nichts aufgenommen.") else keepTape(a) } }, Modifier.align(Alignment.BottomCenter).padding(12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Stop, null); Text("Aufnahme läuft · beenden") }
             sound.id?.let { FilledTonalButton(sound::stop, Modifier.align(Alignment.TopCenter).padding(8.dp)) { Icon(Icons.Default.Stop, null); Text("Aufnahme beenden") } }
             if (editor.chosen.isNotEmpty() && !showing) SelectionBar(editor, Modifier.align(Alignment.TopCenter), { over = Over.Crop(it) }, { over = Over.Stretch }) { t -> open(t, t.box.middle) }
+            if (!showing && n >= 0 && editor.chosen.isEmpty()) Surface(Modifier.align(Alignment.BottomEnd).padding(10.dp), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f), shadowElevation = 3.dp) {
+                Row {
+                    IconButton({ core.turn(list[n - 1]) }, enabled = n > 0) { Icon(Icons.AutoMirrored.Filled.NavigateBefore, "Vorige Seite") }
+                    if (n < list.size - 1) IconButton({ core.turn(list[n + 1]) }) { Icon(Icons.AutoMirrored.Filled.NavigateNext, "Nächste Seite") }
+                    else IconButton({ core.attempt { next() } }) { Icon(Icons.Default.NoteAdd, "Neue Seite dahinter") }
+                }
+            }
             if (dim && showing) Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = "Wieder zeigen") { dim = false })
         }
     }
@@ -225,12 +243,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         is Over.Pdf -> AlertDialog(shut, title = { Text("PDF einfügen") }, text = { Text("${o.name} · ${if (o.pages == 1) "1 Seite" else "${o.pages} Seiten"}") },
             confirmButton = { TextButton({ shut(); work("PDF wird eingefügt …") {
                 val (asset, sizes) = withContext(Dispatchers.IO) { core.pdf(o.file) }
-                val first = core.store.addSheets(book, core.store.tree(book).home(id), id, sizes.mapIndexed { i, s ->
-                    val paper = if (s.x > s.y) "A4 Quer" else "A4 Hoch"
-                    val p = papers.getValue(paper)
-                    val k = minOf(p.x / s.x, p.y / s.y)
-                    Triple("${o.name} · ${i + 1}", paper, Item.make("PDF", around(Pt(p.x / 2, p.y / 2), s.x * k, s.y * k)) { put("asset", asset).put("index", i + 1).put("locked", true).put("value", o.name) })
-                })
+                val first = core.store.addSheets(book, core.store.tree(book).home(id), id, pdfSheets(asset, o.name, sizes))
                 core.turn(first)
             } }) { Text(if (o.pages == 1) "Als neue Seite" else "Als neue Seiten") } },
             dismissButton = { TextButton({ shut(); work("PDF wird eingefügt …") {
@@ -251,7 +264,14 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         null -> {}
     }
 }
-private fun Core.pdf(uri: Uri): Pair<String, List<Pt>> {
+/** One sheet of paper for each page of a PDF. */
+fun pdfSheets(asset: String, name: String, sizes: List<Pt>) = sizes.mapIndexed { i, s ->
+    val paper = if (s.x > s.y) "A4 Quer" else "A4 Hoch"
+    val p = papers.getValue(paper)
+    val k = minOf(p.x / s.x, p.y / s.y)
+    Triple("$name · ${i + 1}", paper, Item.make("PDF", around(Pt(p.x / 2, p.y / 2), s.x * k, s.y * k)) { put("asset", asset).put("index", i + 1).put("locked", true).put("value", name) })
+}
+fun Core.pdf(uri: Uri): Pair<String, List<Pt>> {
     val asset = output.file(uri)
     return asset to Media.pdf(store.file(store.hash(asset)!!)) { r -> List(r.pageCount) { i -> r.openPage(i).use { Pt(it.width.toDouble(), it.height.toDouble()) } } }
 }
@@ -299,7 +319,7 @@ private fun ShowBar(core: Core, sheet: SheetView, editor: Editor, n: Int, list: 
 }
 /** Without "onFile" only pictures can be inserted, as on course pages. */
 @Composable
-fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, onFile: (() -> Unit)? = null, onTerm: () -> Unit = {}, onLink: () -> Unit = {}, onTable: () -> Unit = {}, onRecord: () -> Unit = {}) {
+fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, onFile: (() -> Unit)? = null, onTerm: () -> Unit = {}, onLink: () -> Unit = {}, onTable: () -> Unit = {}, onRecord: () -> Unit = {}, onPaste: () -> Unit = {}) {
     var add by remember { mutableStateOf(false) }
     var free by remember { mutableStateOf(false) }
     val pen = editor.pen
@@ -327,7 +347,7 @@ fun Tools(editor: Editor, onPhoto: () -> Unit, onPicture: () -> Unit, onFile: ((
                     IconButton({ add = true }) { Icon(Icons.Default.AddCircleOutline, "Einfügen") }
                     DropdownMenu(add, { add = false }) {
                         val on = editor.page.readOnly == null
-                        for ((text, icon, run) in listOf(Triple("Foto aufnehmen", Icons.Default.PhotoCamera, onPhoto), Triple("Bild", Icons.Default.Image, onPicture)) + if (onFile == null) emptyList() else listOf(Triple("Ton aufnehmen", Icons.Default.Mic, onRecord), Triple("PDF oder Datei", Icons.Default.AttachFile, onFile), Triple("Tabelle", Icons.Default.TableChart, onTable), Triple("Formel", Icons.Default.Functions, onTerm), Triple("Link", Icons.Default.Link, onLink)))
+                        for ((text, icon, run) in listOf(Triple("Aus Zwischenablage", Icons.Default.ContentPaste, onPaste), Triple("Foto aufnehmen", Icons.Default.PhotoCamera, onPhoto), Triple("Bild", Icons.Default.Image, onPicture)) + if (onFile == null) emptyList() else listOf(Triple("Ton aufnehmen", Icons.Default.Mic, onRecord), Triple("PDF oder Datei", Icons.Default.AttachFile, onFile), Triple("Tabelle", Icons.Default.TableChart, onTable), Triple("Formel", Icons.Default.Functions, onTerm), Triple("Link", Icons.Default.Link, onLink)))
                             DropdownMenuItem({ Text(text) }, { add = false; run() }, enabled = on, leadingIcon = { Icon(icon, null) })
                     }
                 }
@@ -358,6 +378,7 @@ fun ColorDialog(start: String, close: () -> Unit, done: (String) -> Unit) {
 }
 @Composable
 fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stretch: () -> Unit, open: (Item) -> Unit) {
+    val context = LocalContext.current
     var form by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(false) }
     val list = editor.chosen
@@ -382,7 +403,9 @@ fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stret
                 }
             }
             IconButton({ editor.remove() }) { Icon(Icons.Default.Delete, "Löschen", tint = MaterialTheme.colorScheme.error) }
-            IconButton({ editor.duplicate() }) { Icon(Icons.Default.ContentCopy, "Duplizieren") }
+            IconButton({ editor.duplicate() }) { Icon(Icons.Default.LibraryAdd, "Duplizieren") }
+            IconButton({ editor.copy(context) }) { Icon(Icons.Default.ContentCopy, "Kopieren") }
+            IconButton({ editor.copy(context, true) }) { Icon(Icons.Default.ContentCut, "Ausschneiden") }
             IconButton({ colors = true }) { Icon(Icons.Default.Palette, "Farbe") }
             IconButton({ editor.front(true) }) { Icon(Icons.Default.FlipToFront, "Nach vorn") }
             IconButton({ editor.front(false) }) { Icon(Icons.Default.FlipToBack, "Nach hinten") }

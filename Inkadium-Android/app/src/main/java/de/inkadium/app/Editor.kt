@@ -26,15 +26,14 @@ fun pens() = listOf(
 val shapeKinds = listOf("Linie", "Pfeil", "Rechteck", "Ellipse", "Dreieck", "Sechseck")
 
 /** The open page with tools, selection and undo. Everything here belongs to the main thread. */
-class Editor(val store: Store, val live: Live, private val say: (String) -> Unit) {
+class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private val say: (String) -> Unit) {
     class Step(val before: Page, val after: Page)
-    val pens = pens()
-    var pen by mutableStateOf(pens[0])
-    var tool by mutableStateOf(Tool.Hand)
-    var shape by mutableStateOf(shapeKinds[0])
-    var wholeStrokes by mutableStateOf(false)
-    /** Once a pen was used, fingers only move the sheet. */
-    var penOnly by mutableStateOf(false)
+    val pens get() = desk.pens
+    var pen by desk::pen
+    var tool by desk::tool
+    var shape by desk::shape
+    var wholeStrokes by desk::wholeStrokes
+    var penOnly by desk::penOnly
     var selection by mutableStateOf(emptySet<String>())
     /** Counts every change, so that buttons and lists follow. */
     var tick by mutableIntStateOf(0)

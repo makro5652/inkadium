@@ -72,7 +72,23 @@ class Core(app: Application, safe: Safe = Vault) {
         if (!api.signedIn) state = Sync.State.Local
     }
     fun say(text: String) { note = text }
-    fun go(p: Place) { if (path.last() != p) path += p }
+    val desk = Desk(look)
+    /** How far each list was scrolled. Coming back shows the same place. */
+    private val rolled = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+    fun roll(key: String) = rolled.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState() }
+    /** Pages in the order they were last opened. */
+    var recent by mutableStateOf(look.getString("zuletzt", null)?.split(' ').orEmpty())
+        private set
+    fun seen(page: String) {
+        recent = (listOf(page) + (recent - page)).take(20)
+        look.edit().putString("zuletzt", recent.joinToString(" ")).apply()
+    }
+    /** What another app shared. */
+    var incoming by mutableStateOf<Incoming?>(null)
+    /** A page of a list is looked at first. */
+    fun go(p: Place) { if (p is Place.Sheet) desk.tool = Tool.Hand; if (path.last() != p) path += p }
+    /** A new page is there to be written on. */
+    fun write(page: String) { turn(page); desk.tool = Tool.Pen }
     fun back() { if (showing) { showing = false; return }; if (path.size > 1) path.removeAt(path.size - 1) }
     /** From page to page the way back leads to the list. */
     fun turn(page: String) { if (path.last() is Place.Sheet) path[path.size - 1] = Place.Sheet(page) else go(Place.Sheet(page)) }
@@ -84,14 +100,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge()
-        if (state == null) asked(intent)
+        if (state == null && (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) asked(intent)
         setContent { Look { Root(core) } }
     }
     override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); asked(intent) }
-    private fun asked(i: android.content.Intent?) { if (i?.action == "de.inkadium.app.NOTIZ") core.quick = true }
+    private fun asked(i: android.content.Intent?) { if (i?.action == "de.inkadium.app.NOTIZ") core.quick = true else if (i != null) incoming(this, i)?.let { core.incoming = it } }
     override fun onStart() { super.onStart(); core.sync.shown(true) }
     override fun onStop() {
         core.sync.shown(false)
+        core.desk.save()
         runCatching { core.leaving?.invoke() }.onFailure { core.say("Die letzte Änderung ließ sich nicht sichern.") }
         // Nothing drawn may get lost when the system ends the app.
         runCatching { core.store.flush() }.onFailure { core.say("Der Speicher ist voll. Die letzte Änderung wurde nicht gesichert.") }
@@ -117,6 +134,7 @@ fun Root(core: Core) {
     val bar = androidx.compose.runtime.remember { SnackbarHostState() }
     LaunchedEffect(core.note) { core.note?.let { bar.showSnackbar(it); core.note = null } }
     BackHandler(core.path.size > 1 || core.showing) { core.back() }
+    core.incoming?.let { ReceiveDialog(core, it) }
     when (val p = core.path.last()) {
         Place.Library -> LibraryScreen(core, bar)
         is Place.Pages -> PagesScreen(core, bar, p.book)

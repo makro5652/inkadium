@@ -125,7 +125,7 @@ fun LibraryScreen(core: Core, bar: SnackbarHostState) {
     val books = core.store.library()
     var adding by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(core.quick) {
-        if (core.quick) core.attempt { core.quick = false; val b = books.firstOrNull(); if (b == null) adding = true else core.store.addPage(b.id, b.id, null).let { core.go(Place.Pages(b.id)); core.go(Place.Sheet(it)) } }
+        if (core.quick) core.attempt { core.quick = false; val b = books.firstOrNull(); if (b == null) adding = true else core.store.addPage(b.id, b.id, null).let { core.go(Place.Pages(b.id)); core.write(it) } }
     }
     Scaffold(
         topBar = { Bar(core, "Meine Hefte", false) {
@@ -144,6 +144,18 @@ fun LibraryScreen(core: Core, bar: SnackbarHostState) {
             if (!core.api.signedIn) OutlinedButton({ core.go(Place.Account) }, Modifier.padding(top = 20.dp)) { Text("Anmelden") }
         }
         else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(inside), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            val recent = core.recent.filter { core.store.entry(it)?.kind == "page" }.take(8)
+            if (recent.isNotEmpty()) item("zuletzt", { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Text("Zuletzt geöffnet", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                        for (p in recent) key(p) { Column(Modifier.width(88.dp).clickable { core.store.entry(p)?.let { core.go(Place.Pages(it.book)); core.go(Place.Sheet(p)) } }) {
+                            Thumb(core, p, Modifier.size(88.dp, 104.dp))
+                            Text(core.store.title(p).ifEmpty { "Ohne Titel" }, Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        } }
+                    }
+                }
+            }
             items(books, { it.id }) { b -> Cover(core, b) }
         }
     }
@@ -187,7 +199,7 @@ private fun NodeMenu(core: Core, book: String, id: String, open: Boolean, close:
     @Composable fun line(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, run: () -> Unit) = DropdownMenuItem({ Text(text) }, { close(); core.attempt(run) }, leadingIcon = { Icon(icon, null) })
     DropdownMenu(open, close) {
         line("Umbenennen", Icons.Default.Edit) { dialog = "name" }
-        if (!page) line("Neue Seite", Icons.Default.NoteAdd) { core.turn(store.addPage(book, id, null)) }
+        if (!page) line("Neue Seite", Icons.Default.NoteAdd) { core.write(store.addPage(book, id, null)) }
         if (!page && kind != "Abschnitt") { line("Neuer Abschnitt", Icons.Default.BookmarkAdd) { dialog = "Abschnitt" }; line("Neuer Ordner", Icons.Default.CreateNewFolder) { dialog = "Ordner" } }
         if (page) line(if (e.meta.optBoolean("star")) "Favorit entfernen" else "Favorit", Icons.Default.Star) { store.star(id) }
         if (!page) line("Farbe", Icons.Default.Palette) { dialog = "farbe" }
@@ -249,10 +261,10 @@ fun PagesScreen(core: Core, bar: SnackbarHostState, book: String) {
     }
     Scaffold(
         topBar = { Bar(core, store.title(book)) { SyncSign(core); Box { IconButton({ menu = book }) { Icon(Icons.Default.MoreVert, "Weitere Funktionen") }; NodeMenu(core, book, book, menu == book) { menu = "" } } } },
-        floatingActionButton = { ExtendedFloatingActionButton({ Text("Neue Seite") }, { Icon(Icons.Default.Add, "Neue Seite") }, { core.attempt { core.go(Place.Sheet(store.addPage(book, book, null))) } }) },
+        floatingActionButton = { ExtendedFloatingActionButton({ Text("Neue Seite") }, { Icon(Icons.Default.Add, "Neue Seite") }, { core.attempt { core.write(store.addPage(book, book, null)) } }) },
         snackbarHost = { SnackbarHost(bar) },
     ) { inside ->
-        LazyColumn(Modifier.fillMaxSize().padding(inside), contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(inside), core.roll(book), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (rows.isEmpty()) item { Text("Dieses Heft ist noch leer.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(rows, { it.id }) { r ->
                 val open = { if (r.page) core.go(Place.Sheet(r.id)) else core.fold(r.id) }

@@ -72,7 +72,10 @@ class ScreenTest {
         settle()
         val id = (core.path.last() as Place.Sheet).page
 
-        // To look at first: a finger moves the sheet and leaves no ink.
+        // A new page is there to be written on.
+        assertEquals(Tool.Pen, core.desk.tool)
+        rule.onNodeWithContentDescription("Ansehen").tap()
+        // To look at: a finger moves the sheet and leaves no ink.
         touch(MotionEvent.TOOL_TYPE_FINGER, *wave(700f))
         assertEquals(2, items.size)
         rule.runOnUiThread { sheet()!!.fit() }
@@ -150,6 +153,21 @@ class ScreenTest {
         shot("10-a4")
         assertEquals("A4 Hoch", core.store.live!!.page.paper)
 
+        // The next page has the same pen in hand and takes what was copied.
+        rule.onNodeWithContentDescription("Ansehen").tap()
+        rule.runOnUiThread { sheet()!!.let { core.desk.clip = items.filter { t -> t.kind == "Ellipse" || t.kind == "Tabelle" } } }
+        rule.onNodeWithContentDescription("Neue Seite dahinter").tap()
+        settle()
+        assertEquals(Tool.Pen, core.desk.tool); assertEquals("Pinsel", core.desk.pen.name)
+        val copied = items.size
+        rule.onNodeWithContentDescription("Einfügen").tap()
+        rule.onNodeWithText("Aus Zwischenablage").tap()
+        assertEquals(copied + core.desk.clip.size, items.size)
+        shot("14-kopiert")
+        rule.onNodeWithContentDescription("Stift").tap()
+        rule.onNodeWithContentDescription("Vorige Seite").tap()
+        settle()
+        assertEquals(Place.Sheet(id), core.path.last()); assertEquals(Tool.Pen, core.desk.tool)
         rule.onNodeWithContentDescription("Zurück").tap()
         shot("11-seiten")
         rule.onNodeWithContentDescription("Zurück").tap()

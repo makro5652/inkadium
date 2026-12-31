@@ -187,6 +187,25 @@ class CoreTest {
         assertEquals(5, kind(*frame)!!.points.size)
         assertNull(kind(*Array(60) { Pt(it * 5.0, 40 * Math.sin(it / 3.0)) }))
     }
+    @Test fun toolsStayAsTheyWere() {
+        Core(app, Plain).desk.run { pen = pens[3]; pen.color = "DA291C"; pen.width = pen.sizes[2]; penOnly = true; shape = "Pfeil"; save() }
+        Core(app, Plain).desk.run { assertEquals("Pinsel", pen.name); assertEquals("DA291C", pen.color); assertEquals(pen.sizes[2], pen.width, 0.0); assertTrue(penOnly); assertEquals("Pfeil", shape); assertEquals("000000", pens[0].color) }
+    }
+    @Test fun takesWhatOthersShare() {
+        fun send(u: String) = incoming(app, android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(u)))
+        // Never its own files, whatever another app asks for.
+        assertNull(send("file:///data/data/de.inkadium.app/databases/x"))
+        assertNull(send("content://${app.packageName}.dateien/teilen/x.pdf"))
+        assertEquals(1, send("content://com.beispiel/1")!!.files.size)
+        val c = Core(app, Plain)
+        val b = c.store.addBook("Sammlung")
+        val n = c.store.tree(b).all().size
+        val p = c.receive(app, Incoming(emptyList(), "Enzyme sind Biokatalysatoren"), b)
+        assertEquals(n + 1, c.store.tree(b).all().size); assertEquals(p, c.store.tree(b).all().last())
+        assertTrue(Store(app).page(p)!!.items.any { it.value.startsWith("Enzyme") })
+        c.seen("a"); c.seen("b"); c.seen("a")
+        assertEquals(listOf("a", "b"), Core(app, Plain).recent)
+    }
     @Test fun foldedStaysFolded() {
         Core(app, Plain).run { fold("a"); fold("b"); fold("b") }
         assertEquals(setOf("a"), Core(app, Plain).folded.keys.toSet())
