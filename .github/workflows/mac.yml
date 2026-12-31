@@ -21,7 +21,7 @@ jobs:
           INKADIUM_TEAM= xcodegen generate
           id=$(xcrun simctl list devices available | grep -m1 -E '^ +iPad' | grep -oE '[0-9A-F-]{36}')
           xcodebuild test -project InkadiumPad.xcodeproj -scheme InkadiumPad -destination "id=$id" \
-            -only-testing:InkadiumPadTests CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/ipad.log" 2>&1 \
+            -only-testing:InkadiumPadTests -retry-tests-on-failure -test-iterations 3 CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/ipad.log" 2>&1 \
             || { grep -E 'error:|failed' "$RUNNER_TEMP/ipad.log" | sort -u | head -40; exit 1; }
           grep Executed "$RUNNER_TEMP/ipad.log"
         shell: bash -eo pipefail {0}

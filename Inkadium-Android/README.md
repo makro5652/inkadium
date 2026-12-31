@@ -4,7 +4,7 @@ Eigenständige App in Kotlin mit eigenem Editor und lokaler Datenbank. Sie brauc
 
 ## Installieren
 
-1. Auf dem Handy mit Android 9 oder neuer [Inkadium-Android-2.2.0.apk](Ausgabe/Inkadium-Android-2.2.0.apk) laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
+1. Auf dem Handy mit Android 9 oder neuer [Inkadium-Android-2.3.0.apk](Ausgabe/Inkadium-Android-2.3.0.apk) laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
 2. Die Version 1 (Hülle um die Webversion) wird dabei ersetzt.
 3. Für den Abgleich oben rechts **Konto** öffnen und anmelden. Voreingestellt ist https://inkadium.de. Es erscheinen alle Hefte, für die am Mac oder iPad **Abgleichen** eingeschaltet ist.
 
@@ -15,7 +15,7 @@ Eigenständige App in Kotlin mit eigenem Editor und lokaler Datenbank. Sie brauc
 - Formen auch durch Stillhalten am Ende eines Strichs
 - Auswählen, verschieben, drehen, skalieren, strecken, stauchen, spiegeln, färben, anordnen, sperren; Bilder zuschneiden
 - Text mit Formatierung, Formeln, Tabellen, Fotos, Bilder, PDF, Dateien, Links, Tonaufnahmen
-- Lernkarten je Heft, Vorlagen und Versionen (beide nur auf diesem Gerät)
+- Lernkarten je Heft, auch viele auf einmal aus einer Liste, Vorlagen und Versionen (beide nur auf diesem Gerät)
 - Präsentationsmodus mit Laserpointer, ohne private Objekte
 - Kurse: Lernende bearbeiten Aufgaben, geben ab und ziehen zurück. Lehrkräfte verteilen Seiten mit Frist, korrigieren und geben mit Rückmeldung zurück.
 - Kopieren und ausschneiden zwischen Seiten, Texte und Bilder aus der Zwischenablage

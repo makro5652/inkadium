@@ -1227,15 +1227,15 @@ import PDFKit
     precondition(list.cards[3].back == "Wasser; flüssig" && list.cards.allSatisfy { !$0.known })
     // One side is stretched, the other side and the middle stay, and one undo takes it back.
     again.edit { $0.items.append(Item(kind: .rect, box: CGRect(x: 50, y: 60, width: 120, height: 80))) }
-    let box = again.page.items.last!
-    again.selection = [box.id]
+    let plain = again.page.items.last!
+    again.selection = [plain.id]
     again.stretch(wide: true, by: 1.5)
     precondition(abs((again.page.items.last!.sx ?? 1) - 1.5) < 0.001 && (again.page.items.last!.sy ?? 1) == 1)
-    precondition(again.page.items.last!.box == box.box)
+    precondition(again.page.items.last!.box == plain.box)
     again.stretch(wide: false, by: 0)
     precondition((again.page.items.last!.sy ?? 1) == 1)
     again.undo()
-    precondition(again.page.items.last == box)
+    precondition(again.page.items.last == plain)
     try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
     print("OK", tmp.path)
   }

@@ -97,23 +97,6 @@ struct StudyPanel: View {
   }
   func clampIndex() { index = min(index, max(0, cards.count - 1)) }
 }
-extension Card {
-  // One card in each line, question and answer apart by a tab, a semicolon or a dash with spaces.
-  static func lines(_ text: String, book: String) -> (cards: [Card], rest: [String]) {
-    var cards = [Card](), rest = [String]()
-    for line in text.components(separatedBy: .newlines)
-    where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-      let cuts = ["\t", ";", " – ", " — ", " - "].compactMap { line.range(of: $0) }
-      let cut = cuts.min { $0.lowerBound < $1.lowerBound }
-      let front = cut.map { line[..<$0.lowerBound].trimmingCharacters(in: .whitespaces) } ?? ""
-      let back = cut.map { line[$0.upperBound...].trimmingCharacters(in: .whitespaces) } ?? ""
-      if front.isEmpty || back.isEmpty { rest.append(line) } else {
-        cards.append(Card(book: book, front: front, back: back))
-      }
-    }
-    return (cards, rest)
-  }
-}
 extension Desk {
   func bookColor(_ book: String) -> Binding<String> {
     Binding(
