@@ -1050,6 +1050,30 @@ import PDFKit
     let parts = long.fragments(at: CGPoint(x: 100, y: 15), radius: 9)
     precondition(parts.count == 2 && !parts.contains { $0.hit(CGPoint(x: 100, y: 15), 3) })
     precondition(parts[0].hit(CGPoint(x: 30, y: 15), 3) && parts[1].hit(CGPoint(x: 165, y: 15), 3))
+    for kind in [Tool.pen, .line, .arrow] {
+      var stretched = long
+      stretched.kind = kind
+      stretched.sx = 20
+      stretched.sy = 0.5
+      let far = CGPoint(x: 100, y: 25)
+      precondition(!stretched.hit(far, 3))
+      precondition(stretched.fragments(at: far, radius: 3).count == 1)
+      precondition(stretched.hit(CGPoint(x: 2120, y: 15), 1))
+      precondition(!stretched.hit(CGPoint(x: 2130, y: 15), 1))
+      stretched.sx = 0.5
+      stretched.sy = 20
+      precondition(stretched.hit(CGPoint(x: 100, y: 38), 1))
+      precondition(!stretched.hit(CGPoint(x: 160, y: 15), 1))
+      let split = stretched.fragments(at: stretched.box.center, radius: 3)
+      precondition(split.count == 2 && split[0].hit(CGPoint(x: 90, y: 15), 1))
+    }
+    for kind in [Tool.rect, .frame] {
+      var border = Item(kind: kind, box: CGRect(x: 0, y: 0, width: 100, height: 100))
+      border.sx = 10
+      border.sy = 0.5
+      precondition(!border.hit(CGPoint(x: 500, y: 50), 3))
+      precondition(border.hit(CGPoint(x: 554, y: 50), 3))
+    }
     let transformed = long.around(long.box.center, by: .pi / 2)
     let halves = transformed.fragments(at: transformed.box.center, radius: 8)
     precondition(halves.count == 2 && halves[0].hit(CGPoint(x: 100, y: -55), 3))
@@ -1218,6 +1242,29 @@ import PDFKit
     let note = Array(again.page.items.suffix(2))
     precondition(again.page.items.count == bare + 2 && note[0].fill == "FFE98A" && note[1].kind == .text)
     precondition(note[0].group != nil && note[0].group == note[1].group && again.selection == Set(note.map(\.id)))
+    do {
+      var extra = Item(kind: .line)
+      extra.group = note[0].group
+      again.page.items.append(extra)
+      again.beginWord(note[1])
+      var tall = note[1]
+      tall.box.size.height = 300
+      again.persistInline(tall)
+      precondition(again.page.items[bare].box == note[0].box)
+      again.finishInline()
+      again.undo()
+      again.page.items.removeLast()
+    }
+    again.beginWord(note[1])
+    let editor = again.writing!.view
+    editor.insertText(String(repeating: "Zeile\n", count: 20), replacementRange: NSRange(location: 0, length: 5))
+    let grown = Array(again.page.items.suffix(2))
+    precondition(grown[0].box.height > 170 && grown[0].box.maxY == grown[1].box.maxY + 12)
+    editor.insertText("Kurz", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    precondition(again.page.items[bare].box == grown[0].box)
+    again.finishInline()
+    again.undo()
+    precondition(Array(again.page.items.suffix(2)) == note)
     again.undo()
     precondition(again.page.items.count == bare)
     print("100 Hefte, 1000 Seiten, Wechsel, Zoom, Pins, Neustart und Löschen OK")
@@ -1228,6 +1275,11 @@ import PDFKit
     let cardTable = Item(kind: .table, box: .zero, value: "Zellkern | steuert | DNA\n | \nChloroplast | Fotosynthese")
     let made = Card.lines(Card.text([cardTable]), book: "Heft 0").cards
     precondition(made.map(\.front) == ["Zellkern", "Chloroplast"] && made[0].back == "steuert · DNA")
+    var structured = cardTable
+    var cardGrid = CellGrid(cardTable)
+    cardGrid.data = [[Cell(value: "A | B"), Cell(value: "eins\nzwei\tdrei")]]
+    structured.cells = cardGrid
+    precondition(Card.text([structured]) == "A | B\teins zwei drei")
     // One side is stretched, the other side and the middle stay, and one undo takes it back.
     again.edit { $0.items.append(Item(kind: .rect, box: CGRect(x: 50, y: 60, width: 120, height: 80))) }
     let plain = again.page.items.last!

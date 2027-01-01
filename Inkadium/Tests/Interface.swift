@@ -441,9 +441,40 @@ import SwiftUI
     frame()
     try await shot("Text-gedreht-Schreiben")
     m.finishInline()
-    redesign("Aqua Modern", false)
+    // Books and pages push the sheet aside, also in a narrow window, and stay when another page opens.
+    for design in ["Aqua Klassik", "Aqua Modern"] {
+      redesign(design, false)
+      for width in [800.0, 1280] {
+        window.setContentSize(NSSize(width: width, height: 860))
+        try await wait()
+        func left() -> CGFloat { m.canvas!.convert(m.canvas!.bounds, to: nil).minX }
+        m.showSide = false
+        try await wait()
+        precondition(left() < 1, "\(design) \(width): ohne Leiste \(left())")
+        m.showSide = true
+        try await wait()
+        precondition(left() > 220, "\(design) \(width): Leiste liegt über dem Blatt \(left())")
+        m.newPage(.portrait)
+        try await wait()
+        precondition(m.showSide && left() > 220, "\(design) \(width): Leiste nach Seitenwechsel")
+        m.finishInline()
+        try await shot("Seitenleiste-\(design)-\(Int(width))")
+      }
+    }
   }
   @MainActor static func run() async throws {
+    do {
+      let first = Card(book: "Heft", front: "A", back: "1")
+      let next = Card(book: "Heft", front: "B", back: "2")
+      var position = StudyPosition(revealed: first.id)
+      position.update([next])
+      precondition(position.revealed == nil)
+      position.added([first, next])
+      precondition(position.index == 1)
+      position.revealed = next.id
+      position.update([first])
+      precondition(position.index == 0 && position.revealed == nil)
+    }
     setvbuf(stdout, nil, _IOLBF, 0)  // A crash must not swallow what was printed before.
     // Slow computers get more time, but the result has to come.
     func settled(_ what: String, _ done: () -> Bool) async throws {

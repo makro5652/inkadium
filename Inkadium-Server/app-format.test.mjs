@@ -86,3 +86,24 @@ test("Radierer nimmt Teile von Formen weg", async () => {
   assert.deepEqual(fragments(arrow, [100, 0], 10).map((x) => x.kind), ["Linie", "Pfeil"]);
   assert.deepEqual(fragments(arrow, [200, 0], 10).map((x) => x.kind), ["Linie"]);
 });
+
+test("Lernkarten lesen Tabellenzellen einschließlich senkrechter Striche", async () => {
+  const { cardLines, cardText } = await import("./public/app/panels.js");
+  const table = { kind: "Tabelle", value: "Alt | Wert", ink: {}, box: [[0, 0], [200, 40]] };
+  assert.equal(cardText([table]), "Alt\tWert");
+  const cells = { data: [[{ value: "A|B\nC" }, { value: "D\tE" }, { value: "F" }]] };
+  assert.deepEqual(cardLines(cardText([{ ...table, cells }])), { cards: [{ front: "A|B C", back: "D E · F" }], rest: [] });
+});
+
+test("Nur eine passende Haftnotiz wächst mit dem Text nach unten", async () => {
+  const { growNote } = await import("./public/app/tools.js");
+  const card = { group: "a", kind: "Rechteck", fill: "FFE98A", box: [[10, 20], [170, 170]], extra: 7 };
+  const before = { group: "a", kind: "Text", box: [[22, 32], [146, 28]] };
+  const text = { ...before, box: [[22, 32], [146, 200]] };
+  const [grown] = growNote([card, text], before, text);
+  assert.deepEqual(grown, { ...card, box: [[10, 20], [170, 224]] });
+  assert.equal(growNote([grown, before], text, before)[0], grown);
+  for (const list of [[card, text, before], [{ ...card, angle: 1 }, text], [card, { ...text, sx: 2 }], [{ ...card, fill: null }, text]])
+    assert.equal(growNote(list, before, list[1]), list);
+  assert.equal(growNote([card, text], { ...before, box: [[0, 0], [20, 20]] }, text)[0], card);
+});

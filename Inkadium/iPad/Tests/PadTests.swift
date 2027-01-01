@@ -228,6 +228,22 @@ import XCTest
     XCTAssertEqual(w.view.string, "• Wasser ist H2O\n• ")
     m.finishInline()
   }
+  func testStickyNoteGrowsWhileTyping() throws {
+    m.stickyNote("FFE98A")
+    let before = m.page.items
+    let text = try XCTUnwrap(before.last)
+    m.write(at: text.box.origin, old: text)
+    let view = try XCTUnwrap(m.writing?.view)
+    view.insertText(
+      NSAttributedString(string: String(repeating: "Zeile\n", count: 20), attributes: view.typingAttributes),
+      replacementRange: NSRange(location: 0, length: text.value.utf16.count))
+    let card = try XCTUnwrap(m.page.items.first)
+    XCTAssertGreaterThan(card.box.height, 170)
+    XCTAssertEqual(card.box.maxY, m.page.items.last!.box.maxY + 12, accuracy: 0.001)
+    m.finishInline()
+    m.performUndo(false)
+    XCTAssertEqual(m.page.items, before)
+  }
   func testTableEditing() throws {
     m.table(point: CGPoint(x: 300, y: 300))
     let s = try XCTUnwrap(m.spreadsheet)

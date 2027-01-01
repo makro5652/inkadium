@@ -154,23 +154,26 @@ struct Item: Identifiable, Codable, Equatable {
     return result
   }
   func hit(_ point: CGPoint, _ radius: CGFloat) -> Bool {
+    let scaleX = abs(sx ?? 1), scaleY = abs(sy ?? 1)
+    let border = kind == .rect || kind == .frame
+    let path = isStroke || kind == .line || kind == .arrow
+    let half = kind == .frame ? 0.5 : (border || path ? ink.width / 2 : 0)
     let p = point.applying(transform.inverted())
-    let tolerance = radius / max(0.01, min(abs(sx ?? 1), abs(sy ?? 1)))
-    guard box.insetBy(dx: -tolerance, dy: -tolerance).contains(p) else { return false }
+    let rx = radius / max(0.000001, scaleX) + half
+    let ry = radius / max(0.000001, scaleY) + half
+    guard box.insetBy(dx: -rx, dy: -ry).contains(p) else { return false }
     if fill != nil, closedPath?.contains(p) == true { return true }
-    if kind == .rect || kind == .frame {
-      return !box.insetBy(dx: tolerance + ink.width, dy: tolerance + ink.width).contains(p)
+    if border {
+      let x = abs(p.x - box.midX) - box.width / 2
+      let y = abs(p.y - box.midY) - box.height / 2
+      if x <= 0 || y <= 0 || kind == .frame { return x >= -rx || y >= -ry }
+      return strokeCut(.zero, .zero, CGPoint(x: x, y: y), radius) != nil
     }
-    if !isStroke && kind != .line && kind != .arrow { return true }
-    var last = points.first ?? .zero
-    let x = p.x - box.minX
-    let y = p.y - box.minY
+    if !path { return true }
+    let local = CGPoint(x: p.x - box.minX, y: p.y - box.minY)
+    guard var last = points.first else { return false }
     for q in filtered {
-      let dx = q.x - last.x
-      let dy = q.y - last.y
-      let t = max(
-        0, min(1, ((x - last.x) * dx + (y - last.y) * dy) / max(0.00001, dx * dx + dy * dy)))
-      if hypot(x - last.x - t * dx, y - last.y - t * dy) < tolerance + ink.width / 2 { return true }
+      if strokeCut(last, q, local, radius) != nil { return true }
       last = q
     }
     return false
@@ -775,8 +778,12 @@ extension Card {
   static func text(_ items: [Item]) -> String {
     items.map { t -> String in
       guard t.kind == .table else { return t.value }
-      return t.value.components(separatedBy: "\n").compactMap { line -> String? in
-        let cells = line.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+      let rows = t.cells?.data.map { $0.map(\.value) } ?? t.rows
+      let breaks = CharacterSet.newlines.union(CharacterSet(charactersIn: "\t"))
+      return rows.compactMap { row -> String? in
+        let cells = row.map {
+          $0.components(separatedBy: breaks).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        }
         guard cells.contains(where: { !$0.isEmpty }) else { return nil }
         return cells[0] + "\t" + cells.dropFirst().filter { !$0.isEmpty }.joined(separator: " · ")
       }.joined(separator: "\n")

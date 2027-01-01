@@ -42,6 +42,7 @@ class Core(app: Application, safe: Safe = Vault) {
     val media = Media(store, sync)
     val output = Output(app, store, media)
     val views = HashMap<String, SheetView.View3>()
+    val deleting = mutableSetOf<String>()
     val path = mutableStateListOf<Place>(Place.Library)
     /** Counts changes of lists. */
     var tick by mutableIntStateOf(0)

@@ -133,6 +133,153 @@ class CoreTest {
         assertTrue(e.page.items.any { it.id == mine } && e.page.items.any { it.id == other.id })
     }
 
+    private fun Store.sentBook(book: String) {
+        link(book, 1)
+        outgoing(book).forEach { sent(out(it)!!, 1) }
+    }
+    @Test fun movedPageSurvivesOldDeletion() {
+        val s = Store(app)
+        val a = s.addBook("A")
+        val b = s.addBook("B")
+        val id = s.tree(a).all().single()
+        val remote = s.page(id)!!.edit { put("node", b.up()) }.json()
+        s.rename(id, "Lokal")
+        assertTrue(s.take(b, id, "page", 1, remote, JSONArray()))
+        s.take(a, id, "page", 9, null, JSONArray())
+        assertEquals(b, s.entry(id)!!.book)
+        assertTrue(same(remote, s.body(id)))
+        assertTrue(s.tree(b).all().any { s.title(it).startsWith("Lokal ·") })
+        val sameID = s.addPage(a, a, "Gleich")
+        assertFalse(s.take(b, sameID, "page", 1, s.body(sameID), JSONArray()))
+        assertEquals(4, s.tree(b).all().size)
+    }
+    @Test fun strokeDuringFlushSurvivesPull() {
+        val s = Store(app)
+        val b = s.addBook("A")
+        s.sentBook(b)
+        val l = s.open(s.tree(b).all().single())!!
+        val remote = l.page.edit { put("name", "Mac") }
+        val items = l.page.items
+        val stroke = stroke(Pt(0.0, 0.0), Pt(4.0, 4.0))
+        // Reading the first item during serialization simulates a concurrent stroke.
+        val during = object : AbstractList<Item>() {
+            override val size = items.size
+            override fun get(index: Int): Item {
+                if (index == 0) s.commit(l) { it.with(items + stroke) }
+                return items[index]
+            }
+        }
+        l.ref.set(l.page.with(during))
+        s.take(b, l.id, "page", 2, remote.json(), JSONArray())
+        assertEquals("Mac", l.page.name)
+        assertEquals(stroke.id, l.page.items.last().id)
+        assertSame(l.page, l.saved)
+    }
+    @Test fun deletedContainersKeepOnlyUsedBranches() {
+        val s = Store(app)
+        val b = s.addBook("A")
+        val empty = s.addNode(b, b, "Ordner", "Leer")
+        val folder = s.addNode(b, b, "Ordner", "Bleibt")
+        val page = s.tree(b).all().single()
+        s.move(page, folder)
+        s.sentBook(b)
+        s.star(page)
+        s.take(b, page, "page", 2, null, JSONArray())
+        for (id in listOf(empty, folder, b)) s.take(b, id, "node", 2, null, JSONArray())
+        assertNull(s.entry(empty))
+        assertEquals(b, s.library().single().id)
+        assertEquals(listOf(page), s.tree(b).pages(folder))
+        assertTrue(s.outgoing(b).map { it.id }.containsAll(listOf(page, folder, b)))
+    }
+    @Test fun signOutChecksAgainAfterPreparing() {
+        val c = Core(app, Plain)
+        val s = c.store
+        val b = s.addBook("A")
+        s.sentBook(b)
+        val l = s.open(s.tree(b).all().single())!!
+        c.sync.leaves = {
+            s.commit(l) { it.edit { put("name", "Neu") } }
+            val tidy = { fail("Abmeldung trotz Änderung") }
+            tidy
+        }
+        assertThrows(java.io.IOException::class.java) { c.sync.signOut() }
+        assertEquals("Neu", s.title(l.id))
+        assertTrue(s.unsaved())
+    }
+    @Test fun newerSubpageBlocksMoveAndStar() {
+        val s = Store(app)
+        val b = s.addBook("A")
+        val folder = s.addNode(b, b, "Ordner", "Ziel")
+        val id = s.tree(b).all().single()
+        val sub = Sheets.make(b, "Neu").edit { put("parent", id.up()) }
+        val body = sub.json().put("v", 3).put("unknown", 4)
+        s.take(b, sub.id, "page", 1, body, JSONArray())
+        assertThrows(IllegalStateException::class.java) { s.star(sub.id) }
+        assertThrows(IllegalStateException::class.java) { s.rename(sub.id, "Anders") }
+        assertThrows(IllegalStateException::class.java) { s.move(sub.id, folder) }
+        assertThrows(IllegalStateException::class.java) { s.move(id, folder) }
+        assertEquals(b, s.tree(b).home(id))
+        assertTrue(same(body, s.body(sub.id)))
+    }
+    @Test fun orderKeepsBothExtensions() {
+        val base = JSONObject().put("order", array(listOf("a")))
+        val mine = base.with { put("order", array(listOf("b", "a"))); put("local", 1) }
+        val result = combine(base, mine, base.with { put("other", 2) }, "order").body
+        assertTrue(same(mine.with { put("other", 2) }, result))
+    }
+    @Test fun undoOrderRespectsRemoteReordering() {
+        val s = Store(app)
+        val e = Editor(s, s.open(s.tree(s.addBook("A")).all().single())!!) {}
+        val initial = e.page.items
+        e.selection = setOf(initial.first().id)
+        e.front(true)
+        val extra = textItem(Pt(1.0, 2.0))
+        s.commit(e.live) { it.with(it.items + extra) }
+        e.undo()
+        assertEquals((initial + extra).map { it.id }, e.page.items.map { it.id })
+        e.undo(true)
+        s.commit(e.live) { it.with(it.items.reversed()) }
+        val remote = e.page.items.map { it.id }
+        e.undo()
+        assertEquals(remote, e.page.items.map { it.id })
+    }
+    @Test fun dialogsUseCurrentObjects() {
+        val s = Store(app)
+        val e = Editor(s, s.open(s.tree(s.addBook("A")).all().single())!!) {}
+        val table = Item.make("Tabelle", Box(0.0, 0.0, 100.0, 50.0))
+        val text = textItem(Pt(1.0, 2.0))
+        val term = formulaItem("x", 12.0, Pt(3.0, 4.0))
+        e.add(listOf(table, text, term))
+        e.replace(table) { Grid.of(it).written(it, table, 0, 1, "Mac") }
+        assertTrue(e.replace(table) { Grid.of(it).written(it, table, 0, 0, "Hier") })
+        assertFalse(e.replace(table) { Grid.of(it).written(it, table, 10, 0, "Weg") })
+        assertFalse(e.replace(table) { Grid.of(it).written(it, table, 0, 1, "Alt") })
+        assertEquals("Mac", Grid.of(e.page.items.first { it.id == table.id }).cells[0][1].value)
+        e.change(listOf(text, term)) { it.edit { put("extra", 7) } }
+        assertTrue(e.write(text, listOf(Texts.plain(text).copy(text = "Neu")), false))
+        assertTrue(e.replace(term) { formulaItem("y", it.ink.width, it.box.middle, it) })
+        assertTrue(e.page.items.takeLast(2).all { it.j.getInt("extra") == 7 })
+        assertFalse(e.write(text, emptyList(), false))
+        assertEquals("Neu", e.page.items.first { it.id == text.id }.value)
+        e.items { emptyList() }
+        assertFalse(e.write(text, listOf(Run("Neu")), false))
+        assertFalse(e.replace(term) { it })
+    }
+    @Test fun deletingTwiceQueuesOneRemoval() {
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        c.go(Place.Pages(b))
+        c.deleteBook(b)
+        c.deleteBook(b)
+        val done = java.util.concurrent.CountDownLatch(1)
+        c.sync.run({ done.countDown() }) {}
+        assertTrue(done.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        idle()
+        assertNull(c.note)
+        assertEquals(Place.Library, c.path.last())
+        assertEquals(1, c.store.archive().size)
+    }
+
     // MARK: Against the real server
 
     private val address = System.getenv("INKADIUM_TEST")
@@ -208,6 +355,14 @@ class CoreTest {
         assertNull(send("file:///data/data/de.inkadium.app/databases/x"))
         assertNull(send("content://${app.packageName}.dateien/teilen/x.pdf"))
         assertEquals(1, send("content://com.beispiel/1")!!.files.size)
+        val wrong = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .putExtra(android.content.Intent.EXTRA_STREAM, android.os.Bundle())
+            .putExtra(android.content.Intent.EXTRA_TEXT, 42)
+        assertNull(incoming(app, wrong))
+        val uri = android.net.Uri.parse("content://com.beispiel/1")
+        wrong.action = android.content.Intent.ACTION_SEND_MULTIPLE
+        wrong.putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, arrayListOf<android.os.Parcelable>(android.os.Bundle(), uri))
+        assertEquals(listOf(uri), incoming(app, wrong)!!.files)
         val c = Core(app, Plain)
         val b = c.store.addBook("Sammlung")
         val n = c.store.tree(b).all().size

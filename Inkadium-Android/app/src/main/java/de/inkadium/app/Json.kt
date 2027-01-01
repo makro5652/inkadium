@@ -48,17 +48,17 @@ class Combined(val body: JSONObject, val clash: Boolean)
 
 /** Two versions of one entry with a common origin, by the same rules as SyncScan.merge of the Mac app. */
 fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: String): Combined {
+    val body = fields(base, mine, theirs)
     if (kind == "order") {
         val b = base?.optJSONArray("order")?.strings().orEmpty()
         val m = mine.optJSONArray("order")?.strings().orEmpty()
         val r = theirs.optJSONArray("order")?.strings().orEmpty().toMutableList()
-        if (b == r) return Combined(mine, false)
+        if (b == r) return Combined(body, false)
         m.forEachIndexed { i, id ->
             if (id !in r && id !in b) r.add(if (i > 0) r.indexOf(m[i - 1]).let { if (it < 0) r.size else it + 1 } else r.size, id)
         }
-        return Combined(theirs.with { put("order", array(r)) }, false)
+        return Combined(body.put("order", array(r)), false)
     }
-    val body = fields(base, mine, theirs)
     val b = base?.obj(kind)
     val m = mine.obj(kind)
     val t = theirs.obj(kind)

@@ -124,6 +124,9 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     check(tablet.page.course?.loaded == nil && tablet.readOnly, "Noch nicht geladen")
     try await anna.load(tablet, board1.id)
     check(tablet.page.items.count == 1 && tablet.page.items[0].locked && tablet.readOnly, "Nur lesen")
+    let beforeNote = tablet.selection
+    tablet.stickyNote("FFE98A")
+    check(tablet.selection == beforeNote && tablet.page.items.count == 1, "Keine Haftnotiz bei Schreibschutz")
     let blue = try color(tablet, tablet.page, CGPoint(x: 200, y: 200))
     check(blue[2] > 180 && blue[0] < 90, "Bild der Tafel \(blue)")
     tablet.edit { $0.items.append(stroke("FF0000", 50)) }

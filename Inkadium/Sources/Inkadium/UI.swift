@@ -316,7 +316,8 @@ struct Desk: View {
       }
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
-        if narrow { m.showSide = false }
+        // Beside the sheet the list may stay. Where it covers the sheet it has to go.
+        if narrow && !aqua { m.showSide = false }
         if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
         if m.page.star != true { stars = false }
       }

@@ -67,22 +67,35 @@ class Sync(context: Context, private val store: Store, private val api: Api) {
         }
         var copies = 0
         var more = true
+        val cursors = mutableMapOf<String, Long>()
+        val drops = mutableMapOf<String, MutableList<JSONObject>>()
         var moved = false
         while (more) {
             val books = store.synced().take(500)
             if (books.isEmpty()) break
-            val d = api.call("pull") { put("books", array(books.map { JSONObject().put("id", it.id).put("since", it.cursor).put("born", it.born) })) }
+            val d = api.call("pull") { put("books", array(books.map { JSONObject().put("id", it.id).put("since", cursors[it.id] ?: it.cursor).put("born", it.born) })) }
             val got = d.getJSONArray("books").objects()
             more = d.optBoolean("more") && got.any { (it.optJSONArray("entries")?.length() ?: 0) > 0 }
             for (b in got) {
                 val id = b.getString("id")
                 moved = true
-                if (b.optBoolean("gone")) { store.unlink(id); continue }
-                for (e in b.getJSONArray("entries").objects())
-                    if (store.take(id, e.getString("id"), e.getString("kind"), e.getLong("rev"), e.text("body")?.let(::JSONObject), e.getJSONArray("files"))) copies++
-                store.cursor(id, b.getLong("since"))
+                if (b.optBoolean("gone")) { drops.remove(id); cursors.remove(id); store.unlink(id); continue }
+                for (e in b.getJSONArray("entries").objects()) {
+                    if (e.getString("kind") == "node" && e.isNull("body")) {
+                        drops.getOrPut(id) { mutableListOf() }.add(e)
+                    } else if (store.take(id, e.getString("id"), e.getString("kind"), e.getLong("rev"), e.text("body")?.let(::JSONObject), e.getJSONArray("files"))) copies++
+                }
+                val at = b.getLong("since")
+                if (id in drops) cursors[id] = at else store.cursor(id, at)
             }
         }
+        // Children can arrive in a later batch.
+        for ((book, nodes) in drops) {
+            val tree = store.tree(book)
+            for (e in nodes.sortedByDescending { tree.chain(it.getString("id")).size })
+                store.take(book, e.getString("id"), "node", e.getLong("rev"), null, e.getJSONArray("files"))
+        }
+        for ((id, at) in cursors) store.cursor(id, at)
         if (moved) store.told()
         if (copies > 0) main.post { note(if (copies == 1) "Eine Seite wurde an zwei Geräten geändert. Dein Stand liegt als Kopie daneben." else "$copies Seiten wurden an zwei Geräten geändert. Dein Stand liegt jeweils als Kopie daneben.") }
     }
@@ -164,9 +177,9 @@ class Sync(context: Context, private val store: Store, private val api: Api) {
         round()
         if (store.unsaved()) throw IOException("Es ist noch nicht alles abgeglichen. Bitte mit Verbindung erneut abmelden.")
         val tidy = leaves()
+        store.leave()
         api.signOut()
         tidy()
-        store.leave()
         tell(State.Local)
     }
 }

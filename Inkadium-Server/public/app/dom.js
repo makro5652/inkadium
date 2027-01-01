@@ -183,7 +183,7 @@ export function saveFile(blob, name) {
 
 const solid = { "Schwarz · Pantone Black 6 C": "101820", "Pantone Cool Gray 11 C": "53565A", "Pantone Cool Gray 7 C": "97999B", "Weiß": "FFFFFF", "Pantone Classic Blue 19-4052": "0F4C81", "Pantone 286 C": "0033A0", "Pantone 300 C": "005EB8", "Pantone Process Blue C": "0085CA", "Pantone 3272 C": "00A499", "Pantone 348 C": "00843D", "Pantone 376 C": "84BD00", "Pantone Yellow C": "FEDD00", "Pantone 123 C": "FFC72C", "Pantone 151 C": "FF8200", "Pantone Warm Red C": "F9423A", "Pantone 485 C": "DA291C", "Pantone 199 C": "D50032", "Pantone Rhodamine Red C": "E10098", "Pantone 527 C": "8031A7", "Pantone 2685 C": "330072", "Pantone 469 C": "693F23" };
 const pastel = { "Pastellgelb · Pantone 100 C": "F6EB61", "Pastellgrün · Pantone 365 C": "C2E189", "Pastellblau · Pantone 290 C": "B9D9EB", "Pastellrosa · Pantone 182 C": "FABBCB", "Pastellorange · Pantone 1345 C": "FDD086" };
-let recent = JSON.parse(localStorage.getItem("notizwerk-farben") ?? "[]");
+let recent = JSON.parse(globalThis.window?.localStorage.getItem("notizwerk-farben") ?? "[]");
 export function colors(anchor, value, choose, { none } = {}) {
   const pick = (c) => {
     if (c) {

@@ -13,6 +13,7 @@ export function copyTo(directory, file) {
     db.prepare("VACUUM INTO ?").run(file);
     chmodSync(file, 0o600);
     copy = new DatabaseSync(file);
+    if (copy.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='mail_tokens'").get()) copy.exec("DELETE FROM mail_tokens");
     copy.exec("DELETE FROM sessions; DELETE FROM devices; DELETE FROM tokens; DELETE FROM sync_guests; VACUUM");
     if (copy.prepare("PRAGMA integrity_check").get().integrity_check !== "ok") throw Error("Datenbankfehler");
   } catch (e) {

@@ -1,11 +1,10 @@
 // Search, cards, archive, versions, overview and output.
 import { ask, btn, confirmed, fail, guard, h, menu, saveFile, say, sheet, toast } from "./dom.js";
 import { addPage, archive, cards, change, erase, library, low, own, page, restore, setOwn, state, sync, title, tree, uid } from "./store.js";
-import { drawPage } from "./render.js";
+import { bounds, drawPage, gridOf } from "./render.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
-import { bounds } from "./render.js";
 import { fit } from "./canvas.js";
 const { board } = T;
 
@@ -85,8 +84,8 @@ export function cardLines(text) {
   return { cards, rest };
 }
 /** Texts and tables of a page as lines for cards. Of a table the first column asks, the others answer. */
-export const cardText = (list) => list.map((t) => (t.kind !== "Tabelle" ? t.value : t.value.split("\n").map((line) => {
-  const [front, ...back] = line.split("|").map((c) => c.trim());
+export const cardText = (list) => list.map((t) => (t.kind !== "Tabelle" ? t.value : gridOf(t).data.map((row) => {
+  const [front = "", ...back] = row.map((c) => (c?.value ?? "").replace(/[\r\n\t]+/g, " ").trim());
   return front + "\t" + back.filter(Boolean).join(" · ");
 }).filter((line) => line.trim()).join("\n"))).join("\n");
 export function study(draft = "") {
@@ -106,8 +105,10 @@ export function study(draft = "") {
           toast(`${list.length} ${list.length === 1 ? "Karte" : "Karten"} angelegt.` + (rest.length ? ` ${rest.length} ${rest.length === 1 ? "Zeile" : "Zeilen"} ohne Antwort übrig.` : ""));
           many.value = rest.join("\n");
         } })))) || "";
-  const draw = () => {
-    const every = cards(book), left = every.filter((x) => !x.body.card.known), all = only && left.length ? left : every, e = all[Math.min(i, all.length - 1)], c = e?.body.card;
+  const draw = (added) => {
+    const every = cards(book), left = every.filter((x) => !x.body.card.known), all = only && left.length ? left : every;
+    if (added) i = all.findIndex((x) => x.id === added);
+    const e = all[Math.min(i, all.length - 1)], c = e?.body.card;
     const front = h("input", { placeholder: "Frage", "aria-label": "Frage" }), back = h("input", { placeholder: "Antwort", "aria-label": "Antwort" });
     body.replaceChildren(
       ...(c ? [
@@ -115,7 +116,7 @@ export function study(draft = "") {
         write && h("label", {}, h("input", { type: "checkbox", checked: only && left.length > 0, disabled: !left.length, onchange: (x) => ((only = x.target.checked), (i = 0), (open = false), draw()) }), " Nur offene Karten"),
         h("div", { class: "card", "aria-live": "polite" }, open ? c.back : c.front),
         h("footer", {}, say(open ? "Frage" : "Antwort", { onclick: () => ((open = !open), draw()) }),
-          write && say(c.known ? "Wiederholen" : "Gewusst", { onclick: () => (change(book, [[e.id, "card", { ...e.body, card: { ...c, known: !c.known } }]]), draw()) }),
+          write && say(c.known ? "Wiederholen" : "Gewusst", { onclick: () => (change(book, [[e.id, "card", { ...e.body, card: { ...c, known: !c.known } }]]), (open = open && !only), draw()) }),
           write && btn("trash", "Karte löschen", () => (change(book, [[e.id, "card", null]]), (open = false), draw())),
           h("span", { class: "gap" }), say("Weiter", { class: "main", onclick: () => ((i = (all.indexOf(e) + 1) % all.length), (open = false), draw()) })),
       ] : [h("p", {}, "Lege die erste Karte für dieses Heft an.")]),
@@ -124,9 +125,8 @@ export function study(draft = "") {
         if (!front.value.trim() || !back.value.trim()) return toast("Frage und Antwort ausfüllen.");
         const id = uid();
         change(book, [[low(id), "card", { v: 1, card: { id, book: "", front: front.value, back: back.value, known: false } }]]);
-        i = cards(book).length - 1;
         open = false;
-        draw();
+        draw(low(id));
       } }, h("hr"), front, back, h("footer", {}, h("button", {}, "Karte hinzufügen"))) || "",
       several,
     );
@@ -204,6 +204,14 @@ export async function templates(anchor) {
 
 export function overview() {
   T.finishEdit();
+  const look = new IntersectionObserver((list) => {
+    for (const { target, isIntersecting } of list)
+      if (isIntersecting && page(target.nw)) {
+        look.unobserve(target);
+        const p = page(target.nw);
+        media.all(p).then(() => target.isConnected && target.firstChild.replaceWith(thumb(p, 130)));
+      }
+  });
   const list = tree(state.book).treePages();
   const d = sheet(board.privacy ? "Übersicht" : title(state.book), h("div", { class: "overview" }, list.map((id, i) => {
     const b = h("button", { type: "button", class: id === state.page ? "on" : "", onclick: () => (d.close(), T.go(id)) }, h("i", {}), h("span", {}, board.privacy ? String(i + 1) : `${i + 1} · ${page(id).name}`));
@@ -212,14 +220,6 @@ export function overview() {
     return b;
   })), { cls: "wide", onclose: () => look.disconnect() });
 }
-const look = new IntersectionObserver((list) => {
-  for (const { target, isIntersecting } of list)
-    if (isIntersecting && page(target.nw)) {
-      look.unobserve(target);
-      const p = page(target.nw);
-      media.all(p).then(() => target.isConnected && target.firstChild.replaceWith(thumb(p, 130)));
-    }
-});
 
 // MARK: Output. Private objects are left out, like in the app.
 

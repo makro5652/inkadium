@@ -229,7 +229,7 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
       const missing = [];
       for (const hash of a.hashes) {
         requireValue(isHash(hash), "Ungültige Datei.", 400);
-        if (get("select 1 from sync_blobs where owner=? and hash=?", me.id, hash)) {
+        if (get("select 1 from sync_blobs where owner=? and hash=?", me.id, hash) && existsSync(place(me.id, hash))) {
           run("update sync_blobs set added=? where owner=? and hash=?", now(), me.id, hash);
           continue;
         }
@@ -250,12 +250,13 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
     const size = Number(url.searchParams.get("size"));
     requireValue(isHash(hash) && count(offset) && count(size) && offset <= size, "Ungültige Datei.", 400);
     requireValue(size <= largest * MB, `Eine Datei darf höchstens ${largest} MB groß sein.`, 413);
-    if (get("select 1 from sync_blobs where owner=? and hash=?", me.id, hash)) {
+    const old = get("select size from sync_blobs where owner=? and hash=?", me.id, hash);
+    if (old && existsSync(place(me.id, hash))) {
       req.resume();
       return { done: true };
     }
     // What is there of this file is part of its size.
-    if (used(me.id) + arriving(me.id) - offset + size > license.terms(me).storage) license.full();
+    if (used(me.id) - (old?.size ?? 0) + arriving(me.id) - offset + size > license.terms(me).storage) license.full();
     const key = me.id + hash;
     requireValue(!busy.has(key), "Diese Datei wird gerade übertragen.", 409);
     busy.add(key);

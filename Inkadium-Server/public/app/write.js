@@ -200,7 +200,7 @@ export function edit(t, at) {
       if (!next.value.trim() && !next.role) return;
       const store = (p) => {
         const list = now ? p.items.map((x) => (x.id === t.id ? next : x)) : [...p.items, next];
-        if (!isTitle) return { ...p, items: list };
+        if (!isTitle) return { ...p, items: now ? T.growNote(list, now, next) : list };
         const name = next.value.split("\n")[0].trim().slice(0, 150);
         return { ...p, items: T.dateBelow(list), name: name || p.items.find((x) => x.role === "date")?.value || p.name };
       };
@@ -542,9 +542,15 @@ export function format(values) {
   const list = T.selected().filter(g.isText);
   T.set({ text: { ...board.text, ...values } });
   if (list.length)
-    T.changeItems(list, (t) => {
-      const runs = runsOf(t);
-      return runs ? written(t, runs.map((r) => ({ ...r, ...values }))) : t;
+    T.items((items) => {
+      const changed = new Map();
+      for (const t of list) {
+        const runs = runsOf(t);
+        if (runs) changed.set(t.id, written(t, runs.map((r) => ({ ...r, ...values }))));
+      }
+      let result = items.map((t) => changed.get(t.id) ?? t);
+      for (const t of list) if (changed.has(t.id)) result = T.growNote(result, t, changed.get(t.id));
+      return result;
     });
 }
 export const looks = () => {

@@ -83,9 +83,11 @@ class Incoming(val files: List<Uri>, val text: String)
 fun incoming(context: Context, i: Intent): Incoming? {
     if (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE) return null
     @Suppress("DEPRECATION") val files = runCatching {
-        if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.filterNotNull().orEmpty()
-    }.getOrDefault(emptyList()).filter { foreign(context, it) }.take(30)
-    val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val streams = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri)
+            else i.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<Uri>().orEmpty()
+        streams.filter { foreign(context, it) }.take(30)
+    }.getOrDefault(emptyList())
+    val text = runCatching { i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim() }.getOrNull().orEmpty()
     return if (files.isEmpty() && text.isEmpty()) null else Incoming(files, text)
 }
 /** Makes new pages at the end of a notebook. Returns the first one. */

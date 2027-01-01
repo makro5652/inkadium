@@ -71,14 +71,15 @@ fun SyncSign(core: Core) {
 
 /** Asks for one line of text. */
 @Composable
-fun Ask(title: String, start: String = "", action: String = "Sichern", empty: Boolean = false, lines: Int = 1, more: @Composable () -> Unit = {}, close: () -> Unit, done: (String) -> Unit) {
+fun Ask(title: String, start: String = "", action: String = "Sichern", empty: Boolean = false, lines: Int = 1, more: @Composable () -> Unit = {}, close: () -> Unit, save: (String) -> Boolean = { true }, done: (String) -> Unit = {}) {
+    var failed by remember { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf(start) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
     AlertDialog(
         close, title = { Text(title) },
-        text = { Column { OutlinedTextField(text, { text = it.take(if (lines > 1) 20000 else 150) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)); more() } },
-        confirmButton = { TextButton({ close(); done(text.trim()) }, enabled = empty || text.isNotBlank()) { Text(action) } }, dismissButton = { TextButton(close) { Text("Abbrechen") } },
+        text = { Column { OutlinedTextField(text, { text = it.take(if (lines > 1) 20000 else 150) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences)); if (failed) Text("Änderung nicht gesichert. Bitte kopiere deine Eingabe.", color = MaterialTheme.colorScheme.error); more() } },
+        confirmButton = { TextButton({ if (save(text.trim())) { close(); done(text.trim()) } else failed = true }, enabled = empty || text.isNotBlank()) { Text(action) } }, dismissButton = { TextButton(close) { Text("Abbrechen") } },
     )
 }
 @Composable
@@ -187,6 +188,15 @@ private fun Cover(core: Core, b: Book) {
     }
 }
 
+internal fun Core.deleteBook(id: String) {
+    if (!deleting.add(id)) return
+    sync.run({ store.remove(id) }) { result ->
+        deleting.remove(id)
+        result.onSuccess { if (path.last() == Place.Pages(id)) back() }
+            .onFailure { say(it.message ?: "Das Heft konnte nicht gelöscht werden.") }
+    }
+}
+
 /** Everything that can be done with a notebook, folder, section or page in a list. */
 @Composable
 private fun NodeMenu(core: Core, book: String, id: String, open: Boolean, close: () -> Unit) {
@@ -217,7 +227,8 @@ private fun NodeMenu(core: Core, book: String, id: String, open: Boolean, close:
         "name" -> Ask("Umbenennen", store.title(id), close = shut) { core.attempt { store.rename(id, it) } }
         "Abschnitt", "Ordner" -> dialog.let { k -> Ask("Neuer $k", action = "Anlegen", close = shut) { core.attempt { store.addNode(book, id, k, it) } } }
         "weg" -> Confirm("„${store.title(id)}“ löschen?", (if (page) "Die Seite" else "Der Inhalt") + " kommt für 30 Tage in das Archiv dieses Geräts." + if ((store.book(book)?.born ?: 0) > 0) " Auf Mac, iPad und Server wird er beim Abgleich entfernt." else "", "Löschen", shut) {
-            core.attempt { store.remove(id); if (whole && core.path.last() is Place.Pages) core.back() }
+            if (!whole) core.attempt { store.remove(id) }
+            else core.deleteBook(id)
         }
         "farbe" -> AlertDialog(shut, { TextButton(shut) { Text("Fertig") } }, title = { Text("Farbe") }, text = { Swatches(Store.palette, "%06X".format(store.color(id) and 0xFFFFFF)) { shut(); core.attempt { store.paint(id, it) } } })
         "ort" -> {
@@ -247,7 +258,7 @@ private class Row_(val id: String, val depth: Int, val page: Boolean, val number
 fun PagesScreen(core: Core, bar: SnackbarHostState, book: String) {
     core.tick
     val store = core.store
-    if (store.entry(book) == null) { LaunchedEffect(Unit) { core.back() }; return }
+    if (store.entry(book) == null) { LaunchedEffect(book) { if (core.path.last() == Place.Pages(book)) core.back() }; return }
     val tree = store.tree(book)
     val closed = core.folded
     var menu by remember { mutableStateOf("") }

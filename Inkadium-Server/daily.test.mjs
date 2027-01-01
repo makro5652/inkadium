@@ -59,3 +59,40 @@ test("the image gets every module the server needs", () => {
     assert.ok(ignore.includes("!" + f), f + " fehlt in .dockerignore");
   }
 });
+
+test("Sicherung wiederholt Platzfehler und entfernt auch Passwortlinks, sofern vorhanden", async (t) => {
+  const directory = mkdtempSync(tmpdir() + "/nw-tag-");
+  t.after(() => rmSync(directory, { recursive: true }));
+  const db = new DatabaseSync(directory + "/kurse.sqlite");
+  t.after(() => db.close());
+  for (const table of ["sessions", "devices", "tokens", "sync_guests"]) db.exec(`CREATE TABLE ${table}(key TEXT)`);
+  let free = 0;
+  const d = daily({ directory, free: () => free });
+  const first = d.make();
+  assert.equal(d.make(), first);
+  await first;
+  assert.match(d.state().error, /Speicherplatz/);
+  free = Infinity;
+  await d.make();
+  assert.equal(d.state().count, 1);
+  assert.equal(d.state().error, "");
+  db.exec("CREATE TABLE mail_tokens(key TEXT); INSERT INTO mail_tokens VALUES('link')");
+  await d.make();
+  assert.equal(d.state().error, "");
+  const root = directory + "/sicherungen/";
+  const copy = new DatabaseSync(root + readdirSync(root).sort().at(-1), { readOnly: true });
+  assert.equal(copy.prepare("SELECT count(*) AS n FROM mail_tokens").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM mail_tokens").get().n, 1);
+  copy.close();
+});
+
+test("Fehler beim Lesen und Aufräumen bleiben im Sicherungszustand", async (t) => {
+  const directory = mkdtempSync(tmpdir() + "/nw-tag-");
+  t.after(() => rmSync(directory, { recursive: true }));
+  writeFileSync(directory + "/sicherungen", "kein Ordner");
+  const d = daily({ directory });
+  assert.equal(d.due(), false);
+  assert.equal(d.state().last, null);
+  await d.make();
+  assert.ok(d.state().error);
+});

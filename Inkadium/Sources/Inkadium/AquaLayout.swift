@@ -1,7 +1,7 @@
 import SwiftUI
 
 // "Aqua Modern" and "Aqua Klassik": one bar with the tabs, one row of tools, then only the sheet.
-// Whatever comes and goes floats above it, as in "Kompakt", so the sheet keeps its size.
+// Tools that come and go float above it, as in "Kompakt". Books and pages always stand beside the sheet.
 extension Desk {
   var aqua: Bool { design.hasPrefix("Aqua") }
   var aquaLayout: some View {
@@ -18,8 +18,9 @@ extension Desk {
       }
       Divider()
       HStack(spacing: 0) {
-        if aquaSide && !narrow {
-          bookRail
+        if aquaSide {
+          // A narrow window keeps this room for the sheet. The bar above has a button for the books.
+          if !narrow { bookRail }
           if choosingBook {
             bookDirectory.frame(width: 256)
           } else {

@@ -60,6 +60,19 @@ class Grid(t: Item) {
     val width = widths.sum()
     val height = heights.sum()
 
+    /** One cell of "t" anew. Null if rows, columns or this cell are no longer as in "from". */
+    fun written(t: Item, from: Item, row: Int, col: Int, text: String): Item? {
+        val was = of(from)
+        if (was.cells.size != cells.size || was.widths.size != widths.size) return null
+        val old = was.cells.getOrNull(row)?.getOrNull(col) ?: return null
+        if (cells[row][col].value != old.value) return null
+        val data = j.optJSONArray("data") ?: return null
+        val line = data.optJSONArray(row) ?: return null
+        val cell = line.optJSONObject(col) ?: return null
+        val cells = array(List(line.length()) { if (it == col) cell.with { put("value", text) } else line.get(it) })
+        return with(t, j.with { put("data", array(List(data.length()) { if (it == row) cells else data.get(it) })) })
+    }
+
     /** Row and column at a place of the sheet. */
     fun at(t: Item, p: Pt): Pair<Int, Int>? {
         if (widths.isEmpty() || cells.isEmpty()) return null

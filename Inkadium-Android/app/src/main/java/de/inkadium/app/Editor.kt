@@ -73,8 +73,23 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
         val (from, to) = if (redo) future to past else past to future
         val s = from.removeLastOrNull() ?: return
         val (have, want) = if (redo) s.before to s.after else s.after to s.before
-        val old = page
-        store.commit(live) { now -> if (now === have) want else Page(combine(have.json(), want.json(), now.json(), "page").body) }
+        // What the other way leads back to, as it was when the change went in.
+        var old = page
+        store.commit(live) { now ->
+            old = now
+            if (now === have) return@commit want
+            val merged = Page(combine(have.json(), want.json(), now.json(), "page").body)
+            val before = have.items.map { it.id }
+            val current = now.items.map { it.id }
+            val common = before.intersect(current.toSet())
+            if (before.filter { it in common } != current.filter { it in common }) return@commit merged
+            // Keep new objects in their slots.
+            val byID = merged.items.associateBy { it.id }
+            val ordered = want.items.mapNotNull { byID[it.id] }
+            val ids = ordered.map { it.id }.toSet()
+            val next = ordered.iterator()
+            merged.with(merged.items.map { if (it.id in ids) next.next() else it })
+        }
         to.addLast(if (redo) Step(old, page) else Step(page, old))
         selection = emptySet()
         refresh()
@@ -121,23 +136,45 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
 
     // MARK: Text
 
-    /** Writes a text back. A title gives the page its name. False if its look cannot be kept. */
+    private fun update(t: Item, change: (Page, Item) -> Page?): Boolean {
+        var saved = false
+        return edit { p ->
+            val current = p.items.firstOrNull { it.id == t.id && it.kind == t.kind && !it.locked }
+            val next = current?.let { change(p, it) }
+            saved = next != null
+            next ?: p
+        } && saved
+    }
+    fun replace(t: Item, change: (Item) -> Item?) = update(t) { p, current ->
+        change(current)?.let { next -> p.with(p.items.map { if (it === current) next else it }) }
+    }
     fun write(t: Item, runs: List<Run>, isNew: Boolean): Boolean {
         val text = runs.joinToString("") { it.text }
-        if (t.role == "title") {
-            val name = text.trim().replace('\n', ' ').take(150)
-            edit { p -> Sheets.renamed(p, name.ifEmpty { p.name }) }
+        if (isNew) {
+            if (text.isNotBlank()) add(listOf(Texts.written(t, runs) ?: return false))
             return true
         }
-        if (text.isBlank()) { if (!isNew) items { l -> l.filter { it.id != t.id } }; return true }
-        val next = Texts.written(t, runs) ?: return false
-        if (isNew) add(listOf(next)) else items { l -> Sheets.below(l.map { if (it.id == t.id) next else it }) }
-        return true
+        return update(t) { p, current ->
+            // Somebody else wrote here in the meantime.
+            if (!current.isText || current.role != t.role || current.value != t.value) return@update null
+            if (current.role == "title") {
+                val name = text.trim().replace('\n', ' ').take(150)
+                return@update Sheets.renamed(p, name.ifEmpty { p.name })
+            }
+            if (text.isBlank()) return@update p.with(p.items - current)
+            val styled = if (current === t) runs else {
+                val latest = joined(Texts.runs(current))
+                if (latest.any { it.lossy }) return@update null
+                if (runs == typed(joined(Texts.runs(t)), Texts.plain(t), text)) typed(latest, Texts.plain(current), text) else runs
+            }
+            val next = Texts.written(current, styled) ?: return@update null
+            p.with(p.items.map { if (it === current) next else it })
+        }
     }
 }
 fun textItem(at: Pt) = Item.make("Text", Box(at.x, at.y, 420.0, 30.0), Ink.base().put("width", 18)) { put("textWidth", 420.0) }
 fun formulaItem(text: String, size: Double, at: Pt, from: Item? = null): Item {
-    val t = (from?.edit { put("value", text).put("ink", from.ink.j.with { put("width", size) }) }) ?: Item.make("Text", Box(at.x, at.y, 10.0, 10.0), Ink.base().put("width", size)) { put("formula", true).put("value", text) }
+    val t = (from?.edit { put("value", text) }) ?: Item.make("Text", Box(at.x, at.y, 10.0, 10.0), Ink.base().put("width", size)) { put("formula", true).put("value", text) }
     val c = from?.box?.middle ?: at
     return Texts.fitted(t).let { it.moved(c.x - it.box.middle.x, c.y - it.box.middle.y) }
 }

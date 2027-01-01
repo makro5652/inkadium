@@ -136,7 +136,7 @@ class Store(context: Context) {
     private var due: java.util.concurrent.ScheduledFuture<*>? = null
     /** Changes the open page at once. Writing it down happens beside the drawing. */
     fun commit(l: Live, change: (Page) -> Page) {
-        l.ref.updateAndGet { change(it) }
+        synchronized(l) { l.ref.updateAndGet { change(it) } }
         due?.cancel(false)
         due = worker.schedule({ runCatching { flush() }; if (l === live) wanted() }, 600, TimeUnit.MILLISECONDS)
     }
@@ -147,7 +147,7 @@ class Store(context: Context) {
         if (now === l.saved) return
         val e = entries[l.id]?.takeIf { !it.gone && it.kind == "page" } ?: return
         // Older apps must not lose the place of a subpage.
-        set(e.book, l.id, "page", now.json().put("v", if (now.j.isNull("parent")) 1 else 2))
+        set(e.book, l.id, "page", now.json().put("v", maxOf(now.body.optInt("v", 1), if (now.j.isNull("parent")) 1 else 2)))
         l.saved = now
         hear()
     }
@@ -229,14 +229,18 @@ class Store(context: Context) {
     fun rename(id: String, name: String) {
         val e = entry(id) ?: return
         if (e.kind == "page") {
+            editablePage(id)
             val l = live?.takeIf { it.id == id }
             if (l != null) return commit(l) { Sheets.renamed(it, name) }
             change { page(id)?.let { set(e.book, id, "page", Sheets.renamed(it, name).json()) } }
         } else change { body(id)?.let { b -> set(e.book, id, "node", b.with { put("node", (obj("node") ?: JSONObject()).with { put("title", name) }) }) } }
     }
+    private fun editablePage(id: String): Page = page(id)!!.also {
+        if (it.body.optInt("v", 1) > 2) error(it.readOnly!!)
+    }
     fun star(id: String) = change {
         val e = entries[id]!!
-        val p = page(id)!!.edit { put("star", !optBoolean("star")) }
+        val p = editablePage(id).edit { put("star", !optBoolean("star")) }
         set(e.book, id, "page", p.json())
         live?.takeIf { it.id == id }?.let { it.ref.set(p); it.saved = p }
     }
@@ -254,7 +258,10 @@ class Store(context: Context) {
             // Subpages come along.
             val t = tree(e.book)
             val list = listOf(id) + t.order.filter { x -> generateSequence(t.above[x]) { t.above[it] }.contains(id) }
-            for (x in list) page(x)?.let { p -> set(e.book, x, "page", p.edit { put("node", node.up()); if (x == id) remove("parent") }.json().put("v", if (x == id) 1 else 2)) }
+            for (x in list) {
+                val p = editablePage(x).edit { put("node", node.up()); if (x == id) remove("parent") }
+                set(e.book, x, "page", p.json().put("v", if (x == id) 1 else 2))
+            }
             sort(e.book, list)
         } else if (id !in tree(e.book).chain(node)) {
             set(e.book, id, "node", body(id)!!.with { put("node", obj("node")!!.with { put("parent", node.up()) }) })
@@ -366,10 +373,17 @@ class Store(context: Context) {
             val l = live?.takeIf { it.id == id }
             val shown = l?.page
             val old = entries[id]
+            if (old != null && old.book != book && body == null) return false
             if (old != null && old.book == book && rev <= old.rev) return false
+            if (l != null && shown !== l.saved) {
+                if (old == null || old.gone || old.kind != "page") live = null
+                continue
+            }
             var next = body
             var copy: JSONObject? = null
-            if (old != null && old.book == book && old.changed) {
+            if (old != null && old.book != book) {
+                if (old.changed && kind == "page") copy = blob("entries", "body", id)?.takeUnless { same(it, body) }
+            } else if (old?.changed == true) {
                 val mine = blob("entries", "body", id)
                 val before = blob("entries", "base", id)
                 // Deleted there, but changed here: it stays.
@@ -378,6 +392,10 @@ class Store(context: Context) {
                     if (body.optInt("v", 1) > 2) copy = mine
                     else combine(before, mine, body, kind).let { next = it.body; if (it.clash) copy = mine }
                 } else if (body != null && same(before, body)) next = null
+            }
+            if (next == null && kind == "node" && old?.gone == false) {
+                val t = tree(book)
+                if (t.pages(id).isNotEmpty() || t.children(id).isNotEmpty()) next = old.meta
             }
             // The page is on the screen. Whatever was drawn in this moment goes into the next attempt.
             if (l != null) {
@@ -395,7 +413,9 @@ class Store(context: Context) {
             entries[id] = Entry(id, book, kind, rev, changed, next == null, meta)
             copy?.takeIf { kind == "page" }?.let { c ->
                 val other = newID()
-                set(book, other.low(), "page", c.with { put("page", c.getJSONObject("page").with { remove("assignment"); remove("course"); put("id", other); put("name", optString("name") + " · Stand vom Android-Gerät") }) })
+                set(book, other.low(), "page", c.with { put("page", c.getJSONObject("page").with {
+                    if (old?.book != book) { put("node", body?.obj("page")?.text("node") ?: book.up()); remove("parent") }
+                    remove("assignment"); remove("course"); put("id", other); put("name", optString("name") + " · Stand vom Android-Gerät") }) })
             }
             trees.clear()
             return copy != null && kind == "page"
@@ -430,7 +450,15 @@ class Store(context: Context) {
         if (live != null && entries[live!!.id] == null) live = null
     }
     /** After signing out only the notebooks of this device are left. */
-    @Synchronized fun leave() { flush(); synced().forEach { drop(it.id) }; clean(); hear() }
+    @Synchronized fun leave() {
+        synchronized(live ?: this) {
+            flush()
+            if (unsaved()) throw java.io.IOException("Es ist noch nicht alles abgeglichen. Bitte mit Verbindung erneut abmelden.")
+            synced().forEach { drop(it.id) }
+        }
+        clean()
+        hear()
+    }
     /** Files that no page, no copy in the archive and no name uses any more. */
     @Synchronized private fun clean() {
         val used = HashSet<String>()

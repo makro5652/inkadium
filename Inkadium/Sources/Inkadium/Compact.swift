@@ -96,8 +96,7 @@ extension Desk {
   }
 
   var floating: Bool {
-    if aqua { return narrow && aquaSide }
-    return !m.privacy && !m.focusMode && !m.studio
+    !aqua && !m.privacy && !m.focusMode && !m.studio
       && (choosingBook || (m.showSide && (!sidePinned || narrow)))
   }
   @ViewBuilder var compactFloatingSide: some View {

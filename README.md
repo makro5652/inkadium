@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.8.0** · Bilder strecken, viele Lernkarten auf einmal, tägliche Sicherung auf dem Server.
+**1.8.1** · Haftnotizen wachsen mit dem Text, Radierer trifft gestreckte Striche genau, sicherer Abgleich auf Android.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 

@@ -192,6 +192,22 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   assert.ok(Math.abs(pulled.box[1][0] / held.box[1][0] - 2) < 0.1, "doppelt so breit");
   assert.deepEqual([axes.points.length, rest.length], [9, 0]);
   assert.equal((await load(list, "order")).length, 1);
+  await p.press("Mehr", ".topright");
+  await p.press("Lernkarten", ".menu");
+  const addCard = async (front) => {
+    await p.js(`document.querySelector('.study [placeholder=Frage]').value='${front}';document.querySelector('.study [placeholder=Antwort]').value='Rückseite'`);
+    await p.press("Karte hinzufügen", ".study");
+  };
+  await addCard("Eins");
+  await addCard("Zwei");
+  await p.js("document.querySelector('.study [type=checkbox]').click()");
+  await p.press("Antwort", ".study");
+  await p.press("Gewusst", ".study");
+  assert.equal(await p.js("document.querySelector('.study .card').textContent"), "Zwei");
+  await addCard("Drei");
+  assert.equal(await p.js("document.querySelector('.study .card').textContent"), "Drei");
+  await p.js("document.querySelector('dialog').close()");
+  await saved();
   // Subpages through the menu of a row: create, nest, fold, move up, delete the page above.
   const indents = () => p.js("[...document.querySelectorAll('.tree .page')].map(r=>r.style.marginLeft).join()");
   const choose = (n, text) => p.js(`(()=>{const r=document.querySelectorAll('.tree .page')[${n}];r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:200}));const b=[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(text)}));if(!b)throw Error('Menü ohne '+${JSON.stringify(text)});b.click()})()`);

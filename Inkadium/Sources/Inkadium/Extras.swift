@@ -167,6 +167,7 @@ extension Board {
   static let noteColors = [("Gelb", "FFE98A"), ("Rosa", "F9C6DC"), ("Grün", "C4EBB0"), ("Blau", "BFE3F5"), ("Orange", "FFD3A1")]
   // A coloured card and a text above it, held together as a group.
   func stickyNote(_ color: String) {
+    if readOnly { return refuse() }
     finishInline()
     annotationID = nil
     let group = UUID(), p = middle

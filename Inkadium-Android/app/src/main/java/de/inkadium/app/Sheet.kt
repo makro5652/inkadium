@@ -228,18 +228,11 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     when (val o = over) {
         is Over.Words -> WordsEditor(o.item, shut) { runs -> editor.write(o.item, runs, o.isNew).also { if (it && o.isNew && runs.any { r -> r.text.isNotBlank() }) editor.tool = Tool.Select } }
         is Over.Term -> TermEditor(o.item, shut) { text, size ->
-            val t = formulaItem(text, size, o.at, o.item)
-            if (o.item == null) editor.add(listOf(t), true) else editor.items { l -> l.map { if (it.id == t.id) t else it } }
+            if (o.item == null) { editor.add(listOf(formulaItem(text, size, o.at)), true); true }
+            else editor.replace(o.item) { if (it.j.optBoolean("formula")) formulaItem(text, it.ink.width, o.at, it) else null }
         }
-        is Over.Cell -> Ask("Zelle ${'A' + o.col % 26}${o.row + 1}", o.text, empty = true, lines = 3, close = shut) { text ->
-            val g = Grid.of(o.item).j
-            val data = array((0 until g.getJSONArray("data").length()).map { r ->
-                val row = g.getJSONArray("data").getJSONArray(r)
-                if (r != o.row) row else array((0 until row.length()).map { c -> row.getJSONObject(c).let { if (c == o.col) it.with { put("value", text) } else it } })
-            })
-            val next = Grid.with(o.item, g.with { put("data", data) })
-            editor.items { l -> l.map { if (it.id == next.id) next else it } }
-        }
+        is Over.Cell -> Ask("Zelle ${'A' + o.col % 26}${o.row + 1}", o.text, empty = true, lines = 3, close = shut,
+            save = { text -> editor.replace(o.item) { Grid.of(it).written(it, o.item, o.row, o.col, text) } })
         is Over.Pdf -> AlertDialog(shut, title = { Text("PDF einfügen") }, text = { Text("${o.name} · ${if (o.pages == 1) "1 Seite" else "${o.pages} Seiten"}") },
             confirmButton = { TextButton({ shut(); work("PDF wird eingefügt …") {
                 val (asset, sizes) = withContext(Dispatchers.IO) { core.pdf(o.file) }
@@ -494,7 +487,7 @@ fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(close) { Icon(Icons.Default.Close, "Verwerfen") }
                     Text(if (title) "Titel" else "Text", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Button({ if (lossy) close() else if (save(runs)) close() else trouble = "Diese Formatierung lässt sich hier nicht sichern. Der bisherige Text bleibt unverändert." }) { Text(if (lossy) "Schließen" else "Fertig") }
+                    Button({ if (lossy) close() else if (save(runs)) close() else trouble = "Text nicht gesichert. Er wurde inzwischen an einem anderen Gerät geändert oder gelöscht, oder seine Formatierung wird hier nicht unterstützt. Bitte kopiere deine Eingabe." }) { Text(if (lossy) "Schließen" else "Fertig") }
                 }
                 if (lossy) Text("Dieser Text enthält Formatierungen vom Mac, die hier verloren gingen. Er lässt sich deshalb nur ansehen.", Modifier.padding(16.dp, 4.dp), color = MaterialTheme.colorScheme.error)
                 if (trouble.isNotEmpty()) Text(trouble, Modifier.padding(16.dp, 4.dp), color = MaterialTheme.colorScheme.error)
@@ -517,11 +510,12 @@ fun WordsEditor(t: Item, close: () -> Unit, save: (List<Run>) -> Boolean) {
     }
 }
 @Composable
-private fun TermEditor(t: Item?, close: () -> Unit, save: (String, Double) -> Unit) {
+private fun TermEditor(t: Item?, close: () -> Unit, save: (String, Double) -> Boolean) {
+    var failed by remember { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf(t?.value ?: "") }
     val size = t?.ink?.width ?: 22.0
     val result = remember(text) { runCatching { Formula.set(text, 40.0) } }
-    AlertDialog(close, { TextButton({ close(); save(text, size) }, enabled = result.isSuccess) { Text("Einfügen") } }, dismissButton = { TextButton(close) { Text("Abbrechen") } }, title = { Text("Formel") }, text = {
+    AlertDialog(close, { TextButton({ if (save(text, size)) close() else failed = true }, enabled = result.isSuccess) { Text("Einfügen") } }, dismissButton = { TextButton(close) { Text("Abbrechen") } }, title = { Text("Formel") }, text = {
         Column {
             Box(Modifier.fillMaxWidth().height(120.dp).background(Color.White, RoundedCornerShape(8.dp)), Alignment.Center) {
                 val f = result.getOrNull()
@@ -534,6 +528,7 @@ private fun TermEditor(t: Item?, close: () -> Unit, save: (String, Double) -> Un
                     }
                 } else Text(result.exceptionOrNull()?.message ?: "", color = Color(0xFF5F6875), modifier = Modifier.padding(8.dp))
             }
+            if (failed) Text("Formel nicht gesichert. Bitte kopiere deine Eingabe.", color = MaterialTheme.colorScheme.error)
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 10.dp), minLines = 2, supportingText = { Text("Zum Beispiel: c = n over V oder x^2 + sqrt{y}") }, keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false))
         }
     })

@@ -15,7 +15,7 @@ export const pens = {
 export const penInk = (name) => ({ end: "00A991", gradient: false, enabled: true, presetTool: pens[name][0], ...pens[name][1] });
 export const slot = (tool) => (tool === "Marker" || tool === "Textmarker" ? tool : "Stift");
 
-const saved = JSON.parse(localStorage.getItem("notizwerk-app") ?? "{}");
+const saved = JSON.parse(globalThis.window?.localStorage.getItem("notizwerk-app") ?? "{}");
 export const board = {
   tool: "Auswahl", tab: "Zeichnen", layer: "Notizen", erase: "Teilstück", eraserSize: "Mittel", mirror: "Aus", snap: false, recognize: false, warp: 44, side: true, previews: true, theme: "",
   paper: "Endlos", grid: "Punkte", headings: true, penOnly: false, open: {}, pins: [], recent: [], last: {},
@@ -323,6 +323,17 @@ export function stickyNote([x, y], color) {
   const group = uid();
   add([make("Rechteck", [[x - 85, y - 85], [170, 170]], { group, fill: color, ink: { color, width: 1 } }),
     make("Text", [[x - 73, y - 73], [146, 28]], { group, value: "Notiz", textWidth: 146, ink: { color: "101820", width: 18 } })]);
+}
+export function growNote(list, before, text) {
+  if (!text.group || !isText(text) || before.box[1][1] === text.box[1][1]) return list;
+  const group = list.filter((t) => t.group === text.group);
+  if (group.length !== 2 || group.some((t) => t.angle || (t.sx ?? 1) !== 1 || (t.sy ?? 1) !== 1)) return list;
+  const card = group.find((t) => t.kind === "Rechteck" && t.fill);
+  if (!card || card.locked) return list;
+  const [[x, y], [w, h]] = card.box, [[left, top], [width, height]] = before.box;
+  if (left < x || top < y || left + width > x + w || top + height > y + h) return list;
+  const needed = text.box[1][1] + 2 * (top - y);
+  return needed > h ? list.map((t) => t === card ? { ...card, box: [card.box[0], [w, needed]] } : t) : list;
 }
 export function place(name, at) {
   const k = shapeInk(), group_ = uid();

@@ -1,11 +1,23 @@
 import SwiftUI
 
+struct StudyPosition {
+  var index = 0
+  var revealed: UUID?
+  mutating func update(_ cards: [Card]) {
+    index = min(index, max(0, cards.count - 1))
+    if cards.isEmpty || cards[index].id != revealed { revealed = nil }
+  }
+  mutating func added(_ cards: [Card]) {
+    index = max(0, cards.count - 1)
+    revealed = nil
+  }
+}
+
 struct StudyPanel: View {
   @ObservedObject var m: Board
   @State private var question = ""
   @State private var answer = ""
-  @State private var reveal = false
-  @State private var index = 0
+  @State private var position = StudyPosition()
   @State private var openOnly = false
   @State private var many = ""
   @State private var several = false
@@ -23,14 +35,15 @@ struct StudyPanel: View {
         Spacer()
         Button("Schließen") { dismiss() }.keyboardShortcut(.cancelAction)
       }
+      let index = position.index
       if cards.indices.contains(index) {
         let card = cards[index]
+        let reveal = position.revealed == card.id
         Text("\(index+1) / \(cards.count)    ·    \(every.filter { $0.known }.count) von \(every.count) gewusst")
           .foregroundStyle(.secondary)
         Toggle("Nur offene Karten", isOn: $openOnly).disabled(every.allSatisfy { $0.known })
           .onChange(of: openOnly) { _, _ in
-            index = 0
-            reveal = false
+            position = StudyPosition()
           }
         ScrollView {
           Text(reveal ? card.back : card.front).font(.title2).textSelection(.enabled).frame(
@@ -38,26 +51,24 @@ struct StudyPanel: View {
           ).padding(10)
         }.frame(height: 170).background(teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
         HStack {
-          Button(reveal ? "Frage" : "Antwort") { reveal.toggle() }
+          Button(reveal ? "Frage" : "Antwort") { position.revealed = reveal ? nil : card.id }
           Button(card.known ? "Wiederholen" : "Gewusst") {
             if let i = m.lib.cards?.firstIndex(where: { $0.id == card.id }) {
               m.checkpoint()
               m.lib.cards?[i].known.toggle()
               m.changed()
-              clampIndex()
             }
           }
           Button("Löschen", role: .destructive) {
             m.checkpoint()
             m.lib.cards?.removeAll { $0.id == card.id }
             m.changed()
-            reveal = false
-            clampIndex()
+            position.revealed = nil
           }
           Spacer()
           Button("Weiter") {
-            reveal = false
-            index = (index + 1) % cards.count
+            position.revealed = nil
+            position.index = (index + 1) % cards.count
           }
         }
       } else {
@@ -70,9 +81,7 @@ struct StudyPanel: View {
         m.checkpoint()
         m.lib.cards = (m.lib.cards ?? []) + [Card(book: m.page.book, front: question, back: answer)]
         m.changed()
-        openOnly = false
-        index = every.count - 1
-        reveal = false
+        position.added(cards)
         question = ""
         answer = ""
       }.disabled(question.isEmpty || answer.isEmpty)
@@ -89,11 +98,12 @@ struct StudyPanel: View {
             m.changed()
             // Lines without an answer stay to be completed.
             many = found.rest.joined(separator: "\n")
-            reveal = false
+            position.revealed = nil
           }.disabled(Card.lines(many, book: "").cards.isEmpty)
         }
       }
     }.frame(width: 480).padding(25)
+      .onChange(of: cards) { _, current in position.update(current) }
       .onAppear {
         guard !m.cardDraft.isEmpty else { return }
         many = m.cardDraft
@@ -101,7 +111,6 @@ struct StudyPanel: View {
         several = true
       }
   }
-  func clampIndex() { index = min(index, max(0, cards.count - 1)) }
 }
 extension Desk {
   func bookColor(_ book: String) -> Binding<String> {

@@ -144,13 +144,20 @@ test("Medien: in Teilen, geprüft, nur für das eigene Konto", async (t) => {
 });
 
 test("Speicherplatz ist begrenzt, Löschen geht immer", async (t) => {
-  const { person } = await world(t, { quota: 1 });
+  const { person, directory } = await world(t, { quota: 1 });
   const a = await person("anna", "student"), book = randomUUID(), id = randomUUID();
   const { born } = await a("bookOn", { book, title: "Bio" });
   const { results } = await a("push", { book, born, entries: [{ id, kind: "page", base: 0, body: "x".repeat(900_000) }] });
   await a("push", { book, born, entries: [{ id: randomUUID(), kind: "page", base: 0, body: "x".repeat(900_000) }] }, 402);
   await a.put(sha("x"), 0, 900_000, Buffer.alloc(10), 402);
   await a("push", { book, born, entries: [{ id, kind: "page", base: results[0].rev, body: null }] });
+  const bytes = randomBytes(700_000), hash = sha(bytes);
+  await a.put(hash, 0, bytes.length, bytes);
+  const folder = directory + "/medien/";
+  rmSync(folder + readdirSync(folder)[0] + "/" + hash);
+  assert.deepEqual((await a("blobs", { hashes: [hash] })).missing, [{ hash, offset: 0 }]);
+  assert.ok((await a.put(hash, 0, bytes.length, bytes)).done);
+  assert.equal(sha(Buffer.from(await (await a.file(hash)).arrayBuffer())), hash);
 });
 
 test("Gerätezugang: ohne Passwort anmelden, sperren, Passwortwechsel", async (t) => {

@@ -33,6 +33,21 @@ import XCTest
     m.page.items = items
   }
   func testFullPageStaysSmooth() async throws {
+    // Median on a MacBook Pro with 18 cores, debug build, January 2027.
+    let referenceCPUms = 69.8
+    var samples = [Double]()
+    var value: UInt64 = 1
+    for _ in 0..<5 {
+      let start = CACurrentMediaTime()
+      for _ in 0..<1_000_000 {
+        value = (value ^ (value >> 13)) &* 6364136223846793005
+      }
+      samples.append((CACurrentMediaTime() - start) * 1000)
+    }
+    let cpu = samples.sorted()[2]
+    let limit = 120 * min(3, max(1, cpu / referenceCPUms))
+    print("TEMPO CPU-Vergleich: \(cpu) ms, Grenze: \(limit) ms, Prüfsumme: \(value)")
+    XCTAssertTrue((120.0...360.0).contains(limit))
     let m = Board(
       root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     Self.fill(m)
@@ -138,7 +153,7 @@ import XCTest
       XCTAssertLessThan(time, 25, name)
     }
     for (name, time) in [("Absetzen", lift), ("Radieren", erase), ("Tippen", type)] {
-      XCTAssertLessThan(time, 120, name)
+      XCTAssertLessThan(time, limit, name)
     }
   }
 }

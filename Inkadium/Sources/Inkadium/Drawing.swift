@@ -18,7 +18,40 @@ extension Item {
     t.points.append(t.points[0])
     return t
   }
-  // Split in world space, then re-center each piece without losing the original transform.
+  // Undo rotation only in the distance calculation. A stretched round tip is an ellipse.
+  func strokeCut(_ a: CGPoint, _ b: CGPoint, _ point: CGPoint, _ radius: Double) -> (Double, Double)? {
+    let u = abs(sx ?? 1), v = abs(sy ?? 1)
+    let x = Double(point.x - a.x) * u, y = Double(point.y - a.y) * v
+    let dx = Double(b.x - a.x) * u, dy = Double(b.y - a.y) * v
+    let length = hypot(dx, dy)
+    let c = length == 0 ? 1 : dx / length, s = length == 0 ? 0 : dy / length
+    let along = x * c + y * s, across = y * c - x * s
+    let w = ink.width / 2 * u, h = ink.width / 2 * v
+    guard abs(across) < radius + hypot(w * s, h * c) else { return nil }
+    let extent = radius + hypot(w * c, h * s)
+    guard along > -extent, along < length + extent else { return nil }
+    // The eraser adds its radius along the ellipse normal. Find each end of this chord.
+    func reach(_ offset: Double) -> Double {
+      if w == h { return sqrt(max(0, pow(radius + w, 2) - offset * offset)) }
+      var low = -Double.pi / 2, high = Double.pi / 2
+      var distance = 0.0
+      for _ in 0..<32 {
+        let angle = (low + high) / 2
+        let nx = c * cos(angle) - s * sin(angle), ny = s * cos(angle) + c * sin(angle)
+        let d = hypot(w * nx, h * ny)
+        let px = nx * (radius + w * w / d), py = ny * (radius + h * h / d)
+        distance = px * c + py * s
+        if py * c - px * s < offset { low = angle } else { high = angle }
+      }
+      return distance
+    }
+    let right = reach(across)
+    let start = along - right, end = along + (w == h ? right : reach(-across))
+    guard start < length, end > 0 else { return nil }
+    if length == 0 { return (0, 1) }
+    return (max(0, start / length), min(1, end / length))
+  }
+  // Re-center each piece without losing the original transform.
   func fragments(at point: CGPoint, radius: CGFloat) -> [Item] {
     if kind == .rect || kind == .oval { return outlined.fragments(at: point, radius: radius) }
     guard isStroke || kind == .line || kind == .arrow, points.count > 1 else { return [] }
@@ -39,18 +72,12 @@ extension Item {
       if piece.points.count > 1 { pieces.append(piece) }
       piece = Piece()
     }
-    let r = radius + ink.width / 2 * max(abs(sx ?? 1), abs(sy ?? 1))
+    let p = point.applying(matrix.inverted())
+    let local = CGPoint(x: p.x - box.minX, y: p.y - box.minY)
     for i in 1..<samples.count {
       let a = samples[i - 1]
       let b = samples[i]
-      let p = world(a)
-      let q = world(b)
-      let dx = q.x - p.x
-      let dy = q.y - p.y
-      let x = p.x - point.x
-      let y = p.y - point.y
-      let l = dx * dx + dy * dy
-      if l < 1e-12 { continue }
+      if a == b { continue }
       let segment = Double(hypot(b.x - a.x, b.y - a.y))
       let begin = travelled
       travelled += segment
@@ -59,16 +86,12 @@ extension Item {
         piece.points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
         if let widths { piece.widths.append(widths[i - 1] * (1 - t) + widths[i] * t) }
       }
-      let proj = -(dx * x + dy * y) / l
-      let d2 = pow(x + dx * proj, 2) + pow(y + dy * proj, 2)
-      let half = sqrt(max(0, r * r - d2) / l)
-      let lo = max(0, proj - half)
-      let hi = min(1, proj + half)
-      if piece.points.isEmpty && (lo >= hi || lo > 0) { add(0) }
-      if lo >= hi {
+      guard let (lo, hi) = strokeCut(a, b, local, radius) else {
+        if piece.points.isEmpty { add(0) }
         add(1)
         continue
       }
+      if piece.points.isEmpty && lo > 0 { add(0) }
       if lo > 0 { add(lo) }
       close()
       if hi < 1 {

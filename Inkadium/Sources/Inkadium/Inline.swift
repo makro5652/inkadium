@@ -182,6 +182,27 @@ extension Board {
     persistInline(t)
     positionInline()
   }
+  private func growNote(in sheet: inout Sheet, at i: Int, text: Item) {
+    let others = sheet.items.indices.filter { $0 != i && sheet.items[$0].group == text.group }
+    guard others.count == 1, let j = others.first else { return }
+    let card = sheet.items[j]
+    func upright(_ t: Item) -> Bool { (t.angle ?? 0) == 0 && (t.sx ?? 1) == 1 && (t.sy ?? 1) == 1 }
+    guard card.kind == .rect, card.fill != nil, !card.locked, card.box.contains(sheet.items[i].box),
+      upright(card), upright(text)
+    else { return }
+    let height = text.box.height + 2 * (text.box.minY - card.box.minY)
+    guard height > card.box.height else { return }
+    sheet.items[j].box.size.height = height
+    // While typing, the editor handles undo before the page does.
+    if let w = writing, let undo = w.view.undoManager, undo.groupingLevel > 0 {
+      undo.registerUndo(withTarget: w) { session in
+        guard let board = session.board, board.writing === session,
+          let k = board.page.items.firstIndex(where: { $0.id == card.id })
+        else { return }
+        board.page.items[k].box.size.height = card.box.height
+      }
+    }
+  }
   func persistInline(_ item: Item) {
     guard !dismissing else { return }
     if !inlineCheckpoint {
@@ -190,6 +211,9 @@ extension Board {
     }
     var s = page
     if let i = s.items.firstIndex(where: { $0.id == item.id }) {
+      if item.kind == .text, item.group != nil, s.items[i].box.height != item.box.height {
+        growNote(in: &s, at: i, text: item)
+      }
       s.items[i] = item
     } else {
       s.items.append(item)
