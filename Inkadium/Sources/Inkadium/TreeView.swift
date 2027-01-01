@@ -43,6 +43,9 @@ extension Desk {
   func nodeLine(_ n: Node, count: Int) -> some View {
     let open = !m.collapsed.contains(n.tag)
     let inside = m.outline.chain(m.page.node).contains { $0.id == n.id }
+    // Apart from the view, or slower computers give up on type-checking it.
+    let fill: Color = m.place == n.id ? teal.opacity(0.09) : .clear
+    let label: String = "\(n.kind.rawValue) \(n.title), \(count) Seiten" + (school.news.contains(n.id) ? ", neu" : "")
     return HStack(spacing: 6) {
       Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2.bold())
         .foregroundStyle(.secondary).frame(width: 11)
@@ -53,10 +56,10 @@ extension Desk {
       Spacer(minLength: 2)
       Text(count == 0 ? "leer" : String(count)).font(.caption).foregroundStyle(.secondary)
     }.padding(.vertical, 6).padding(.horizontal, 5).contentShape(Rectangle())
-      .background(m.place == n.id ? teal.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 9))
+      .background(fill, in: RoundedRectangle(cornerRadius: 9))
       .onTapGesture { toggle(n) }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel("\(n.kind.rawValue) \(n.title), \(count) Seiten" + (school.news.contains(n.id) ? ", neu" : ""))
+      .accessibilityLabel(label)
       .accessibilityValue(open ? "Ausgeklappt" : "Eingeklappt")
       .accessibilityAddTraits(.isButton).accessibilityAction { toggle(n) }
       .help(n.kind.rawValue + " · " + n.title)
