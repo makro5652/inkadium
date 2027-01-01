@@ -4,6 +4,9 @@ const main = $("main"), path = location.pathname;
 const card = (title, body) => (main.innerHTML = `<article class="login"><h1>${title}</h1>${body}</article>`);
 const form = (name, body, label) => `<form data-form="${name}">${body}<button type="submit">${label}</button></form>`;
 let user, account;
+// Opened from an app of the App Store: nothing is offered for sale there. Stays so after signing in.
+if (new URLSearchParams(location.search).has("app")) sessionStorage.setItem("app", "1");
+const inApp = sessionStorage.getItem("app") === "1";
 
 function signup(site) {
   const org = site.signupOrg;
@@ -37,7 +40,7 @@ async function overview() {
   const [own, site] = await Promise.all([api("account"), api("site")]);
   account = own;
   navigate(user);
-  const l = account.license, may = account.billing.may;
+  const l = account.license, may = account.billing.may && !inApp;
   const plans = may ? site.plans.filter((p) => p.audience === (user.org ? "org" : "private")) : [];
   main.innerHTML = `<h1>Konto</h1>
    <article><h2>${esc(user.name)}</h2>
@@ -46,10 +49,10 @@ async function overview() {
     <div class="row line"><span class="grow">Tarif</span><strong>${esc(l.title)}</strong><span class="tag ${l.state === "active" ? "reviewed" : "returned"}">${stateNames[l.state]}${l.until ? (l.state === "ended" ? " seit " : " bis ") + day(l.until) : ""}</span></div>
     ${meter("Notizbücher auf dem Server", l.booksUsed, l.books, (n) => n.toLocaleString("de-DE"))}
     ${meter("Speicher", l.used, l.storage, size)}
-    ${user.org && may ? meter("Konten der Einrichtung", l.seatsUsed, l.seats, (n) => n.toLocaleString("de-DE")) : ""}
+    ${user.org && account.billing.may ? meter("Konten der Einrichtung", l.seatsUsed, l.seats, (n) => n.toLocaleString("de-DE")) : ""}
     <p class="muted">Enthalten: ${l.features.map((f) => featureNames[f]).join(", ")}.</p>
     ${l.features.includes("webapp") ? '<a class="button primary" href="/app/">Inkadium im Browser öffnen</a>' : ""}</article>
-   ${plans.length || account.billing.portal ? `<article><h2>Tarife</h2><div class="plans">${plans.map((p) => {
+   ${!inApp && (plans.length || account.billing.portal) ? `<article><h2>Tarife</h2><div class="plans">${plans.map((p) => {
      const mine = p.id === l.plan;
      return `<section><h3>${esc(p.title)}</h3><p class="price">${priceOf(p)}</p><p>${esc(planLine(p))}</p><ul>${p.features.map((f) => `<li>${featureNames[f]}</li>`).join("")}</ul><p class="muted">${esc(p.text)}</p>${
        mine ? '<span class="tag">Dein Tarif</span>' : p.price > 0 && account.billing.payment

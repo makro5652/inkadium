@@ -57,6 +57,7 @@ extension Desk {
       .onTapGesture { toggle(n) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("\(n.kind.rawValue) \(n.title), \(count) Seiten" + (school.news.contains(n.id) ? ", neu" : ""))
+      .accessibilityValue(open ? "Ausgeklappt" : "Eingeklappt")
       .accessibilityAddTraits(.isButton).accessibilityAction { toggle(n) }
       .help(n.kind.rawValue + " · " + n.title)
       .draggable(n.id.uuidString)
@@ -102,8 +103,8 @@ extension Desk {
     if movable(n) {
     Button("Umbenennen") { rename(n) }
     Button("Verschieben nach …") { m.pick = .move(n.id) }
-    Button("Nach oben") { m.shiftNode(n.id, -1) }
-    Button("Nach unten") { m.shiftNode(n.id, 1) }
+    if m.canShift(n.id, -1) { Button("Nach oben") { m.shiftNode(n.id, -1) } }
+    if m.canShift(n.id, 1) { Button("Nach unten") { m.shiftNode(n.id, 1) } }
     }
     if n.kind == .book {
       Button(m.pinnedBooks.contains(n.tag) ? "Heft lösen" : "Heft anheften") { m.togglePin(n.tag) }
@@ -165,6 +166,22 @@ extension Desk {
   }
 }
 
+// Folds the whole list, or opens it again once everything is folded.
+struct FoldAll: View {
+  @ObservedObject var m: Board
+  let keys: Set<String>
+  var body: some View {
+    if !keys.isEmpty {
+      let close = !keys.isSubset(of: m.collapsed)
+      Button { m.foldAll(keys, close) } label: {
+        Image(systemName: close ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+          .frame(minWidth: 28, minHeight: 24).touchable()
+      }.buttonStyle(.plain).foregroundStyle(teal).help(close ? "Alle einklappen" : "Alle ausklappen")
+        .accessibilityLabel(close ? "Alle einklappen" : "Alle ausklappen")
+    }
+  }
+}
+
 struct PageDrop: ViewModifier {
   let nests: Bool
   let done: (String, Bool) -> Void
@@ -205,6 +222,10 @@ struct ArchiveView: View {
   @ObservedObject var m: Board
   @Binding var show: Bool
   @State var doomed: [UUID]?
+  @ViewBuilder private func actions(_ n: Node) -> some View {
+    Button("Zurückholen") { m.restoreNode(n.id) }
+    Button("Endgültig löschen …", role: .destructive) { doomed = [n.id] }
+  }
   var body: some View {
     let roots = m.trashRoots
     let pages = m.loosePages
@@ -235,8 +256,10 @@ struct ArchiveView: View {
                 ).font(.caption).foregroundStyle(.secondary)
               }
               Spacer()
-              Button("Zurückholen") { m.restoreNode(n.id) }
-              Button("Endgültig löschen …", role: .destructive) { doomed = [n.id] }
+              ViewThatFits(in: .horizontal) {
+                HStack { actions(n) }
+                VStack(alignment: .trailing) { actions(n) }
+              }
             }
           }
           if !pages.isEmpty { Text("Einzelne Seiten").font(.headline).padding(.top, 6) }
@@ -250,7 +273,7 @@ struct ArchiveView: View {
           }
         }
       }
-    }.padding(20).frame(width: 580, height: 430)
+    }.padding(20).frame(minWidth: 280, idealWidth: 580, maxWidth: 580, minHeight: 300, idealHeight: 430)
       .confirmationDialog(
         doomed?.count == 1 ? "Endgültig löschen?" : "Archiv endgültig leeren?",
         isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
@@ -282,10 +305,11 @@ extension View {
     let items: Items
     @State private var open = false
     @GestureState private var pull = 0.0
+    @Environment(\.accessibilityReduceMotion) private var still
     // Only clearly sideways movement counts, so that vertical scrolling stays untouched.
     private func sideways(_ size: CGSize) -> Bool { abs(size.width) > 2 * abs(size.height) }
     func body(content: Content) -> some View {
-      content.offset(x: pull).animation(.spring(duration: 0.25), value: pull)
+      content.offset(x: still ? 0 : pull).animation(still ? nil : .spring(duration: 0.25), value: pull)
         .simultaneousGesture(
           DragGesture(minimumDistance: 20)
             .updating($pull) { v, pull, _ in

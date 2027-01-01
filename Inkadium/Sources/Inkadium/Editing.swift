@@ -28,7 +28,7 @@ final class WordSession: NSObject, ObservableObject, NSTextViewDelegate {
   @Published var mixedColor = false
   var width = 420.0
   @Published var searching = false
-  @Published var term = ""
+  @Published var term = "" { didSet { notFound = false } }
   @Published var replacement = ""
   @Published var notFound = false
   init(_ t: Item) {

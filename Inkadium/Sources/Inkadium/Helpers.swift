@@ -304,3 +304,12 @@ extension Board {
     edge.armedAt = edge.last
   }
 }
+
+private let inkBlue = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
+// The accent of the app. The design "macOS" takes the one from the system settings.
+var teal: Color {
+  #if os(macOS)
+    if UserDefaults.standard.string(forKey: "NWDesign") == "macOS" { return Color(nsColor: .controlAccentColor) }
+  #endif
+  return inkBlue
+}

@@ -2,7 +2,7 @@
 // The server never interprets a page. It only checks size, identity and ownership.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
-  createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync,
+  createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, statSync,
 } from "node:fs";
 import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -78,12 +78,41 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
       owner,
     );
     for (const v of all("select file from sync_views where owner=?", owner)) keep.add(v.file);
+    for (const s of all(
+      `select s.files from page_sources s join nodes n on n.id=s.node join courses c on c.id=n.course where c.owner=?
+       union all select files from page_own where user=?`,
+      owner, owner,
+    ))
+      for (const f of JSON.parse(s.files)) keep.add(f.hash);
     for (const b of all("select hash from sync_blobs where owner=? and added<?", owner, now() - 86400))
       if (!keep.has(b.hash)) {
         run("delete from sync_blobs where owner=? and hash=?", owner, b.hash);
         rmSync(place(owner, b.hash), { force: true });
       }
     arriving(owner);
+  }
+
+  const fileList = (list = []) => {
+    requireValue(Array.isArray(list) && list.length <= 5000, "Dateien fehlen.", 400);
+    return list.map((f) => {
+      requireValue(isHash(f.hash) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(f.name), "Ungültige Datei.", 400);
+      return { name: f.name, hash: f.hash };
+    });
+  };
+  // Another account gets the same files, without storing the bytes twice.
+  function give(from, to, hashes, always = false) {
+    for (const hash of new Set(hashes)) {
+      const has = (owner) => get("select size from sync_blobs where owner=? and hash=?", owner, hash);
+      // First of all the giver must have it. Knowing the name of a file is no right to it.
+      const size = has(from)?.size;
+      requireValue(size !== undefined && existsSync(place(from, hash)), "Eine Datei der Seite fehlt noch auf dem Server.", 409);
+      if (has(to) && existsSync(place(to, hash))) continue;
+      if (!always && used(to) + size > license.terms(get("select * from accounts where id=?", to)).storage) license.full();
+      mkdirSync(resolve(root, to), { recursive: true, mode: 0o700 });
+      rmSync(place(to, hash), { force: true });
+      linkSync(place(from, hash), place(to, hash));
+      run("insert or replace into sync_blobs values(?,?,?,?)", to, hash, size, now());
+    }
   }
 
   // Signing in without a password, one key per device.
@@ -190,15 +219,13 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
             "Ungültiger Eintrag.",
             400,
           );
-          const files = (e.body === null ? [] : (e.files ?? [])).map((f) => {
-            requireValue(isHash(f.hash) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(f.name), "Ungültige Datei.", 400);
+          const files = fileList(e.body === null ? [] : (e.files ?? []));
+          for (const f of files)
             requireValue(
               get("select 1 from sync_blobs where owner=? and hash=?", me.id, f.hash),
               "Eine Datei der Seite fehlt noch auf dem Server.",
               409,
             );
-            return { name: f.name, hash: f.hash };
-          });
           const old = get("select seq,body from sync_entries where owner=? and book=? and id=?", me.id, a.book, e.id);
           if ((old?.seq ?? 0) !== e.base) return { id: e.id, conflict: true };
           const grown = Buffer.byteLength(e.body ?? "") - Buffer.byteLength(old?.body ?? "");
@@ -297,5 +324,5 @@ export function books({ db, get, all, run, atomic, directory, license, largest =
     res.writeHead(200, { "Content-Type": mime, "Content-Length": b.size });
     await pipeline(createReadStream(place(owner, hash)), res);
   }
-  return { ops, tokens, upload, download };
+  return { ops, tokens, upload, download, give, list: fileList };
 }

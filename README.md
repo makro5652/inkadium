@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.9.0** · PDFs liegen als A4-Blätter untereinander in einer Seite, auch in der Web-App und auf Android.
+**1.9.2** · Hefte kommen beim Abgleich einzeln an, mit klarem Stand. Kursseiten lassen sich auf jedem Mac und iPad mit Lehrkraftrecht bearbeiten. Vorbereitet für den App Store: Konto in der App löschen, Inhalte melden, Datenschutz. PDFs liegen als A4-Blätter untereinander in einer Seite, auch in der Web-App und auf Android.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 
@@ -8,12 +8,13 @@ Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit B
 - [iPad-App installieren](Inkadium/iPad/README.md)
 - [Android-App installieren](Inkadium-Android/README.md)
 - [Mac-Projekt und Tests](Inkadium/README.md)
+- [Im App Store einreichen](docs/App-Store.md)
 - [Kursserver, Sicherung und Unterrichtsablauf](Inkadium-Server/README.md)
 - [Funktionsumfang](Funktionsvergleich.md)
 
 ## Design wechseln
 
-Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png), [Revu](Vorschau/Revu.png) und [Kompakt](Vorschau/Kompakt.png) bereit. Kompakt lässt am meisten Platz zum Schreiben und ist auf dem iPad voreingestellt. Werkzeugrand und Design stehen dort unter **Ansicht** oben rechts. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
+Auf dem Mac ist das Design **macOS** voreingestellt. Symbolleiste und Seitenspalte sehen aus wie in Apples Programmen, die Werkzeuge schweben neben dem Blatt. Ein anderes Design wählst du unter **Ansicht** oben rechts oder unter **Einstellungen → Design**. Dort stehen auch [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png), [Revu](Vorschau/Revu.png) und [Kompakt](Vorschau/Kompakt.png) bereit. Kompakt lässt am meisten Platz zum Schreiben und ist auf dem iPad voreingestellt. Werkzeugrand und Design stehen dort unter **Ansicht** oben rechts. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
 
 Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten Bildschirmen zeigt Revu die Werkzeuge rechts am Blatt. Die Auswahl wird lokal gespeichert und verändert keine Dokumente.
 

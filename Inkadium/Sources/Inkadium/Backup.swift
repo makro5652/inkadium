@@ -506,6 +506,10 @@ extension Board {
       var next = Library.restored(incoming, over: lib)
       next.syncAll = nil
       next.sync = nil  // An old state must not pass for the current one of the server.
+      for l in [staged.library, lib] {
+        let owners = (l.syncWas ?? [:]).merging((l.sync ?? [:]).mapValues(\.account)) { $1 }
+        if !owners.isEmpty { next.syncWas = (next.syncWas ?? [:]).merging(owners) { $1 } }
+      }
       next.adopt()
       try disk.sync { try writer.save(next, to: file, whole: true) }
       let id = page.id

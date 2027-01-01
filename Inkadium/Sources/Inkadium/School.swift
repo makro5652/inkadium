@@ -69,6 +69,11 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   var unseen = Set<UUID>()  // Opened, not yet reported.
   @Published var modern: Bool?  // False for a server before 0.19.
   var rounds = 0
+  var sources = false  // The server keeps the editable course pages.
+  var unseeded = [UUID: String]()  // No room on the server for these originals.
+  var unreadable = [UUID: Int]()  // Revisions whose original did not open here.
+  var late = Set<UUID>()  // Pages waiting for the end of a recording.
+  let files = MediaIndex()
   var waiting: String?
   var device: String?  // This device in the list of the account.
   var signatures = [UUID: (Sheet, String)]()
@@ -145,6 +150,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     user = [:]
     license = [:]
     refused = [:]
+    (unseeded, unreadable, sources) = ([:], [:], false)
     halted = false
     courses = []
     details = [:]
@@ -154,5 +160,32 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     news = []
     unseen = []
     modern = nil
+  }
+}
+extension School {
+  // After signing out nothing of the connection is left.
+  func forget() {
+    DeviceKey.write(server, nil)
+    device = nil
+    reset()
+    session.invalidateAndCancel()
+    session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  }
+  // The server first: with an expired session it still needs the key of this device.
+  func signOut() async throws {
+    defer { forget() }
+    if let device {
+      do { _ = try await call("unlinkDevice", ["id": device]) } catch let e as SchoolError where e.status == 401 {
+        return  // The server had ended this access already.
+      } catch {
+        throw SchoolError("Auf diesem Gerät abgemeldet. Der Server war nicht erreichbar: Beende den Zugang dieses Geräts nach der nächsten Anmeldung in der Geräteliste.")
+      }
+    }
+    _ = try await call("logout")
+  }
+  func deleteAccount(_ password: String) async throws {
+    _ = try await call("deleteAccount", ["password": password])
+    forget()
+    notice = "Das Konto ist gelöscht. Deine Hefte bleiben auf diesem Gerät."
   }
 }

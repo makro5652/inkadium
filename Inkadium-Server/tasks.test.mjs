@@ -329,8 +329,16 @@ test("Aufgaben, Neues, Archiv, Lehrkräfte und Passwörter", async (t) => {
   await teacher("archiveCourse", { course, archived: true });
   for (const c of [teacher, co, admin]) await reset(c, anna.id, 403);
   await teacher("archiveCourse", { course, archived: false });
+  // Who was taken into the course by a teacher gets a new password from the administration only.
   await reset(admin, ben.id);
+  for (const c of [teacher, co]) await reset(c, ben.id, 403);
+  for (const user of [anna.id, ben.id]) await admin("member", { course, user, add: true });
   await reset(co, ben.id);
+  await teacher("member", { course, user: ben.id, add: false });
+  await teacher("member", { course, user: ben.id, add: true });
+  await reset(teacher, ben.id, 403);
+  const { list } = await teacher("createUsers", { course, list: [{ name: "Frisch Angelegt", class: "9b" }] });
+  await reset(teacher, (await teacher("users")).users.find((u) => u.login === list[0].login).id);
   const { token } = await anna("linkDevice", { name: "iPad" });
   await s.client()("resume", { token });
   const answer = await reset(teacher, anna.id);
@@ -349,8 +357,9 @@ test("Aufgaben, Neues, Archiv, Lehrkräfte und Passwörter", async (t) => {
   await reset(teacher, anna.id, 403);
   await next("me");
 
-  // A brake per teacher. The co-teacher has used one of theirs, the teacher one.
-  await Promise.all(Array.from({ length: 59 }, () => reset(teacher, ben.id)));
+  // A brake per teacher. The co-teacher has used one of theirs, the teacher two.
+  await admin("member", { course, user: ben.id, add: true });
+  await Promise.all(Array.from({ length: 58 }, () => reset(teacher, ben.id)));
   await reset(teacher, ben.id, 429);
   await reset(co, ben.id);
 });

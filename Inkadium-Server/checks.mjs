@@ -1,4 +1,5 @@
 // Input checks shared by accounts and notebooks.
+import { isIPv6 } from "node:net";
 export const now = () => Math.floor(Date.now() / 1000);
 export const bad = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
@@ -77,8 +78,14 @@ export function workList(list, count) {
   }));
 }
 // Where a visitor without an account comes from. The proxy adds the last entry.
-export const visitor = (req) =>
-  req.headers["x-forwarded-for"]?.split(",").pop().trim() || req.socket.remoteAddress;
+export function visitor(req) {
+  const ip = req.headers["x-forwarded-for"]?.split(",").pop().trim() || req.socket.remoteAddress;
+  if (!isIPv6(ip) || ip.includes(".")) return ip;
+  // One IPv6 connection has countless addresses. Only the network in front of them counts.
+  const [head, tail] = ip.split("::").map((x) => (x ? x.split(":") : []));
+  const all = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  return all.slice(0, 4).map((x) => parseInt(x, 16).toString(16)).join(":");
+}
 // Attempts within five minutes. Returns how to take one back.
 export function limiter() {
   const tries = new Map();

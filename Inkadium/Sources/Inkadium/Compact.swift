@@ -25,24 +25,7 @@ extension Desk {
       }
       if !collapsedTools && toolEdge == "unten" { compactTools(.horizontal) }
     }
-    .overlay(alignment: .bottom) {
-      if collapsedTools {
-        icon("pencil.tip", "Werkzeuge einblenden") { toolsVisible = true }.background(.regularMaterial, in: Circle())
-      } else if toolEdge == "schwebend" {
-        GeometryReader { geo in
-          let w = min(540, geo.size.width * 0.85)
-          HStack {
-            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").foregroundStyle(.white).padding(10)
-              .gesture(DragGesture(coordinateSpace: .named("palette")).onChanged { drag in
-                floatPosition = CGSize(width: drag.location.x + w/2 - 20, height: drag.location.y)
-              })
-            compactTools(.horizontal)
-          }.frame(width: w).background(band, in: Capsule()).clipShape(Capsule()).shadow(radius: 5)
-            .position(x: min(geo.size.width-w/2, max(w/2, floatPosition == .zero ? geo.size.width/2 : floatPosition.width)),
-                      y: min(geo.size.height-44, max(44, floatPosition == .zero ? geo.size.height-100 : floatPosition.height)))
-        }.coordinateSpace(name: "palette")
-      }
-    }
+    .overlay(alignment: .bottom) { toolOverlay }
     .onGeometryChange(for: CGFloat.self) {
       $0.safeAreaInsets.top
     } action: {
@@ -71,6 +54,38 @@ extension Desk {
       }
     #endif
   }
+  @ViewBuilder var toolOverlay: some View {
+    if collapsedTools {
+      icon("pencil.tip", "Werkzeuge einblenden") { toolsVisible = true }.background(.regularMaterial, in: Circle())
+        .padding(.bottom, mac ? 10 : 0)
+    } else if toolEdge == "schwebend" {
+      GeometryReader { geo in
+        let w = min(540, geo.size.width * 0.85)
+        let bar = HStack {
+          Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").foregroundStyle(mac ? Color.secondary : .white).padding(10)
+            .gesture(DragGesture(coordinateSpace: .named("palette")).onChanged { drag in
+              floatPosition = CGSize(width: drag.location.x + w/2 - 20, height: drag.location.y)
+            })
+            // The same without dragging.
+            .contextMenu {
+              Button("Nach oben") { floatPosition = CGSize(width: geo.size.width / 2, height: 44) }
+              Button("Nach unten") { floatPosition = .zero }
+              Button("Nach links") { floatPosition = CGSize(width: w / 2, height: geo.size.height / 2) }
+              Button("Nach rechts") { floatPosition = CGSize(width: geo.size.width - w / 2, height: geo.size.height / 2) }
+            }
+            .accessibilityLabel("Werkzeugleiste verschieben").help("Ziehen oder Rechtsklick")
+          if mac { toolStrip(.horizontal).frame(maxWidth: .infinity) } else { compactTools(.horizontal) }
+        }.frame(width: w)
+        Group {
+          if mac { bar.modifier(Glass(radius: 26)) } else { bar.background(band, in: Capsule()).clipShape(Capsule()).shadow(radius: 5) }
+        }
+          .position(x: min(geo.size.width-w/2, max(w/2, floatPosition == .zero ? geo.size.width/2 : floatPosition.width)),
+                    y: min(geo.size.height-44, max(44, floatPosition == .zero ? geo.size.height-100 : floatPosition.height)))
+      }.coordinateSpace(name: "palette")
+    } else if mac && toolEdge == "unten" {
+      toolStrip(.horizontal).modifier(Glass(radius: 24)).padding(10)
+    }
+  }
   var compactSide: Bool {
     !m.privacy && !m.focusMode && !m.studio && m.showSide && !choosingBook
   }
@@ -78,8 +93,10 @@ extension Desk {
   var compactCanvas: some View {
     Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
       .overlay { TextBarLayer(m: m, state: m.textBar) }
-      .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : 0) }
-      .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) { compactHUD }
+      .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : mac && toolEdge == "unten" ? 58 : 0) }
+      .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) {
+        compactHUD.padding(.bottom, mac && toolEdge == "unten" ? 58 : 0)
+      }
       .overlay(alignment: .top) { compactPanels }
       .overlay(alignment: .topTrailing) {
         if m.focusMode && !aqua {
@@ -88,7 +105,7 @@ extension Desk {
         }
       }
       .overlay(alignment: .trailing) {
-        if m.studio && !m.focusMode {
+        if m.studio && !m.focusMode && !mac {
           BrushStudio(m: m).compositingGroup().shadow(color: .black.opacity(0.25), radius: 12, x: -4)
         }
       }
@@ -96,7 +113,7 @@ extension Desk {
   }
 
   var floating: Bool {
-    !aqua && !m.privacy && !m.focusMode && !m.studio
+    !aqua && !mac && !m.privacy && !m.focusMode && !m.studio
       && (choosingBook || (m.showSide && (!sidePinned || narrow)))
   }
   @ViewBuilder var compactFloatingSide: some View {
@@ -235,6 +252,13 @@ extension Desk {
 
   var compactMore: some View {
     Menu {
+      moreItems
+    } label: {
+      namedLabel("ellipsis.circle", "Mehr")
+    }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+      .help("Weitere Funktionen").accessibilityLabel("Mehr")
+  }
+  @ViewBuilder var moreItems: some View {
       if !m.privacy {
         if personal.options.courses { Button {
           m.finishInline()
@@ -331,22 +355,23 @@ extension Desk {
         Label("Seite löschen", systemImage: "trash")
       }.disabled(
         m.lib.pages.count < 2 || m.page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
-    } label: {
-      namedLabel("ellipsis.circle", "Mehr")
-    }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-      .help("Weitere Funktionen").accessibilityLabel("Weitere Funktionen")
-
   }
 
   // MARK: Tools
 
   func compactTools(_ axis: Axis) -> some View {
+    let extent = CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 28 : 4))
+    return toolStrip(axis)
+      .frame(maxWidth: axis == .horizontal ? .infinity : nil, maxHeight: axis == .vertical ? .infinity : nil, alignment: axis == .vertical ? .top : .center)
+      .frame(width: axis == .vertical ? max(48, extent) : nil, height: axis == .horizontal ? max(48, extent) : nil)
+      .background(band.ignoresSafeArea(edges: toolEdge == "unten" ? .bottom : []))
+  }
+  func toolStrip(_ axis: Axis) -> some View {
     let layout =
       axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 2))
-    let extent = CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 28 : 4))
     let tools = layout {
       personalTools
-      if m.focusMode || m.privacy || narrow { compactUndo.foregroundStyle(.white) }
+      if m.focusMode || m.privacy || narrow { compactUndo.foregroundStyle(onGround ? Color.primary : .white) }
       if !showsPenBar {
         PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
           .help("Stiftfarbe")
@@ -356,10 +381,10 @@ extension Desk {
     return ViewThatFits(in: axis == .vertical ? .vertical : .horizontal) {
       tools
       ScrollView(axis == .vertical ? .vertical : .horizontal, showsIndicators: false) { tools }
-    }.frame(maxWidth: axis == .horizontal ? .infinity : nil, maxHeight: axis == .vertical ? .infinity : nil, alignment: axis == .vertical ? .top : .center)
-      .frame(width: axis == .vertical ? max(48, extent) : nil, height: axis == .horizontal ? max(48, extent) : nil)
-      .background(band.ignoresSafeArea(edges: toolEdge == "unten" ? .bottom : []))
+    }
   }
+  // No coloured row behind the tools.
+  var onGround: Bool { aqua || mac }
   // Tapping the active tool opens its settings.
   @ViewBuilder func compactTool(_ t: Tool, _ settings: CompactPop? = nil, also: [Tool] = [])
     -> some View
@@ -375,7 +400,7 @@ extension Desk {
     } label: {
       VStack(spacing: 0) {
         toolFace(t.icon, active, art: art(t))
-        if personal.options.bar.labels { Text(t.rawValue).font(.caption2).foregroundStyle(aqua ? Color.primary : .white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 60) }
+        if personal.options.bar.labels { Text(t.rawValue).font(.caption2).foregroundStyle(onGround ? Color.primary : .white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 60) }
       }
     }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
       .accessibilityAddTraits(active ? .isSelected : [])
@@ -408,7 +433,7 @@ extension Desk {
   }
   // On the coloured row the chosen tool is a white tile, elsewhere a coloured one.
   func toolFace(_ symbol: String, _ active: Bool, art: PenArt? = nil, onBand: Bool = true) -> some View {
-    let n = CGFloat(personal.options.bar.size), row = onBand && !aqua
+    let n = CGFloat(personal.options.bar.size), row = onBand && !onGround
     return Group {
       if var art {
         let _ = (art.solid = active && row)
@@ -417,10 +442,10 @@ extension Desk {
         Image(systemName: symbol).font(.system(size: n * 0.41, weight: .medium))
       }
     }.frame(width: n, height: n)
-      .foregroundStyle(row ? (active ? Color(nsColor: NSColor(hex: "16323A")) : .white) : (active ? .white : .primary))
+      .foregroundStyle(row ? (active ? Color(nsColor: NSColor(hex: "16323A")) : .white) : (active && !mac ? .white : .primary))
       .background(
-        active ? (row ? .white : accent) : .clear,
-        in: RoundedRectangle(cornerRadius: 10).inset(by: row ? 3 : 0)
+        active ? (row ? .white : accent.opacity(mac ? 0.2 : 1)) : .clear,
+        in: RoundedRectangle(cornerRadius: mac ? n / 2 : 10).inset(by: row ? 3 : mac ? 1 : 0)
       ).contentShape(Rectangle())
   }
   func toolMenu<Content: View>(
@@ -681,7 +706,7 @@ extension Desk {
         Toggle("Einrasten", isOn: $m.snap)
         Toggle("Überschrift mit Datum auf neuen Seiten", isOn: $m.headings)
           .fixedSize(horizontal: false, vertical: true)
-        Toggle("Seitenspalte anheften", isOn: $sidePinned)
+        if !mac { Toggle("Seitenspalte anheften", isOn: $sidePinned) }
       }
       #if !os(macOS)
         Toggle("Mit dem Finger zeichnen", isOn: $fingerDraws)
@@ -723,7 +748,7 @@ extension Desk {
     return VStack(alignment: toolEdge == "rechts" ? .leading : .trailing, spacing: 6) {
       if let player = m.player {
         HStack {
-          icon(player.isPlaying ? "pause.fill" : "play.fill", "Wiedergabe") {
+          icon(player.isPlaying ? "pause.fill" : "play.fill", player.isPlaying ? "Pause" : "Wiedergabe") {
             if player.isPlaying {
               player.pause()
               m.playing = nil
@@ -775,6 +800,7 @@ extension Desk {
   // Bars that appear only when needed. They float, so the sheet does not move.
   var compactPanels: some View {
     VStack(spacing: 6) {
+      if mac && toolEdge == "oben" && !collapsedTools { toolStrip(.horizontal).modifier(Glass(radius: 24)) }
       ReadingBar(reading: m.reading)
       if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id).panel() }
       if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id).panel() }
@@ -783,10 +809,10 @@ extension Desk {
       }
       if let word = m.writing {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
-          .frame(height: editorHeight).panel()
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight).panel()
       } else if let grid = m.spreadsheet {
         ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }
-          .frame(height: editorHeight + 5).panel()
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight + 5).panel()
       } else {
         if let item = m.annotated {
           HStack {
@@ -796,7 +822,8 @@ extension Desk {
         if !m.selection.isEmpty && m.tool == .select { selectionBar.panel() }
         if showsPenBar { penBarView.panel().modifier(FadeWhileInking(state: m.inking)) }
       }
-    }.padding(8).padding(.leading, floating ? 290 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
+    }.padding(8).padding(.leading, floating ? 290 : 0)
+      .padding(toolEdge == "rechts" ? .trailing : .leading, sideTools ? 56 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
       .onGeometryChange(for: CGFloat.self) {
         $0.size.height
       } action: { height in
@@ -808,13 +835,32 @@ extension Desk {
 }
 
 extension View {
-  fileprivate func panel() -> some View {
-    background(compactBar, in: RoundedRectangle(cornerRadius: 12))
-      .clipShape(RoundedRectangle(cornerRadius: 12)).shadow(color: .black.opacity(0.25), radius: 8)
-  }
+  fileprivate func panel() -> some View { modifier(Panel()) }
   fileprivate func chip() -> some View {
-    padding(.horizontal, 4).background(
-      .regularMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+    modifier(Chip())
+  }
+}
+private struct Panel: ViewModifier {
+  @AppStorage("NWDesign") private var design = "Kompakt"
+  func body(content: Content) -> some View {
+    if design == "macOS" {
+      content.modifier(Glass())
+    } else {
+      content.background(compactBar, in: RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12)).shadow(color: .black.opacity(0.25), radius: 8)
+    }
+  }
+}
+private struct Chip: ViewModifier {
+  @AppStorage("NWDesign") private var design = "Kompakt"
+  @Environment(\.accessibilityReduceTransparency) private var solid
+  func body(content: Content) -> some View {
+    if design == "macOS" {
+      content.padding(.horizontal, 8).modifier(Glass(radius: 22))
+    } else {
+      content.padding(.horizontal, 4).background(
+        solid ? AnyShapeStyle(compactBar) : AnyShapeStyle(.regularMaterial.opacity(0.85)), in: RoundedRectangle(cornerRadius: 12))
+    }
   }
 }
 

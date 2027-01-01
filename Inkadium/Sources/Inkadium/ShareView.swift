@@ -43,13 +43,16 @@ extension Desk {
         } label: {
           HStack(spacing: 5) {
             Image(systemName: "checklist")
-            if !school.teacher || !slim && design != "Kompakt" { Text("Aufgaben").fixedSize() }
+            if !school.teacher || !slim && design != "Kompakt" && !mac { Text("Aufgaben").fixedSize() }
             CountBadge(count: openTasks)
           }.frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
         }.buttonStyle(.bordered).help(school.teacher ? "Aufgaben und Abgaben" : "Meine Aufgaben")
           .accessibilityLabel("Aufgaben, \(openTasks) offen")
       }
-      if teacherHere {
+      if teacherHere && mac {
+        Button { share() } label: { Label("Teilen", systemImage: "paperplane.fill").labelStyle(.titleAndIcon) }
+          .buttonStyle(.borderedProminent).help("An Lernende verteilen oder mit Code zeigen")
+      } else if teacherHere {
         Button {
           share()
         } label: {

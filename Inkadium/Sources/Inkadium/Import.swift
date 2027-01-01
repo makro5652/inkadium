@@ -97,7 +97,7 @@ extension Board {
       insert(
         Item(
           kind: .image, box: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h),
-          asset: fileName))
+          value: title, asset: fileName))
     }
   }
   static func fitted(_ size: CGSize, _ r: CGRect) -> CGRect {

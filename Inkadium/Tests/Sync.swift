@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 func check(_ ok: Bool, _ text: String, line: Int = #line) {
   guard ok else {
@@ -63,7 +64,16 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   await c.run()
   check(!c.sync.isOn(first) && c.sync.foreign(other), "Ohne Schalter bleibt alles, wie es ist")
   try await c.sync.turnAll(true)
-  check(c.sync.isOn(first) && c.sync.isOn(other) && !c.sync.foreign(other), "Alle Hefte eingeschaltet")
+  check(c.sync.isOn(first) && c.sync.foreign(other), "Alle Hefte eingeschaltet, das fremde bleibt")
+  check(c.m.move(c.page("Eins")!.id, to: other) && c.m.question != nil && c.page("Eins")?.node == first, "Rückfrage vor dem anderen Konto")
+  c.m.question = nil
+  c.m.lib.unsync(other.uuidString)
+  c.m.lib.syncOff = nil
+  try await c.sync.turnAll(true)
+  check(!c.sync.isOn(other) && c.sync.foreign(other), "Auch nach dem Ausschalten bleibt es beim alten Konto")
+  try await c.sync.turnOn(other, "Anderes Konto")
+  await c.run()
+  check(!c.sync.foreign(other), "Einzeln übernommen")
   try await d.sync.turnAll(true)
   check(d.page("Eins") != nil && d.page("Zwei") != nil, "Alles auf dem zweiten Gerät")
   let later = d.m.newNode(.book, "Später", in: nil)!
@@ -81,9 +91,71 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   await d.run()
   check(d.sync.isOn(first), "Wieder einzeln eingeschaltet")
   for id in (d.m.lib.sync ?? [:]).keys { try await d.sync.turnOff(UUID(uuidString: id)!, everywhere: true) }
+  // Signing out with an expired session still ends the access of this device.
+  await c.school.remember(true)
+  let server = c.school.server, token = DeviceKey.read(server)
+  check(token != nil, "Zugang gespeichert")
+  _ = try await c.school.call("logout")
+  try await c.school.signOut()
+  DeviceKey.write(server, token)
+  let back = try await School.fresh(server).resume()
+  check(!back && DeviceKey.read(server) == nil, "Abgemeldet auch auf dem Server")
   print("✓ Alle Hefte")
 }
+// Notebooks arrive one by one: what stops the second one does not hold back the first.
+@MainActor func oneByOne(_ password: String) async throws {
+  let c = Device("Quelle"), d = Device("Ziel"), gate = CommandLine.arguments[2]
+  defer { for x in [c, d] { try? FileManager.default.removeItem(at: x.dir) } }
+  try await c.login("lehrer", password)
+  let a = c.m.newNode(.book, "A ohne Bild", in: nil)!, b = c.m.newNode(.book, "B mit Bild", in: nil)!
+  _ = c.add("Erste", in: a)
+  _ = c.add("Zweite", in: b)
+  let picture = UUID().uuidString + ".png"
+  try Data(repeating: 5, count: 4000).write(to: c.m.assets.appendingPathComponent(picture))
+  c.edit("Zweite") { $0.items = [Item(kind: .image, box: CGRect(x: 0, y: 0, width: 9, height: 9), asset: picture)] }
+  try await c.sync.turnOn(a, "A ohne Bild")
+  try await c.sync.turnOn(b, "B mit Bild")
+  _ = try await URLSession.shared.data(from: URL(string: gate + "/test?download")!)
+  try await d.login("lehrer", password, gate)
+  try await d.sync.turnAll(true)
+  check(d.page("Erste") != nil && d.page("Zweite") == nil && d.sync.isOn(b), "Erstes Heft da, zweites vorgemerkt")
+  check(d.sync.failed && d.sync.fetching == nil && d.sync.arrival(b) == "Unterbrochen", d.sync.status + d.sync.arrival(b))
+  _ = try await URLSession.shared.data(from: URL(string: gate + "/test?")!)
+  // Moved into the missing notebook meanwhile: it must not get lost on the way.
+  c.m.rearrange { l in l.pages[l.pages.firstIndex { $0.name == "Erste" }!].node = b }
+  await c.run()
+  var seen = Set<String>()
+  let watch = d.sync.$status.sink { seen.insert($0) }
+  await d.run()
+  watch.cancel()
+  check(d.pages(b) == c.pages(b) && d.pages(a) == c.pages(a) && d.page("Erste") != nil, "Zweites Heft nachgeholt: \(d.pages(b))")
+  check(seen.contains("„B mit Bild“ · Bilder und Dateien · 1 von 1"), "\(seen)")
+  for id in [a, b] { try await c.sync.turnOff(id, everywhere: true) }
+  print("✓ Ein Heft nach dem anderen")
+}
 // What the licence refuses is not asked again and again, and nothing here gets lost.
+@MainActor func farewell(_ password: String) async throws {
+  let admin = School(), own = Device("Abschied")
+  defer { try? FileManager.default.removeItem(at: own.dir) }
+  admin.server = CommandLine.arguments[1]
+  _ = try await admin.call("login", ["login": "admin", "password": password])
+  let made = try await admin.call("operatorCreate", ["kind": "private", "name": "Kim", "login": "kim@example.org"])
+  let s = own.school
+  s.server = CommandLine.arguments[1]
+  _ = try await s.call("login", ["login": made.text("login"), "password": made.text("password")])
+  _ = try await s.call("password", ["current": made.text("password"), "password": "kims-passwort-1"])
+  s.take(try await s.call("login", ["login": made.text("login"), "password": "kims-passwort-1"]))
+  let pages = own.m.lib.pages
+  do {
+    try await s.deleteAccount("falsches-passwort")
+    check(false, "Falsches Passwort löscht")
+  } catch { check((error as? SchoolError)?.status == 403 && !s.user.isEmpty, "\(error)") }
+  try await s.deleteAccount("kims-passwort-1")
+  check(s.user.isEmpty && s.notice.contains("gelöscht") && own.m.lib.pages == pages, "Konto weg, Hefte da")
+  let gone = try await admin.call("operatorAccounts", ["query": "kim@example.org"]).rows("list")
+  check(gone.isEmpty, "Konto auf dem Server gelöscht")
+  print("✓ Konto löschen")
+}
 @MainActor func licence(_ old: School, _ password: String) async throws {
   check(School().server == School.home && School.saved == nil, "Voreingestellter Server")
   check(old.license.text("plan") == "bestand" && old.allows("courses") && !old.booksFull, "Bestehende Einrichtung ohne Grenzen")
@@ -439,6 +511,7 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     again.server = a.school.server
     let back = try await again.resume()
     check(back && again.user.text("login") == "lehrer", "Angemeldet bleiben")
+    check(again.device == a.school.device, "Zugang nach dem Neustart bekannt")
     _ = try await a.school.call("unlinkDevice", ["id": a.school.device!])
     let blocked = try await School.fresh(a.school.server).resume()
     check(!blocked && DeviceKey.read(a.school.server) == nil, "Gesperrtes Gerät")
@@ -459,7 +532,9 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     print("✓ Schalter")
 
     try await everything(password)
+    try await oneByOne(password)
     try await licence(a.school, password)
+    try await farewell(password)
 
     // An older app does not touch what a newer one wrote.
     var newer = try SyncBody(page: Sheet()).encoded()

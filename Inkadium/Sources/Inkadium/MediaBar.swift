@@ -10,7 +10,12 @@ extension Desk {
     }
     if m.annotationID == nil {
       Button("Beschriften") { m.annotate(item) }.buttonStyle(.borderedProminent)
-      if item.kind == .image { Button("Zuschneiden") { m.startCrop(item) } }
+      if item.kind == .image {
+        Button("Zuschneiden") { m.startCrop(item) }
+        Button("Beschreiben") {
+          m.prompt("Bildbeschreibung", item.value) { text in m.changeMedia(item.id) { $0.value = text } }
+        }.help("Beschreibung für VoiceOver und die Suche")
+      }
       icon("minus.magnifyingglass", "Objekt verkleinern") { m.resizeMedia(item, 0.8) }
       icon("plus.magnifyingglass", "Objekt vergrößern") { m.resizeMedia(item, 1.25) }
     } else {

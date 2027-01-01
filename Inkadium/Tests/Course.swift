@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 
 func check(_ ok: Bool, _ text: String, line: Int = #line) {
@@ -149,12 +150,12 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     try await sync(anna, tablet)
     check(find(tablet, "Aufgabe") == nil, "Vorbereitung bleibt verborgen")
 
-    // Second device of the same person: reads, but does not replace the original.
+    // Second device of the same person: goes on with the page.
     let pad = board()
     let second = try await connect(pad, "admin", first)
     pad.open(sheet.id)
     try await second.load(pad, sheet.id)
-    check(pad.page.name == "Aufgabe" && pad.readOnly && pad.page.course?.original == false, "Zweites Gerät liest")
+    check(pad.page.name == "Aufgabe" && !pad.readOnly && pad.page.items == find(mac, "Aufgabe")!.items, "Zweites Gerät bearbeitet")
     pad.copyCourse(pad.page)
     check(pad.page.course == nil && !pad.readOnly && pad.courseTag(pad.page.node) == nil, "Private Kopie")
 
@@ -299,6 +300,7 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     try other.merge(dirs[0])
     check(other.lib.pages.allSatisfy { $0.course == nil } && other.lib.nodes!.allSatisfy { $0.course == nil }, "Sicherung ist privat")
     check(other.lib.pages.count == library.lib.pages.count + 1, "Sicherung vollständig")
+    try await anywhere(setup, c, first)
     print("Kursnotizbuch, Rechte, Korrektur, Konflikte und Verteilen OK")
 
     let suite = UUID().uuidString
@@ -326,5 +328,155 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     print("Swift ↔ Server, Seitenbilder und lokale Wiederherstellung OK")
     try await daily(setup, first)
     if CommandLine.arguments.count > 2 { try await old(CommandLine.arguments[2], first) }
+  }
+}
+
+// One page on several devices and with two teachers.
+extension CourseTest {
+  @MainActor static func anywhere(_ setup: School, _ c: String, _ first: String) async throws {
+    _ = try await setup.call("createUser", ["login": "co", "name": "Co", "role": "teacher", "password": first])
+    let fresh = School()
+    fresh.server = setup.server
+    _ = try await fresh.call("login", ["login": "co", "password": first])
+    let pass = UUID().uuidString
+    let co = try await fresh.call("password", ["current": first, "password": pass])["user"] as! JSON
+    _ = try await setup.call("coTeacher", ["course": c, "user": co.text("id"), "add": true])
+
+    let (mac, pad, other) = (board(), board(), board())
+    let a = try await connect(mac, "admin", first), b = try await connect(pad, "admin", first), o = try await connect(other, "co", pass)
+    let picture = UUID().uuidString + ".png", secret = UUID().uuidString + ".m4a"
+    try Data(repeating: 7, count: 3000).write(to: mac.assets.appendingPathComponent(picture))
+    try Data(repeating: 8, count: 2000).write(to: mac.assets.appendingPathComponent(secret))
+    var note = Item(kind: .text, box: CGRect(x: 50, y: 50, width: 90, height: 20), value: "Nur für mich")
+    note.hidden = true
+    var spoken = stroke("0000FF", 200)
+    spoken.recordingID = secret
+    var page = Sheet(name: "Überall", paper: .portrait, items: [
+      spoken, note, Item(kind: .image, box: CGRect(x: 0, y: 300, width: 9, height: 9), asset: picture),
+    ])
+    page.node = node(mac, "Vorbereitung")!.id
+    mac.add(page)
+    try await sync(a, mac)
+    check(find(mac, "Überall")!.course?.seeded == true, "Original auf dem Server")
+
+    func open(_ s: School, _ m: Board) async throws -> Sheet {
+      try await sync(s, m)
+      m.open(page.id)
+      try await s.load(m, page.id)
+      check(m.page.id == page.id && !m.readOnly, "Bearbeitbar")
+      return m.page
+    }
+    check(try await open(b, pad).items == page.items, "Gleiches Konto: alles da")
+    check(FileManager.default.fileExists(atPath: pad.assets.appendingPathComponent(secret).path), "Aufnahme")
+    let seen = try await open(o, other)
+    check(seen.items.count == 2 && !seen.items.contains { $0.hidden || $0.recordingID != nil }, "Privates bleibt beim eigenen Konto")
+    check(FileManager.default.fileExists(atPath: other.assets.appendingPathComponent(picture).path), "Bild")
+    check(!FileManager.default.fileExists(atPath: other.assets.appendingPathComponent(secret).path), "Fremde Aufnahme")
+
+    // The other teacher goes on, then the first one on the second device, then back at the first.
+    other.edit { $0.items.append(stroke("FF0000", 400)) }
+    try await sync(o, other)
+    var now = try await open(b, pad)
+    check(now.items.count == 4 && now.items[1].hidden && now.items[0].recordingID == secret, "Vereint mit Privatem")
+    pad.edit { $0.items.append(stroke("00FF00", 500)) }
+    try await sync(b, pad)
+    now = try await open(a, mac)
+    check(now.items == pad.page.items && now.items.count == 5, "Zurück am ersten Gerät")
+    check(!mac.lib.pages.contains { $0.name.contains("eigener Stand") }, "Keine Kopie ohne Widerspruch")
+    check(try await open(o, other).items.count == 4, "Privates bleibt weiterhin privat")
+
+    // Both at once: the later one keeps its state as a copy.
+    mac.edit { $0.items.append(stroke("111111", 600)) }
+    pad.edit { $0.items.append(stroke("222222", 610)) }
+    try await sync(a, mac)
+    now = try await open(b, pad)
+    check(now.items == mac.page.items, "Neuer Stand")
+    check(pad.lib.pages.first { $0.name.hasPrefix("Überall · eigener Stand") }?.items.count == 6, "Eigener Stand als Kopie")
+
+    // From before this version: the picture is there, the original follows by itself and nobody gets a new revision.
+    _ = try await a.call("putPage", ["id": id(page.id), "rev": mac.page.course!.rev, "title": "Überall", "pages": [["title": "T"]]])
+    try await a.refresh(all: true)
+    check(mac.page.course?.original == false && mac.page.course?.seeded == false, "Nur noch ein Bild")
+    try await a.load(mac, page.id)
+    check(mac.readOnly, "Bild ist nur zum Lesen")
+    a.adopt(mac, page.id)
+    try await settle(a)
+    check(!mac.readOnly && mac.page.course?.seeded == true, "Hier weiterbearbeitet")
+    check(try await open(o, other).items.count == mac.page.items.count, "Neue Grundlage für alle")
+
+    // One PDF, one page of it private: nobody else gets the file.
+    let paper = UUID().uuidString + ".pdf"
+    try Data(repeating: 9, count: 900).write(to: mac.assets.appendingPathComponent(paper))
+    var (one, two) = (Item(kind: .pdf, box: CGRect(x: 0, y: 0, width: 9, height: 9), asset: paper), Item(kind: .pdf, box: CGRect(x: 0, y: 20, width: 9, height: 9), asset: paper))
+    one.index = 1
+    two.index = 2
+    two.hidden = true
+    var mixed = Sheet(name: "Gemischt", paper: .portrait, items: [one, two])
+    mixed.pdfText = "Geheim"
+    mixed.node = node(mac, "Vorbereitung")!.id
+    mac.add(mixed)
+    try await sync(a, mac)
+    try await sync(o, other)
+    check(find(other, "Gemischt")?.course?.seeded == false, "Gemischtes PDF bleibt beim eigenen Konto")
+    check((try? await o.call("source", ["id": id(mixed.id)])) == nil, "Kein Original für andere")
+    try await sync(b, pad)
+    pad.open(mixed.id)
+    try await b.load(pad, mixed.id)
+    check(!pad.readOnly && pad.page.items == mixed.items && pad.page.pdfText == "Geheim", "Eigenes zweites Gerät")
+
+    // Somebody names a file that only lies on this device.
+    let hushed = UUID().uuidString + ".png"
+    try Data("privat".utf8).write(to: mac.assets.appendingPathComponent(hushed))
+    try await sync(a, mac)
+    _ = try await open(o, other)
+    other.edit { $0.items.append(Item(kind: .image, box: CGRect(x: 0, y: 0, width: 9, height: 9), asset: hushed)) }
+    try await sync(o, other)
+    try await sync(a, mac)
+    mac.open(page.id)
+    try await a.load(mac, page.id)
+    check(mac.readOnly && !mac.page.items.contains { $0.asset == hushed }, "Fremder Dateiname holt nichts hervor")
+
+    // The other account on the same device keeps its pages.
+    let both = try await connect(pad, "co", pass)
+    check(Set(pad.lib.pages.filter { $0.id == mixed.id }.compactMap { $0.course?.tag.account }).count == 2, "Zwei Konten nebeneinander")
+    check(pad.lib.pages.first { $0.id == mixed.id && $0.course?.original == true }?.items == mixed.items, "Original des ersten Kontos bleibt")
+    both.reset()
+
+    // While a recording runs its file is not sent, but it follows.
+    let growing = UUID().uuidString + ".m4a"
+    mac.recorder = try AVAudioRecorder(
+      url: mac.assets.appendingPathComponent(growing),
+      settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1])
+    try Data("halb".utf8).write(to: mac.assets.appendingPathComponent(growing))
+    mac.open(mixed.id)
+    mac.edit {
+      var t = stroke("0000FF", 50)
+      t.recordingID = growing
+      $0.items.append(t)
+    }
+    try await sync(a, mac)
+    check(a.late.contains(mixed.id), "Wartet auf das Ende der Aufnahme")
+    try Data("ganz fertig".utf8).write(to: mac.assets.appendingPathComponent(growing))
+    mac.recorder = nil
+    try await sync(a, mac)
+    _ = try await open(b, pad)
+    pad.open(mixed.id)
+    try await b.load(pad, mixed.id)
+    check((try? Data(contentsOf: pad.assets.appendingPathComponent(growing))) == Data("ganz fertig".utf8), "Ganze Aufnahme")
+    var early = Sheet(name: "Früher", paper: .portrait, items: [stroke("0000FF", 200)])
+    early.node = node(mac, "Vorbereitung")!.id
+    a.sources = false
+    mac.add(early)
+    try await a.push(mac, force: true)
+    check(find(mac, "Früher")?.course?.seeded == nil, "Ohne Original gesendet")
+    try await sync(a, mac)
+    try await sync(a, mac)
+    check(find(mac, "Früher")?.course?.seeded == true && find(mac, "Früher")?.course?.rev == 1, "Nachgereicht")
+    try await sync(b, pad)
+    pad.open(early.id)
+    try await b.load(pad, early.id)
+    check(!pad.readOnly && pad.page.items == early.items, "Ältere Seite überall bearbeitbar")
+    _ = try await setup.call("coTeacher", ["course": c, "user": co.text("id"), "add": false])
+    print("Kursseiten auf jedem Gerät OK")
   }
 }

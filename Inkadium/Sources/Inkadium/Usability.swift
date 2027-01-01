@@ -90,7 +90,7 @@ extension Desk {
           if children > 0 {
             let open = !m.collapsed.contains(page.id.uuidString)
             Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2.bold())
-              .foregroundStyle(.secondary).frame(width: 14, height: 24).contentShape(Rectangle())
+              .foregroundStyle(.secondary).frame(width: foldWidth, height: 28).contentShape(Rectangle())
               .onTapGesture { m.fold(page.id) }
               .accessibilityLabel(open ? "Unterseiten einklappen" : "Unterseiten ausklappen")
               .accessibilityAddTraits(.isButton).accessibilityAction { m.fold(page.id) }
@@ -139,13 +139,17 @@ extension Desk {
         m.changed()
       }
     }
-    Button("Eine Seite nach oben") {
-      activate(page)
-      m.movePage(-1)
+    if m.canShift(page, -1) {
+      Button("Eine Seite nach oben") {
+        activate(page)
+        m.movePage(-1)
+      }
     }
-    Button("Eine Seite nach unten") {
-      activate(page)
-      m.movePage(1)
+    if m.canShift(page, 1) {
+      Button("Eine Seite nach unten") {
+        activate(page)
+        m.movePage(1)
+      }
     }
     Button("Duplizieren") {
       var s = page
@@ -176,6 +180,13 @@ extension Desk {
       activate(page)
       m.removePage()
     }.disabled(m.lib.pages.count < 2 || page.course.map { !$0.tag.writable || $0.tag.fixed } ?? false)
+  }
+  var foldWidth: CGFloat {
+    #if os(macOS)
+      return 20
+    #else
+      return 28
+    #endif
   }
   func choose(_ s: Sheet) {
     m.tapped = s.id

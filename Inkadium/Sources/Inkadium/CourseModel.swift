@@ -18,7 +18,8 @@ struct CoursePage: Codable, Equatable {
   var rev = 0, version = 0, correction = 0
   var state: String?
   var title = ""
-  var original = false  // The editable source lives in this library.
+  var original = false  // This library holds the editable page, not just its picture.
+  var seeded: Bool?  // The server holds it too. Nil: unknown, or a server before 1.9.2.
   var loaded: Int?  // Version of the shown content.
   var loadedCorrection = 0
   var signature: String?  // Own part as the server knows it.
@@ -116,7 +117,9 @@ extension Board {
       ? "Diese Seite ist noch nicht geladen. Dafür wird eine Verbindung zum Kurs gebraucht."
       : c?.tag.area == "student"
         ? "Abgegeben. Die Seite lässt sich erst nach der Rückgabe wieder bearbeiten."
-        : "Diese Kursseite ist nur zum Lesen. Über „Kopie anlegen“ kannst du damit weiterarbeiten."
+        : c?.tag.staff == true
+          ? "Von dieser Kursseite gibt es hier bisher nur das Bild. Öffne Inkadium ab 1.9.2 einmal auf dem Gerät, auf dem sie angelegt wurde, dann lässt sie sich überall bearbeiten. Oder tippe oben auf „Hier weiterbearbeiten …“."
+          : "Diese Kursseite ist nur zum Lesen. Über „Kopie anlegen“ kannst du damit weiterarbeiten."
   }
   func course(_ op: String, _ id: UUID, _ args: [String: Any] = [:]) {
     guard let courseCall else {

@@ -6,6 +6,7 @@ APP="../Inkadium.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -swift-version 5 -O -parse-as-library Sources/Inkadium/*.swift -o "$APP/Contents/MacOS/Inkadium"
 cp Info.plist "$APP/Contents/"
+cp PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
 if test -f Icon.icns; then cp Icon.icns "$APP/Contents/Resources/"; fi
 ditto Aqua "$APP/Contents/Resources/Aqua"
 ditto Beigaben "$APP/Contents/Resources/Beigaben"

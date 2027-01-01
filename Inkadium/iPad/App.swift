@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main struct InkadiumPad: App {
-  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("AquaTheme") var appearance = "System"
   @AppStorage("NWDesign") var design = "Kompakt"
   @Environment(\.scenePhase) var phase
   @StateObject var m = Board(
@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
     return appearance == "System" ? nil : (appearance == "Dunkel" ? .dark : .light)
   }
   init() {
+    Appearance.settle()
     // Kompakt became the default on the iPad. Switch once, after that the choice stays.
     if !UserDefaults.standard.bool(forKey: "NWKompaktGesetzt") {
       UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
@@ -32,6 +33,12 @@ import UniformTypeIdentifiers
   var body: some Scene {
     WindowGroup {
       Desk(m: m).tint(teal).preferredColorScheme(scheme)
+        // A call or Siri ends the recording. What was said so far is kept.
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification).receive(on: DispatchQueue.main)) { note in
+          guard m.recording, note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
+          else { return }
+          if m.finishRecording() { m.notice = "Die Aufnahme wurde unterbrochen und gesichert." }
+        }
         .onChange(of: phase) { _, now in
           if now == .active { return }
           m.finishInline()
@@ -43,21 +50,26 @@ import UniformTypeIdentifiers
       CommandGroup(replacing: .newItem) {
         Button("Neue Seite") { m.newPage() }.keyboardShortcut("n")
         Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
-        Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
+        Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e", modifiers: [.command, .shift])
+      }
+      CommandGroup(replacing: .help) {
+        Button("Inkadium-Hilfe") { m.handbook = true }.keyboardShortcut("?")
       }
       CommandGroup(replacing: .undoRedo) {
         Button("Rückgängig") { m.performUndo(false) }.keyboardShortcut("z")
+          .disabled((m.past.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
         Button("Wiederholen") { m.performUndo(true) }.keyboardShortcut(
           "z", modifiers: [.shift, .command])
+          .disabled((m.future.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
       }
       CommandMenu("Tafel") {
         Button("Vorlesen") { m.readAloud() }.keyboardShortcut("l", modifiers: [.command, .option])
         Button("Bereich vorlesen") { m.pickReadingArea() }
         Button("Ganze Seite vorlesen") { m.readPage() }
         Button("Vorige Seite") { m.neighbor(-1) }.keyboardShortcut(
-          .leftArrow, modifiers: [.command, .option])
+          .leftArrow, modifiers: [.command, .option]).disabled(!m.canStep(-1))
         Button("Nächste Seite") { m.neighbor(1) }.keyboardShortcut(
-          .rightArrow, modifiers: [.command, .option])
+          .rightArrow, modifiers: [.command, .option]).disabled(!m.canStep(1))
         Button("Alles zeigen") { m.fit() }.keyboardShortcut("0")
         Button("Duplizieren") { m.duplicate() }.keyboardShortcut("d").disabled(m.selection.isEmpty)
         Button("Link einfügen …") { m.link() }.keyboardShortcut("k")
@@ -68,7 +80,7 @@ import UniformTypeIdentifiers
 
 // Part of the palette menu, since there is no settings window.
 struct PadSettings: View {
-  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("AquaTheme") var appearance = "System"
   @AppStorage("NWDesign") var design = "Kompakt"
   @AppStorage(PadInput.key) var finger = true
   var body: some View {
@@ -85,6 +97,7 @@ struct PadSettings: View {
 final class Files: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
   fileprivate static var running: Files?
   fileprivate var done: ([URL]) -> Void = { _ in }
+  fileprivate var missed: (String) -> Void = { _ in }
   static var top: UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     var c = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
@@ -94,7 +107,9 @@ final class Files: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDel
   private static func show(_ c: UIViewController) {
     if let pop = c.popoverPresentationController, let view = top?.view {
       pop.sourceView = view
-      pop.sourceRect = CGRect(x: view.bounds.midX, y: 60, width: 1, height: 1)
+      // The menu that asked is gone by then, so no arrow may point anywhere.
+      pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+      pop.permittedArrowDirections = []
     }
     // Menus close first, otherwise nothing can be presented.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { top?.present(c, animated: true) }
@@ -116,7 +131,7 @@ final class Files: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDel
       files()
       return
     }
-    let ask = UIAlertController(title: "Bild einfügen", message: nil, preferredStyle: .alert)
+    let ask = UIAlertController(title: "Bild einfügen", message: nil, preferredStyle: .actionSheet)
     ask.addAction(
       UIAlertAction(title: "Aus Fotos", style: .default) { _ in
         var config = PHPickerConfiguration()
@@ -150,7 +165,10 @@ extension Board {
   func pickFiles(
     _ types: [UTType], multiple: Bool = false, prompt: String? = nil,
     _ done: @escaping ([URL]) -> Void
-  ) { Files.open(types, multiple: multiple, done) }
+  ) {
+    Files.open(types, multiple: multiple, done)
+    Files.running?.missed = { [weak self] in self?.error = $0 }
+  }
   func saveFile(
     _ name: String, type: UTType? = nil, reveal: Bool = false, _ write: (URL) throws -> Void
   ) {
@@ -185,6 +203,9 @@ extension Files {
     }
     group.notify(queue: .main) { [self] in
       if !found.isEmpty { done(found.sorted { $0.key < $1.key }.map(\.value)) }
+      if found.count < results.count {
+        missed("\(found.count) von \(results.count) Bildern eingefügt. Die übrigen ließen sich nicht lesen. Prüfe, ob sie auf dem iPad geladen sind.")
+      }
       Self.running = nil
     }
   }

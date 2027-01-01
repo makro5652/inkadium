@@ -224,6 +224,14 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await choose(2, "Zur Unterseite von");
   await shows([first, "22px", "44px"].join());
   await saved();
+  // Everything at once, pages with subpages included.
+  const none = (arrow) => p.until(`!document.querySelector('.tree ${arrow}')`);
+  await p.js("document.querySelector('.treehead [aria-label=\"Alle einklappen\"]').click()");
+  await none(".arrow.open");
+  await p.js("[...document.querySelectorAll('.treehead .drop')].find(b=>b.textContent.includes('Gliedern')).click()");
+  await p.js("[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim()==='Alle ausklappen').click()");
+  await none(".arrow:not(.open)");
+  await shows([first, "22px", "44px"].join());
   const pages = await load(list);
   const above = (x) => pages.find((e) => e.body.page.id === x.body.page.parent);
   const deep = pages.find((x) => above(x) && above(above(x)));

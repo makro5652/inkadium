@@ -257,11 +257,11 @@ function drawTree() {
     return [
       h("div", { class: "node" + (id === place() ? " here" : ""), style: { marginLeft: depth * 11 + "px" }, "aria-expanded": String(open), ...active(id, toggle) },
         h("i", { class: "arrow" + (open ? " open" : "") }, icon("right")), h("i", { style: { color: "#" + S.colorOf(id) } }, icon(n.kind === "Ordner" ? "folder" : "section")), renaming === id ? nameField(id) : h("b", {}, n.title), h("small", {}, t.treePages(id).length), more(id)),
-      open && [t.children(id).map((x) => nodeRow(x, depth + 1)), t.pages(id).map((x) => pageRow(x, depth + 1))],
+      open && [t.pages(id).map((x) => pageRow(x, depth + 1)), t.children(id).map((x) => nodeRow(x, depth + 1))],
     ];
   };
   const top = root.scrollTop;
-  root.replaceChildren(...[t.pages(state.book).map((id) => pageRow(id, 0)), t.children(state.book).map((id) => nodeRow(id, 0))].flat(9).filter(Boolean));
+  root.replaceChildren(...[t.pages(state.book).map((id) => pageRow(id, 0)), t.children(state.book).map((id) => nodeRow(id, 0))].flat(Infinity).filter(Boolean));
   root.scrollTop = top;
   for (const slot of root.querySelectorAll(".thumb")) if (pictures.has(slot.dataset.id)) slot.append(pictures.get(slot.dataset.id).canvas);
   paintThumbs();
@@ -295,15 +295,20 @@ function drawSide() {
   $(".directory", side).hidden = !directory && !!state.book;
   $(".outline", side).hidden = directory || !state.book;
   if (directory || !state.book) return drawDirectory();
+  // Pages with subpages are open until somebody folds them, sections are not.
+  const foldAll = (on) => T.set({ open: { ...board.open, ...Object.fromEntries([...t.nodes.keys(), ...t.treePages().filter((id) => t.subpages(id).length)].map((k) => [k, on])) } });
   const t = S.tree(state.book), n = t.treePages().length, pinned = board.pins.includes(state.book);
   $(".bookhead").replaceChildren(...[
     h("button", { type: "button", class: "title", onclick: (e) => rowMenuBook(e.currentTarget) }, h("i", { class: "round", style: { background: "#" + S.colorOf(state.book) } }), renaming === state.book ? nameField(state.book) : h("b", {}, S.title(state.book)), icon("down")),
     narrow() && btn("book", "Alle Hefte", showBooks), btn("pin", pinned ? "Heft lösen" : "Heft anheften", () => T.set({ pins: pinned ? board.pins.filter((x) => x !== state.book) : [...board.pins, state.book] }), { on: pinned }),
     btn("left", "Spalte einklappen", () => T.set({ side: false }))].filter(Boolean));
   $(".starfilter").classList.toggle("on", starOnly);
-  $(".treehead").replaceChildren(
-    drop("Gliedern", () => [["Neuer Abschnitt", () => add("Abschnitt", holder()), { icon: "section", disabled: !S.mayWrite() }], ["Neuer Ordner", () => add("Ordner", holder()), { icon: "folder", disabled: !S.mayWrite() }], "-", ["Alles aufklappen", () => T.set({ open: { ...board.open, ...Object.fromEntries([...t.nodes.keys()].map((k) => [k, true])) } })], ["Alles einklappen", () => T.set({ open: {} })]], { class: "drop plain" }),
-    h("small", { class: "dim" }, n === 1 ? "1 Seite" : n + " Seiten"), h("span", { class: "gap" }), btn("bullets", board.previews ? "Als Liste zeigen" : "Mit Vorschau zeigen", () => T.set({ previews: !board.previews }), { text: board.previews ? "Liste" : "Vorschau", cls: "plain" }));
+  const foldable = !query.trim() && !starOnly && (t.nodes.size > 1 || t.treePages().some((id) => t.subpages(id).length));
+  const head = $(".treehead"), at = [...head.children].indexOf(document.activeElement);
+  head.replaceChildren(...[
+    drop("Gliedern", () => [["Neuer Abschnitt", () => add("Abschnitt", holder()), { icon: "section", disabled: !S.mayWrite() }], ["Neuer Ordner", () => add("Ordner", holder()), { icon: "folder", disabled: !S.mayWrite() }], "-", ["Alle ausklappen", () => foldAll(true), { disabled: !foldable }], ["Alle einklappen", () => foldAll(false), { disabled: !foldable }]], { class: "drop plain" }),
+    h("small", { class: "dim" }, n === 1 ? "1 Seite" : n + " Seiten"), h("span", { class: "gap" }), foldable && btn("fold", "Alle einklappen", () => foldAll(false), { cls: "plain" }), btn("bullets", board.previews ? "Als Liste zeigen" : "Mit Vorschau zeigen", () => T.set({ previews: !board.previews }), { text: board.previews ? "Liste" : "Vorschau", cls: "plain" })].filter(Boolean));
+  if (at >= 0) head.children[at]?.focus({ preventScroll: true });
   drawTree();
 }
 const rowMenuBook = (a) => rowMenu(a, state.book);

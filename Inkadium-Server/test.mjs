@@ -157,7 +157,7 @@ test("Klassenbuch mit getrennten Konten und Neustart", async (t) => {
   await teacher("putPage", update);
   await teacher("putPage", update, 409);
   await teacher("putPage", { ...update, rev: 2, links: [{ page: 0, x: 2, y: 0, w: 1, h: 1, target: null }] }, 400);
-  await admin("putPage", { ...update, rev: 2 }, 403);
+  await admin("putPage", update, 409); // The administration may write as well, but not over something newer.
 
   // A deleted folder hides everything below it, also through the direct address.
   await teacher("deleteNode", { id: prep });

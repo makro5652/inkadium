@@ -17,6 +17,8 @@ extension Desk {
         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
         picker("Seite", m.page.name) { pageChoices(o) }
       }.frame(minWidth: 330, idealWidth: 330, maxWidth: 780)
+        // A toolbar neither squeezes its items nor follows their changes. This leaves room for the buttons at 960.
+        .frame(width: mac ? 420 : nil)
       picker("Notizbuch, Abschnitt und Seite", m.page.name) {
         Menu("Notizbuch") { bookChoices(o) }
         Menu("Abschnitt") { sectionChoices(o, book) }
@@ -40,13 +42,14 @@ extension Desk {
           Image(systemName: symbol).foregroundStyle(Color(nsColor: NSColor(hex: tint)))
         }
         VStack(alignment: .leading, spacing: 0) {
-          Text(kind).font(.system(size: 10)).foregroundStyle(.secondary)
-          Text(title).font(.system(size: 13, weight: .semibold))
+          if !mac { Text(kind).font(.caption2).foregroundStyle(.secondary) }
+          Text(title).font(.barTitle)
         }.lineLimit(1).truncationMode(.tail)
         Spacer(minLength: 0)
         Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-      }.padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 38)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+      }.padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: mac ? 28 : 38)
+        // The glass of the toolbar is ground enough.
+        .background(Color.primary.opacity(mac ? 0 : 0.06), in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
       .help(kind + " wählen · " + title).accessibilityLabel(kind).accessibilityValue(title)
@@ -147,12 +150,34 @@ extension Desk {
     -> some View
   {
     Button(action: action) { namedLabel(symbol, title) }.buttonStyle(.plain).help(hint)
-      .accessibilityLabel(hint)
+      .accessibilityLabel(hint).accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
   }
   func namedLabel(_ symbol: String, _ title: String) -> some View {
     VStack(spacing: 2) {
       Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(height: 18)
-      Text(title).font(.system(size: 10)).lineLimit(1).fixedSize()
-    }.padding(.horizontal, 3).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+      Text(title).font(.caption2).lineLimit(1).fixedSize()
+    }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .padding(.horizontal, 3).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+  }
+}
+
+extension Font {
+  // Grows with the text size of the system. On the Mac the styles of this size are too small.
+  static var barTitle: Font {
+    #if os(macOS)
+      .system(size: 13, weight: .semibold)
+    #else
+      .footnote.weight(.semibold)
+    #endif
+  }
+}
+extension View {
+  // Room for a finger around a small picture.
+  @ViewBuilder func touchable() -> some View {
+    #if os(macOS)
+      self.contentShape(Rectangle())
+    #else
+      self.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    #endif
   }
 }

@@ -254,14 +254,13 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
       shift(d.x, d.y)
     }
   }
-  // Double tap on the pencil switches between eraser and the last tool.
-  private var previous = Tool.pen
+  // Double tap on the pencil does what the settings of the iPad say.
   func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
-    if m.tool == .erase {
-      m.chooseTool(previous)
-    } else {
-      previous = m.tool
-      m.chooseTool(.erase)
+    switch UIPencilInteraction.preferredTapAction {
+    case .ignore, .runSystemShortcut: return
+    case .showColorPalette, .showInkAttributes, .showContextualPalette: return m.toggleStudio()
+    case .switchPrevious: return m.chooseTool(m.formerTool)
+    default: m.chooseTool(m.tool == .erase ? m.formerTool : .erase)
     }
   }
 }

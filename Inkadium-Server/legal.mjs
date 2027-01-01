@@ -26,9 +26,15 @@ Konten von Einrichtungen: zusätzlich Einrichtung, Klasse, Kurse, Gruppen, abgeg
 Hefte: Von Heften, deren Abgleich du einschaltest, liegt der vollständige Inhalt mit Bildern, PDFs und Aufnahmen auf dem Server. Der Betreiber kann ihn technisch lesen. Hefte ohne Abgleich bleiben auf deinem Gerät.
 Geräte: Bleibst du in der App angemeldet, werden Name des Geräts, Zeitpunkt der Einrichtung und letzte Nutzung gespeichert.
 Protokoll: Verwaltungsvorgänge wie Registrierung, Sperrung oder Änderung eines Tarifs werden mit Zeitpunkt und beteiligtem Konto festgehalten.
+Originale von Kursseiten: Legt eine Lehrkraft Seiten in der Inhaltsbibliothek oder Vorbereitung an, speichert der Server neben dem Bild für die Klasse automatisch auch die bearbeitbare Seite mit Bildern und Dateien. Zugriff haben die Lehrkräfte des Kurses und die Administration der Einrichtung, Lernende nicht. Als privat markierte Objekte und Tonaufnahmen werden ebenfalls gespeichert und nur an das eigene Konto ausgeliefert. Mit dem Kurs werden die Originale gelöscht, mit dem Konto die privaten Teile.
+Lesestatus: Öffnest du eine neue Kursseite, wird mit deinem Konto und dem Zeitpunkt gespeichert, dass sie gelesen ist. Das blendet den Hinweis „neu“ aus.
+Meldungen: Meldest du eine Kursseite, werden dein Konto, die Seite und der Grund gespeichert. Meldest du sie als Gast mit Code oder Passwort, nur die Seite und der Grund. Die Meldung geht an die Administration der Einrichtung und den Betreiber.
+
+Apps für iPad und Mac
+Ohne Konto bleiben alle Hefte auf dem Gerät, es werden keine Daten an den Betreiber übertragen. Das Mikrofon wird nur nach dem Start einer Aufnahme benutzt, die Aufnahme liegt im Heft. Schrifterkennung läuft auf dem Gerät. Öffnest du einen YouTube-Link in der App, lädt sie das Video von YouTube (Google), dabei wird deine IP-Adresse dorthin übertragen. Die Apps enthalten keine Werbung und keine Auswertung des Verhaltens.
 
 Cookies und Speicher im Browser
-Inkadium verwendet nur technisch nötige Cookies. „nw“ hält die Anmeldung (12 Stunden), „nwd“ erkennt einen bereits benutzten Browser beim Schutz vor Fehlversuchen (180 Tage), „nwg…“ hält den Zugang zu einem Heft mit Passwort (12 Stunden). Einstellungen zur Darstellung und noch nicht übertragene Seiten liegen im Speicher deines Browsers. Es gibt keine Werbung, keine Auswertung des Verhaltens und keine Inhalte fremder Anbieter.
+Inkadium verwendet im Browser nur technisch nötige Cookies. „nw“ hält die Anmeldung (12 Stunden), „nwd“ erkennt einen bereits benutzten Browser beim Schutz vor Fehlversuchen (180 Tage), „nwg…“ hält den Zugang zu einem Heft mit Passwort (12 Stunden). Einstellungen zur Darstellung und noch nicht übertragene Seiten liegen im Speicher deines Browsers. Es gibt keine Werbung, keine Auswertung des Verhaltens und keine Inhalte fremder Anbieter.
 
 IP-Adressen
 Zum Schutz vor Fehlversuchen hält das Programm IP-Adressen kurz im Arbeitsspeicher, es schreibt sie nicht in die Datenbank. Beim Hosting können zusätzlich Zugriffsprotokolle entstehen: [Umfang und Speicherdauer der Protokolle von Hoster und Proxy]

@@ -4,6 +4,7 @@ struct CourseBar: View {
   @ObservedObject var m: Board
   @ObservedObject var school: School
   @State var withdrawing = false
+  @State private var adopting = false
   @State var answering = false
   @State var feedback = ""
   @State var draftKey = ""
@@ -13,6 +14,8 @@ struct CourseBar: View {
   }
   @State var copies = false
   @State var submitting = false
+  @State var reporting = false
+  @State var reason = ""
   var body: some View {
     if let c = m.page.course {
       let online = c.tag.account == school.account && !school.user.isEmpty && school.active(c.tag.course)
@@ -34,6 +37,22 @@ struct CourseBar: View {
           } else if c.loaded == nil && !c.original {
             ProgressView().controlSize(.small)
             Text("Wird geladen …").font(.caption)
+          }
+          if online && school.sources && c.template && !c.original && c.loaded == c.version && c.seeded == false {
+            Button("Hier weiterbearbeiten …") { adopting = true }
+              .confirmationDialog(
+                "Das Bild der Seite wird zur Grundlage. Darauf kannst du schreiben, das Gezeichnete selbst bleibt ein Bild. Besser ist es, Inkadium zuerst auf dem Gerät zu öffnen, auf dem die Seite angelegt wurde.",
+                isPresented: $adopting, titleVisibility: .visible
+              ) {
+                Button("Hier weiterbearbeiten") { school.adopt(m, m.page.id) }
+                Button("Abbrechen", role: .cancel) {}
+              }
+          }
+          if online && c.unsent {
+            Label(
+              school.unseeded[m.page.id] == nil ? "Wird für andere Geräte hochgeladen" : "Nur hier bearbeitbar · Speicher voll",
+              systemImage: "icloud.and.arrow.up"
+            ).font(.caption).foregroundStyle(.secondary).lineLimit(1)
           }
           if c.tag.staff && c.tag.area != "student" {
             if online { CopiesButton(m: m, school: school, source: m.page.id) }
@@ -72,6 +91,17 @@ struct CourseBar: View {
           if !c.editable && c.loaded != nil {
             Button("Kopie anlegen") { m.copyCourse(m.page) }
           }
+          if online {
+            Button("Melden …", systemImage: "flag") { reporting = true }.labelStyle(.iconOnly)
+              .help("Unangemessenen Inhalt melden").accessibilityLabel("Unangemessenen Inhalt melden")
+              .alert("Inhalt melden", isPresented: $reporting) {
+                TextField("Was ist daran unangemessen?", text: $reason)
+                Button("Melden") { report() }
+                Button("Abbrechen", role: .cancel) { reason = "" }
+              } message: {
+                Text("Die Meldung geht mit deinem Namen an die Administration der Einrichtung und den Betreiber.")
+              }
+          }
         }
         let body = c.bodies.filter { !$0.isEmpty }.joined(separator: "\n")
         if !body.isEmpty { Text(body).font(.callout).lineLimit(3).help(body).textSelection(.enabled) }
@@ -79,6 +109,16 @@ struct CourseBar: View {
           Text("Rückmeldung: " + c.feedback).font(.callout).foregroundStyle(teal).textSelection(.enabled)
         }
       }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.09))
+    }
+  }
+  private func report() {
+    let id = m.page.id, text = reason
+    reason = ""
+    Task {
+      do {
+        _ = try await school.call("report", ["id": id.uuidString.lowercased(), "reason": text])
+        m.notice = "Danke, der Inhalt ist gemeldet."
+      } catch { m.error = error.localizedDescription }
     }
   }
   // Through all submissions of the same task.

@@ -165,7 +165,9 @@ test("Gerätezugang: ohne Passwort anmelden, sperren, Passwortwechsel", async (t
   const a = await person("anna", "student"), b = await person("ben", "student");
   const { token, id } = await a("linkDevice", { name: "iPad" });
   const pad = client();
-  assert.equal((await pad("resume", { token })).user.login, "anna");
+  const again = await pad("resume", { token });
+  assert.equal(again.user.login, "anna");
+  assert.equal(again.device, id, "Abmelden nach einem Neustart kennt den Zugang");
   await pad("books");
   assert.equal((await a("devices")).devices[0].name, "iPad");
   await b("unlinkDevice", { id });

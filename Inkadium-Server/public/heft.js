@@ -147,7 +147,8 @@ function show(data, first) {
   const bar = el("div", { className: "tools" },
     tool("Vorige Seite", "‹ Vorige", () => step(-1)), tool("Nächste Seite", "Nächste ›", () => step(1)),
     tool("Kleiner", "− Kleiner", () => size(1 / 1.25)), tool("Größer", "+ Größer", () => size(1.25)),
-    ...(coded ? [] : [tool("Seite als PDF speichern", "PDF speichern", save)]));
+    ...(coded ? [] : [tool("Seite als PDF speichern", "PDF speichern", save)]),
+    ...(mine ? [] : [tool("Diese Seite als unangemessen melden", "Melden", report)]));
   const centered = tool("Ansicht zentrieren", "⌖ Zentrieren", center);
   centered.className = "center";
   const small = matchMedia("(max-width: 800px)").matches;
@@ -159,6 +160,16 @@ function show(data, first) {
   $("nav").replaceChildren(...(mine ? [el("a", { href: "/", textContent: "Zur Übersicht" })] : []));
   if (sorted.length) go(sorted.find((p) => p.id === first) ?? sorted[0], false);
   else $("#view h1").textContent = "Noch keine Seiten. Sie erscheinen, sobald die App sie übertragen hat.";
+}
+async function report() {
+  const reason = prompt("Was stimmt mit dieser Seite nicht? Die Meldung geht an die Schule und den Betreiber.")?.trim();
+  if (!reason) return;
+  try {
+    await api("guestReport", { ...(coded ? { code } : { link }), id: cur.id, reason: reason.slice(0, 500) });
+    msg("Danke, der Inhalt ist gemeldet.");
+  } catch (e) {
+    msg(e.message);
+  }
 }
 const until = (left) =>
   " · sichtbar bis " + new Date(Date.now() + left * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });

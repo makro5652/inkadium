@@ -62,6 +62,7 @@ struct SyncDot: View {
   @Published private(set) var running = false
   @Published private(set) var pending = true  // Something here is not on the server yet.
   @Published private(set) var failed = false  // Stays until a round succeeds.
+  @Published private(set) var fetching: UUID?  // The notebook that comes to this device right now.
   @Published private var pictureFailed: Date?
   private(set) static weak var current: BookSyncer?
   private(set) var halted = false  // Refused because of the licence. Until the user asks for it or comes back.
@@ -83,8 +84,8 @@ struct SyncDot: View {
   func isOn(_ id: UUID) -> Bool { board?.lib.sync?[key(id)] != nil }
   // Another account on this device must not touch the notebook.
   func foreign(_ id: UUID) -> Bool {
-    guard let s = board?.lib.sync?[key(id)], online else { return false }
-    return s.account != school?.account
+    guard let owner = board?.lib.owner(id), online else { return false }
+    return owner != school?.account
   }
   private var active: [String: BookSync] {
     guard let board, let school, online else { return [:] }
@@ -107,7 +108,7 @@ struct SyncDot: View {
     guard online else { return (.bad, "Nicht angemeldet. Dieses Heft wird gerade nicht abgeglichen") }
     if foreign(id) { return (.bad, "Dieses Heft gehört zu einem anderen Konto") }
     if board.damaged { return (.bad, "Abgleich pausiert · Speichern gesperrt") }
-    if progress != nil { return (.busy, status) }
+    if progress != nil || fetching != nil { return (.busy, status) }
     if failed || pictureFailed != nil { return (.bad, status) }
     return pending ? (.busy, "Wird gleich abgeglichen") : (.good, status)
   }
@@ -219,6 +220,7 @@ struct SyncDot: View {
     defer {
       running = false
       progress = nil
+      fetching = nil
       checked = .now
       look()
       #if !os(macOS)
@@ -263,13 +265,12 @@ struct SyncDot: View {
     used = (d["used"] as? NSNumber)?.doubleValue ?? 0
     quota = (d["quota"] as? NSNumber)?.doubleValue ?? 0
   }
-  // Also takes over notebooks that belonged to another account so far. Their copy there stays as it is.
+  // Notebooks of another account stay with it. Taking one over is a decision of its own, see turnOn.
   func turnAll(_ on: Bool) async throws {
     guard let board, let school, online, !board.damaged else { return }
     board.lib.syncAll = on ? school.account : nil
     if on {
       board.lib.syncOff = nil
-      board.lib.sync = board.lib.sync?.filter { $0.value.account == school.account }
     }
     board.changed()
     await run()
@@ -280,6 +281,7 @@ struct SyncDot: View {
     guard all, let board, let school, !board.damaged, school.allows("sync") else { return }
     func missing(_ id: String) -> Bool {
       board.lib.sync?[id] == nil && board.lib.syncOff?.contains(id) != true && !denied.contains(id)
+        && (board.lib.syncWas?[id] ?? school.account) == school.account
     }
     let o = board.outline
     var list = (board.lib.nodes ?? []).filter { $0.kind == .book && $0.course == nil && o.shelf($0.id)?.id == $0.id }
@@ -311,7 +313,7 @@ struct SyncDot: View {
     guard let board, let school, !board.damaged else { return }
     try keepSafe(board)
     let d = try await school.call("bookOn", ["book": key(id).lowercased(), "title": title])
-    guard let born = d["born"] as? Int else { throw SchoolError("Serverantwort ungültig.") }
+    guard let born = d["born"] as? Int else { throw SchoolError("Der Abgleich konnte nicht gestartet werden. Versuche es später erneut.") }
     board.lib.sync = (board.lib.sync ?? [:]).merging([key(id): BookSync(account: school.account, born: born)]) { $1 }
     board.lib.syncOff?.removeAll { $0 == key(id) }
     board.changed()
@@ -321,8 +323,7 @@ struct SyncDot: View {
   func turnOff(_ id: UUID, everywhere: Bool) async throws {
     guard let board, let school else { return }
     if everywhere { _ = try await school.call("bookOff", ["book": key(id).lowercased()]) }
-    board.lib.sync?[key(id)] = nil
-    board.lib.syncOff = (board.lib.syncOff ?? []) + [key(id)]
+    board.lib.unsync(key(id))
     if board.lib.sync?.isEmpty == true { board.lib.sync = nil }
     board.changed()
     try await refresh()
@@ -339,9 +340,27 @@ struct SyncDot: View {
 
   // MARK: Server → library
 
+  // New notebooks one after the other, so each one is there as soon as its own media are.
+  // They go first: a page that moved into one of them must not vanish from its old place before.
   private func fetch() async throws {
+    let titles = Dictionary(remote.map { ($0.text("id").uppercased(), $0.text("title")) }, uniquingKeysWith: { a, _ in a })
+    let here = Set((board?.lib.nodes ?? []).map { key($0.id) })
+    let new = active.filter { $0.value.cursor == 0 && !here.contains($0.key) }.keys
+      .sorted { (titles[$0] ?? "", $0) < (titles[$1] ?? "", $1) }
+    for id in new {
+      let title = titles[id].map { "„\($0)“" } ?? "Heft"
+      fetching = UUID(uuidString: id)
+      progress = nil
+      status = title + " · Seiten werden geladen"
+      try await fetch([id], title + " · Bilder und Dateien")
+    }
+    fetching = nil
+    progress = nil
+    try await fetch(Set(active.keys).subtracting(new), "Bilder und Dateien werden geladen")
+  }
+  private func fetch(_ books: Set<String>, _ title: String) async throws {
     guard let board, let school else { return }
-    var since = active.mapValues { ($0.cursor, $0.born) }
+    var since = active.filter { books.contains($0.key) }.mapValues { ($0.cursor, $0.born) }
     guard !since.isEmpty else { return }
     var pulls = [String: SyncPull]()
     var wanted = [String: (hash: String, page: Bool)]()
@@ -373,13 +392,12 @@ struct SyncDot: View {
     }
     for id in gone {
       let title = board.lib.nodes?.first { $0.id.uuidString == id }?.title
-      board.lib.sync?[id] = nil
-      board.lib.syncOff = (board.lib.syncOff ?? []) + [id]
+      board.lib.unsync(id)
       if let title { board.notice = "„\(title)“ wird nicht mehr abgeglichen. Es bleibt auf diesem Gerät" }
       board.changed()
     }
     guard !pulls.isEmpty else { return }
-    try await download(wanted.mapValues(\.hash))
+    try await download(wanted.mapValues(\.hash), title)
     let list = Array(pulls.values)
     let folder = bases(board)
     let (scan, device) = (scan, device)
@@ -563,20 +581,9 @@ struct SyncDot: View {
     let place = Dictionary(known.map { ($1, folder.appendingPathComponent($0)) }, uniquingKeysWith: { a, _ in a })
     try await transfer(missing, title + " · Medien") { [chunk] item in
       guard let url = place[item.hash] else { return }
-      let handle = try FileHandle(forReadingFrom: url)
-      defer { try? handle.close() }
-      let size = Int(try handle.seekToEnd())
-      var offset = item.offset
-      repeat {
-        try handle.seek(toOffset: UInt64(offset))
-        let data = try handle.read(upToCount: chunk) ?? Data()
-        do { try await school.sendBlob(item.hash, offset, size, data) } catch let error where SchoolError.refused(error) {
-          await self.refuse(known.filter { $0.value == item.hash }.map(\.key), error)
-          return
-        }
-        offset += data.count
-        if data.isEmpty && offset < size { throw SchoolError("Datei konnte nicht gelesen werden.") }
-      } while offset < size
+      do { try await school.sendFile(url, item.hash, item.offset, chunk) } catch let error where SchoolError.refused(error) {
+        await self.refuse(known.filter { $0.value == item.hash }.map(\.key), error)
+      }
     }
     return known
   }
@@ -584,14 +591,14 @@ struct SyncDot: View {
     refused.formUnion(names)
     refusal = error.localizedDescription
   }
-  private func download(_ wanted: [String: String]) async throws {
+  private func download(_ wanted: [String: String], _ title: String) async throws {
     guard let board, let school else { return }
     let folder = board.assets
     let list = wanted.filter { name, _ in
       !name.contains("/") && !name.hasPrefix(".")
         && !FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
     }.map { (name: $0.key, hash: $0.value) }
-    try await transfer(list, "Medien werden geladen") { item in
+    try await transfer(list, title) { item in
       let tmp = try await school.loadBlob(item.hash)
       defer { try? FileManager.default.removeItem(at: tmp) }
       guard try MediaIndex.hash(tmp) == item.hash else { throw SchoolError("Eine Datei kam beschädigt an.") }
@@ -604,6 +611,13 @@ struct SyncDot: View {
   // Four at a time.
   private func transfer<T: Sendable>(_ list: [T], _ title: String, _ step: @escaping @Sendable (T) async throws -> Void) async throws {
     guard !list.isEmpty else { return }
+    #if !os(macOS)
+      // A locked iPad suspends the app and with it the transfer.
+      UIApplication.shared.isIdleTimerDisabled = true
+      defer { UIApplication.shared.isIdleTimerDisabled = false }
+    #endif
+    status = "\(title) · 0 von \(list.count)"
+    progress = 0
     var ready = 0
     var next = list.makeIterator()
     try await withThrowingTaskGroup(of: Void.self) { group in
@@ -804,9 +818,22 @@ extension School {
         status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
   }
+  nonisolated func sendFile(_ url: URL, _ hash: String, _ start: Int, _ chunk: Int) async throws {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    let size = Int(try handle.seekToEnd())
+    var offset = start
+    repeat {
+      try handle.seek(toOffset: UInt64(offset))
+      let data = try handle.read(upToCount: chunk) ?? Data()
+      try await sendBlob(hash, offset, size, data)
+      offset += data.count
+      if data.isEmpty && offset < size { throw SchoolError("Datei konnte nicht gelesen werden.") }
+    } while offset < size
+  }
   // The result lies next to the system's temporary files and belongs to the caller.
-  nonisolated func loadBlob(_ hash: String) async throws -> URL {
-    let (r, session) = try await (blob(hash), self.session)
+  nonisolated func loadBlob(_ hash: String, _ more: String = "") async throws -> URL {
+    let (r, session) = try await (blob(hash, more), self.session)
     let (url, response) = try await session.download(for: r)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
       try? FileManager.default.removeItem(at: url)
@@ -827,6 +854,7 @@ extension School {
       let d = try await call("resume", ["token": token])
       guard d["user"] is JSON else { return false }
       take(d)
+      device = d["device"] as? String  // Signing out then ends this access on the server too.
       return true
     } catch let e as SchoolError where e.status == 401 {
       DeviceKey.write(server, nil)
@@ -837,5 +865,12 @@ extension School {
     let d = on ? try? await call("linkDevice", ["name": String(DeviceKey.name.prefix(80))]) : nil
     DeviceKey.write(server, d?["token"] as? String)
     device = d?["id"] as? String
+  }
+}
+extension BookSyncer {
+  // For a notebook that was asked for and is not here yet.
+  func arrival(_ id: UUID) -> String {
+    if fetching == id { return progress.map { "Wird geholt · " + $0.formatted(.percent.precision(.fractionLength(0))) } ?? "Wird geholt …" }
+    return halted ? "Angehalten" : failed && !running ? "Unterbrochen" : "Vorgemerkt"
   }
 }

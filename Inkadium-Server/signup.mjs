@@ -9,7 +9,7 @@ import { email, isMail } from "./orgs.mjs";
 const expired = "Dieser Link gilt nicht mehr. Bitte einen neuen anfordern.";
 const ignore = "Wenn du das nicht warst, kannst du diese Nachricht ignorieren.\n";
 
-export function signup({ db, get, all, run, atomic, directory, hash, valid, guarded, digest, signOut, org, license, billing, post, law, base }) {
+export function signup({ db, get, all, run, atomic, directory, hash, valid, guarded, digest, signOut, org, license, billing, post, law, base, give }) {
   // Only hashes are kept. A new account waits here until its address is confirmed.
   db.exec(`CREATE TABLE IF NOT EXISTS mail_tokens(key TEXT PRIMARY KEY,kind TEXT NOT NULL,login TEXT NOT NULL,
    data TEXT NOT NULL,expires INTEGER NOT NULL);`);
@@ -157,6 +157,11 @@ export function signup({ db, get, all, run, atomic, directory, hash, valid, guar
     for (const table of ["corrections", "leaves"]) run(`delete from ${table} where node in (select id from nodes where owner=?)`, u.id);
     run("delete from nodes where owner=?", u.id);
     for (const x of sheets) run("delete from sheets where id=? and id not in (select sheet from leaves)", x.sheet);
+    const files = all("select s.node,s.files from page_sources s join nodes n on n.id=s.node join courses c on c.id=n.course where c.owner=?", u.id);
+    for (const s of files)
+      if (heir) give(u.id, heir, JSON.parse(s.files).map((f) => f.hash), true);
+      else run("delete from page_sources where node=?", s.node);
+    run("delete from page_own where user=?", u.id);
     run("update courses set owner=? where owner=?", heir, u.id);
     for (const table of ["leaves", "corrections", "node_codes"]) run(`update ${table} set author=? where author=?`, heir, u.id);
     run("delete from sync_guests where link in (select link from sync_web where owner=?)", u.id);

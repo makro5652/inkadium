@@ -105,6 +105,10 @@ test("Kursseiten mit Code: Rechte, Umfang, Ablauf", async (t) => {
   assert.deepEqual((await guest("openCode", { code: code.toLowerCase().slice(0, 4) + "-" + code.slice(4) })).pages.map((p) => p.title), ["Ethan"]);
   assert.equal((await guest("codePage", { code, id: ethan })).pages[0].body, "Aufgabe Ethan");
   await guest("codePage", { code, id: propan }, 404);
+  await guest("guestReport", { code, id: ethan, reason: "Beleidigung" });
+  await guest("guestReport", { code, id: ethan, reason: " " }, 400);
+  await guest("guestReport", { code, id: propan, reason: "X" }, 404);
+  await guest("guestReport", { code: "FALSCH99", id: ethan, reason: "X" }, 401);
   await guest("codePage", { code, id: work }, 404);
   await guest("page", { id: ethan }, 401);
   assert.equal((await teacher("course", { course })).nodes.filter((n) => n.shown).length, 1);

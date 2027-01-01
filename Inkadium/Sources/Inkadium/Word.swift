@@ -21,7 +21,7 @@ struct WordTools: View {
         HStack {
           TextField("Suchen", text: $session.term).frame(width: 155).onSubmit { session.search() }
           TextField("Ersetzen durch", text: $session.replacement).frame(width: 155)
-          Button("Weiter") { session.search() }
+          Button("Weiter") { session.search() }.keyboardShortcut("g")
           Button("Ersetzen") { session.search(true) }
           if session.notFound { Text("Kein Treffer").foregroundStyle(.secondary) }
         }

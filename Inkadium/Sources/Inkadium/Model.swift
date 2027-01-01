@@ -227,6 +227,13 @@ struct Library: Codable, Equatable {
   var sync: [String: BookSync]?  // Notebooks that are kept in step with the server.
   var syncAll: String?  // The account all notebooks go to, new ones and those of other devices too.
   var syncOff: [String]?  // Taken out by hand, not switched on again by that.
+  var syncWas: [String: String]?  // The account a notebook belonged to before its sync ended.
+  func owner(_ book: UUID) -> String? { sync?[book.uuidString]?.account ?? syncWas?[book.uuidString] }
+  mutating func unsync(_ book: String) {
+    if let account = sync?[book]?.account { syncWas = (syncWas ?? [:]).merging([book: account]) { $1 } }
+    sync?[book] = nil
+    syncOff = (syncOff ?? []) + [book]
+  }
   var pages = [Sheet(book: "Mein erstes Notizbuch", name: "Meine erste Notiz")], presets = [String: Ink]()
 }
 struct Editor: Identifiable {
@@ -279,8 +286,10 @@ final class Board: ObservableObject {
     }
   }
   @Published var warpSize = 44.0
+  private(set) var formerTool = Tool.pen
   @Published var tool = Tool.pen {
     didSet {
+      if tool != oldValue { formerTool = oldValue }
       if tool != .select && cropDraft != nil { cropDraft = nil }
       let (old, new) = (slot(oldValue), slot(tool))
       if old != new {
@@ -399,6 +408,8 @@ final class Board: ObservableObject {
   @Published var tabs = [UUID]()
   var positions = [UUID: (Double, CGPoint)]()
   @Published var pressure = true
+  @Published var handbook = false
+  var account: String?  // Signed in to courses.
   var recorder: AVAudioRecorder?
   var recPage: UUID?
   var player: AVAudioPlayer?
@@ -547,7 +558,7 @@ final class Board: ObservableObject {
     notice = nil
     annotationID = nil
     let id = page.id
-    let (sync, all, off) = (lib.sync, lib.syncAll, lib.syncOff)
+    let (sync, all, off, was) = (lib.sync, lib.syncAll, lib.syncOff, lib.syncWas)
     if redo {
       guard let l = future.popLast() else { return }
       past.append(lib)
@@ -559,17 +570,39 @@ final class Board: ObservableObject {
       current = 0
       lib = l
     }
-    (lib.syncAll, lib.syncOff) = (all, off)
+    (lib.syncAll, lib.syncOff, lib.syncWas) = (all, off, was)
     lib.sync = sync  // Undo is a new change, not a return to an old server state.
     if let now = redo ? past.last : future.last, now.nodes?.contains(where: { $0.course != nil }) == true {
       var l = lib
       l.keepCourses(from: now)
       lib = l
     }
-    current = lib.pages.firstIndex { $0.id == id } ?? 0
+    let before = redo ? past.last : future.last
+    let there = lib.pages.firstIndex { $0.id == id }
+    current = there ?? before.flatMap { neighbour(of: id, in: $0) } ?? 0
+    if there == nil {
+      place = page.node
+      showPosition()
+    }
     selection = []
     stop()
+    // The change may lie on another page. Show it, or it looks as if nothing had happened.
+    if there != nil, let before {
+      let old = Dictionary(before.pages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+      let touched = lib.pages.indices.filter { old[lib.pages[$0].id] != lib.pages[$0] }
+      if let first = touched.first, !touched.contains(current) { go(first) }
+    }
     changed()
+  }
+  // The page to show when this one is gone: the next one of its section, else of its notebook.
+  private func neighbour(of id: UUID, in before: Library) -> Int? {
+    guard let k = before.pages.firstIndex(where: { $0.id == id }) else { return nil }
+    let old = before.pages[k]
+    let near = Array(before.pages[(k + 1)...]) + before.pages[..<k].reversed()
+    for s in near.filter({ $0.node == old.node }) + near.filter({ $0.book == old.book }) {
+      if let i = lib.pages.firstIndex(where: { $0.id == s.id }) { return i }
+    }
+    return nil
   }
   func go(_ i: Int) {
     finishInline()
@@ -678,10 +711,18 @@ final class Board: ObservableObject {
       offset = CGPoint(x: 50, y: 50)
       return
     }
+    var area = CGRect(origin: .zero, size: size)
+    // In the design "macOS" the sheet goes beside the floating bars.
+    if UserDefaults.standard.string(forKey: "NWDesign") == "macOS" {
+      let edge = UserDefaults.standard.string(forKey: "NWToolEdge"), top = canvas?.coveredTop ?? 0
+      area.origin = CGPoint(x: edge == "links" ? 56 : 0, y: top)
+      area.size.width -= ["links", "rechts"].contains(edge) ? 56 : 0
+      area.size.height -= top + (edge == "unten" ? 58 : 0)
+    }
     scale = max(
-      0.001, min(2, min((size.width - 36) / max(1, b.width), (size.height - 36) / max(1, b.height)))
+      0.001, min(2, min((area.width - 36) / max(1, b.width), (area.height - 36) / max(1, b.height)))
     )
-    offset = CGPoint(x: size.width / 2 - b.midX * scale, y: size.height / 2 - b.midY * scale)
+    offset = CGPoint(x: area.midX - b.midX * scale, y: area.midY - b.midY * scale)
   }
   func zoom(_ factor: CGFloat, at: CGPoint? = nil) {
     let p = at ?? CGPoint(x: (canvas?.bounds.midX ?? 400), y: (canvas?.bounds.midY ?? 300))

@@ -2,14 +2,25 @@ import AVFoundation
 import PDFKit
 import SwiftUI
 
-let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
 #if os(macOS)
 @main struct Inkadium: App {
-  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("AquaTheme") var appearance = "System"
   @AppStorage("NWDesign") var design = "Kompakt"
   var scheme: ColorScheme? {
     if design == "Revu" { return .dark }
     return appearance == "System" ? nil : (appearance == "Dunkel" ? .dark : .light)
+  }
+  init() {
+    Appearance.settle()
+    // "macOS" followed "Kompakt" as the default on the Mac. Switch once, Aqua and Revu were chosen and stay.
+    if !UserDefaults.standard.bool(forKey: "NWMacGesetzt") {
+      if [nil, "Kompakt"].contains(UserDefaults.standard.string(forKey: "NWDesign")) {
+        UserDefaults.standard.set("macOS", forKey: "NWDesign")
+      }
+      // Beside the sheet the floating tools cover nothing.
+      if UserDefaults.standard.string(forKey: "NWToolEdge") == nil { UserDefaults.standard.set("links", forKey: "NWToolEdge") }
+      UserDefaults.standard.set(true, forKey: "NWMacGesetzt")
+    }
   }
   #if TEST_APP
     @StateObject var m = Board(
@@ -20,7 +31,7 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
   #endif
   var body: some Scene {
     Window("Inkadium", id: "board") {
-      Desk(m: m).frame(minWidth: 960, minHeight: 620).tint(teal).preferredColorScheme(scheme)
+      Desk(m: m).navigationTitle(m.page.name + " – " + m.bookTitle(m.page.book)).frame(minWidth: 960, minHeight: 620).tint(teal).preferredColorScheme(scheme)
         .onReceive(
           NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
         ) { _ in
@@ -41,10 +52,13 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
           Button("Sichern") { m.save() }.keyboardShortcut("s")
           Button("Beispielnotizbuch öffnen") { m.example() }
           Button("PDF importieren …") { m.choose(.pdf) }.keyboardShortcut("o")
-          Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e")
+          Button("PDF exportieren …") { m.export([m.page]) }.keyboardShortcut("e", modifiers: [.command, .shift])
           Button("Alle Notizbücher sichern …") { m.backup() }
           Button("Sicherung laden …") { m.importBackup() }
         }
+      }
+      CommandGroup(replacing: .help) {
+        Button("Inkadium-Hilfe") { m.handbook = true }.keyboardShortcut("?")
       }
       CommandGroup(replacing: .undoRedo) {
         Button("Rückgängig") { m.performUndo(false) }.keyboardShortcut("z").disabled(
@@ -63,15 +77,15 @@ let teal = Color(nsColor: .dynamic(light: "0069BC", dark: "78D6FF"))
           Button("Präsentationsfenster") { m.present() }.keyboardShortcut(
             "p", modifiers: [.command, .shift])
           Button("Vorige Seite") { m.neighbor(-1) }.keyboardShortcut(
-            .leftArrow, modifiers: [.command, .option])
+            .leftArrow, modifiers: [.command, .option]).disabled(!m.canStep(-1))
           Button("Nächste Seite") { m.neighbor(1) }.keyboardShortcut(
-            .rightArrow, modifiers: [.command, .option])
+            .rightArrow, modifiers: [.command, .option]).disabled(!m.canStep(1))
           Button("Fokusmodus") { m.toggleFocus() }.keyboardShortcut(
             "f", modifiers: [.command, .shift])
-          Button("Gruppieren") { m.groupSelection(true) }.keyboardShortcut("g").disabled(
+          Button("Gruppieren") { m.groupSelection(true) }.keyboardShortcut("g", modifiers: [.command, .option]).disabled(
             m.selected.count < 2)
           Button("Gruppe lösen") { m.groupSelection(false) }.keyboardShortcut(
-            "g", modifiers: [.command, .shift]
+            "g", modifiers: [.command, .option, .shift]
           ).disabled(!m.grouped)
           Button("Auswahl einpassen") { m.focusSelection() }.keyboardShortcut("2").disabled(
             m.selected.isEmpty)
@@ -121,6 +135,7 @@ struct EditBox: View {
       ).focused($focus).onAppear { focus = true }.onSubmit { submit() }
       Button("Abbrechen") { done() }.keyboardShortcut(.cancelAction)
       Button("Speichern") { submit() }.buttonStyle(.borderedProminent)
+        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }.padding(.horizontal, 16).padding(.vertical, 8)
   }
 }
@@ -187,17 +202,24 @@ struct Desk: View {
   @AppStorage("NWPenBar") var penBar = true
   @State var penOptions = false
   @AppStorage("NWSidePinned") var sidePinned = false
-  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("AquaTheme") var appearance = "System"
   #if !os(macOS)
     @AppStorage(PadInput.key) var fingerDraws = true
   #endif
   @ViewBuilder var layout: some View {
     HStack(spacing: 0) {
       Group {
-        if design == "Kompakt" { compactLayout } else if aqua { aquaLayout } else { classicLayout }
+        #if os(macOS)
+          if mac { AnyView(macLayout) } else { otherLayout }
+        #else
+          otherLayout
+        #endif
       }.frame(maxWidth: .infinity)
-      referencePane
+      if !mac { referencePane }
     }
+  }
+  @ViewBuilder var otherLayout: some View {
+    if design == "Kompakt" { AnyView(compactLayout) } else if aqua { AnyView(aquaLayout) } else { AnyView(classicLayout) }
   }
   var classicLayout: some View {
     VStack(spacing: 0) {
@@ -252,8 +274,9 @@ struct Desk: View {
     }
   }
   // Four parts, because the compiler gives up on one long chain on slower machines.
+  // Erased in between: the full type of the window took nearly all of the 8 MB stack.
   var body: some View {
-    watched
+    AnyView(watched)
       .background { workspaceKeys }
       .tint(accent)
       .disabled(space != nil)
@@ -280,6 +303,7 @@ struct Desk: View {
         }
       }
       .onChange(of: m.privacy) { _, _ in curtain = false }
+      .sheet(isPresented: $m.handbook) { Handbook(context: "Alle") }
       .sheet(isPresented: $m.study) { StudyPanel(m: m).guided("Lernen") }
       .modifier(DrawingSheets(m: m))
       .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive).guided("Sichern") }
@@ -300,7 +324,7 @@ struct Desk: View {
       .sheet(item: $m.clip) { PlayerSheet(clip: $0).guided("Einfügen") }
 
       .alert(
-        "Inkadium",
+        "Hinweis",
         isPresented: Binding(get: { m.error != nil }, set: { if !$0 { m.error = nil } })
       ) {
         Button("OK") { m.error = nil }
@@ -317,7 +341,7 @@ struct Desk: View {
       .onChange(of: m.privacy) { _, v in if v { choosingBook = false } }
       .onChange(of: m.current) { _, _ in
         // Beside the sheet the list may stay. Where it covers the sheet it has to go.
-        if narrow && !aqua { m.showSide = false }
+        if narrow && !onGround { m.showSide = false }
         if !m.page.matches(query, place: m.outline.path(m.page.node)) { query = "" }
         if m.page.star != true { stars = false }
       }
@@ -332,7 +356,7 @@ struct Desk: View {
       }
   }
   var covered: some View {
-    layout.background(Color(nsColor: .windowBackgroundColor))
+    AnyView(layout).background(Color(nsColor: .windowBackgroundColor))
       .onChange(of: design) { _, _ in
         m.finishInline()
         pop = nil
@@ -386,7 +410,7 @@ struct Desk: View {
       }
   }
   var connected: some View {
-    covered
+    AnyView(covered)
       .onAppear {
         school.attach(m)
         sync.attach(m, school)
@@ -439,7 +463,7 @@ struct Desk: View {
       }
   }
   var watched: some View {
-    connected
+    AnyView(connected)
       .onChange(of: m.page.id) { _, _ in
         school.opened(m.page.id)
         guard !school.user.isEmpty, school.outdated(m.page) else { return }
@@ -489,6 +513,7 @@ struct Desk: View {
       )
       .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+      .accessibilityShowsLargeContentViewer { Label(hint, systemImage: name) }
   }
   var slim: Bool { narrow || tight && (teacherHere || tasksHere) }
   var top: some View {
@@ -716,7 +741,7 @@ struct Desk: View {
       }.controlSize(.large).buttonStyle(.borderedProminent).tint(teal)
     }.padding(14).background(
       LinearGradient(
-        colors: [teal.opacity(0.095), teal.opacity(0.02), Color.blue.opacity(0.08)],
+        colors: mac ? [] : [teal.opacity(0.095), teal.opacity(0.02), Color.blue.opacity(0.08)],
         startPoint: .topLeading, endPoint: .bottomTrailing)).behindKeyboard(m.naming != nil)
   }
   var toolOrder: [Tool] {
@@ -868,7 +893,9 @@ struct Desk: View {
                   .overlay(
                     Circle().stroke(
                       m.ink.color == hex ? Color.primary : Color.clear, lineWidth: 1.4))
-              }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex))
+                  .touchable()
+              }.buttonStyle(.plain).accessibilityLabel("Farbe " + Palette.name(hex))
+                .accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
             }
           }
           PaletteButton(title: "Stiftfarbe", hex: $m.ink.color)

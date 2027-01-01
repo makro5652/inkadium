@@ -131,6 +131,7 @@ extension Desk {
         Text("Notizhefte").font(.title3.bold())
         Text(String(books.count)).foregroundStyle(.secondary)
         Spacer()
+        if q.isEmpty { FoldAll(m: m, keys: m.folders) }
         icon("xmark", "Zurück zur Seite") { choosingBook = false }
       }
       TextField("Heft suchen", text: $bookQuery).textFieldStyle(.roundedBorder).focused($searching)
@@ -214,6 +215,8 @@ extension Desk {
     let count = m.treePages(book).count
     let chain = m.outline.chain(m.page.node)
     let place = chain.last { $0.kind != .section }?.id
+    let searching = stars || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let keys = searching ? Set(hits.keys) : m.bookNode(book).map { m.foldables($0.id) } ?? []
     return VStack(spacing: 10) {
       HStack(spacing: 4) {
         PaletteButton(title: "Heftfarbe", hex: bookColor(book), size: 16)
@@ -232,7 +235,7 @@ extension Desk {
             bookButton(book, lines: 2).frame(maxWidth: .infinity, alignment: .leading)
           }
         }
-        icon("chevron.left", "Seiten einklappen") { togglePages() }
+        if !mac { icon("chevron.left", "Seiten einklappen") { togglePages() } }
       }
       HStack(spacing: 4) {
         TextField("In allen Heften suchen", text: $query).textFieldStyle(.roundedBorder)
@@ -241,11 +244,19 @@ extension Desk {
           .foregroundStyle(stars ? Color.orange : Color.secondary)
       }
       HStack {
-        Menu("Gliedern") { createMenu(in: place) }.menuStyle(.borderlessButton).fixedSize()
+        Menu("Gliedern") {
+          createMenu(in: place)
+          if !keys.isEmpty {
+            Divider()
+            Button("Alle einklappen") { m.foldAll(keys, true) }.disabled(keys.isSubset(of: m.collapsed))
+            Button("Alle ausklappen") { m.foldAll(keys, false) }.disabled(keys.isDisjoint(with: m.collapsed))
+          }
+        }.menuStyle(.borderlessButton).fixedSize()
           .help("Abschnitt, Ordner oder Heft an dieser Stelle anlegen")
         Text(count == 1 ? "1 Seite" : "\(count) Seiten").font(.caption).foregroundStyle(.secondary)
           .lineLimit(1).fixedSize()
-        Spacer()
+        Spacer(minLength: 0)
+        FoldAll(m: m, keys: keys)
         Button {
           previews.toggle()
         } label: {
@@ -273,17 +284,21 @@ extension Desk {
     }.buttonStyle(.plain).help("Heft wechseln · " + m.bookTitle(book))
       .contextMenu { if let n = m.bookNode(book) { nodeMenu(n) } }
   }
+  // What the search or the favourites show, for each notebook with at least one hit.
+  var hits: [String: [(offset: Int, element: Sheet)]] {
+    let filter = query.trimmingCharacters(in: .whitespacesAndNewlines), o = m.outline
+    return Dictionary(grouping: m.lib.pages, by: { $0.book }).mapValues { pages in
+      pages.enumerated().filter {
+        (!stars || $0.element.star == true) && $0.element.matches(filter, place: o.path($0.element.node))
+      }.map { (offset: $0.offset, element: $0.element) }
+    }.filter { !$0.value.isEmpty }
+  }
   var libraryList: some View {
     let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let global = !filter.isEmpty || stars
     let o = m.outline
-    let grouped = global ? Dictionary(grouping: m.lib.pages, by: { $0.book }) : [:]
-    let shown = grouped.mapValues { pages in
-      pages.enumerated().filter {
-        (!stars || $0.element.star == true) && $0.element.matches(filter, place: o.path($0.element.node))
-      }
-    }
-    let books = shown.keys.filter { shown[$0]?.isEmpty == false }.sorted {
+    let shown = global ? hits : [:]
+    let books = shown.keys.sorted {
       m.bookTitle($0).localizedStandardCompare(m.bookTitle($1)) == .orderedAscending
     }
     let tree = global ? [] : rows(o)

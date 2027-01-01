@@ -93,7 +93,7 @@ struct StickerPanel: View {
           change { list in
             if let i = list.firstIndex(where: { $0.id == sticker.id }) { list[i].name = new }
           }
-        }
+        }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         Button("Abbrechen", role: .cancel) {}
       }
       .confirmationDialog(

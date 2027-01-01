@@ -8,6 +8,7 @@ struct SyncPanel: View {
   @Binding var show: Bool
   let connect: () -> Void
   @State private var ending: Node?
+  @State private var taking: Node?
   @State private var busy = Set<UUID>()
   @State private var problem = ""
   @State private var web: UUID?
@@ -37,22 +38,17 @@ struct SyncPanel: View {
       if sync.online {
         HStack(spacing: 10) {
           Text("Angemeldet als " + school.user.text("name")).font(.callout.weight(.medium))
-          Text(sync.status).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }
+        SyncState(sync: sync, waiting: elsewhere.filter { sync.isOn(UUID(uuidString: $0.text("id")) ?? UUID()) }.count)
         if school.license.number("books") != nil { Text("Hefte in deinem Tarif: " + school.booksText).font(.callout) }
         Toggle(isOn: Binding(get: { sync.all }, set: { on in act(nil) { try await sync.turnAll(on) } })) {
           VStack(alignment: .leading) {
             Text("Alle Hefte abgleichen").font(.headline)
-            Text("Auch neue, die von deinen anderen Geräten und die bisher zu einem anderen Konto gehörten.")
+            Text("Auch neue und die von deinen anderen Geräten. Hefte eines anderen Kontos bleiben dort.")
               .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           }.frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).disabled(!school.allows("sync") || sync.running)
           .padding(12).background(teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-        if let p = sync.progress {
-          ProgressView(value: p)
-          Text("Du kannst das Fenster schließen und weiterarbeiten, der Abgleich läuft im Hintergrund weiter.")
-            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
       } else {
         HStack {
           Text("Zum Abgleichen bitte mit deinem Konto anmelden.")
@@ -81,9 +77,14 @@ struct SyncPanel: View {
                     Text(pages(b["pages"] as? Int ?? 0)).font(.caption).foregroundStyle(.secondary)
                   }
                   Spacer()
-                  if busy.contains(uuid) { ProgressView().controlSize(.small) }
-                  Button("Auf dieses Gerät holen") { act(uuid) { try await sync.turnOn(uuid, b.text("title")) } }
-                    .disabled(busy.contains(uuid) || !school.allows("sync"))
+                  if sync.isOn(uuid) {
+                    if sync.fetching == uuid { ProgressView().controlSize(.small) }
+                    Text(sync.arrival(uuid)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                  } else {
+                    if busy.contains(uuid) { ProgressView().controlSize(.small) }
+                    Button("Auf dieses Gerät holen") { act(uuid) { try await sync.turnOn(uuid, b.text("title")) } }
+                      .disabled(busy.contains(uuid) || !school.allows("sync"))
+                  }
                 }.padding(.vertical, 5)
               }
             }
@@ -97,6 +98,16 @@ struct SyncPanel: View {
       }
     }.padding(20).frame(minWidth: 480, idealWidth: 600, minHeight: 440, idealHeight: 580)
       .task(id: sync.online) { if sync.online { await attempt { try await sync.refresh(); try await sync.loadWeb() } } }
+      .confirmationDialog(
+        "„\(taking?.title ?? "")“ in dieses Konto übernehmen?",
+        isPresented: Binding(get: { taking != nil }, set: { if !$0 { taking = nil } }), titleVisibility: .visible,
+        presenting: taking
+      ) { n in
+        Button("Übernehmen") { act(n.id) { try await sync.turnOn(n.id, n.title) } }
+        Button("Abbrechen", role: .cancel) {}
+      } message: { _ in
+        Text("Das Heft wurde bisher mit einem anderen Konto abgeglichen. Danach liegt sein Inhalt auch in deinem Konto. Die Fassung im anderen Konto bleibt dort unverändert.")
+      }
       .confirmationDialog(
         "„\(ending?.title ?? "")“ nicht mehr abgleichen?",
         isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }), titleVisibility: .visible,
@@ -115,20 +126,20 @@ struct SyncPanel: View {
     let foreign = sync.foreign(n.id)
     // Notebooks that are on the server already do not count again.
     let full = school.booksFull && !sync.remote.contains { $0.text("id").uppercased() == sync.key(n.id) }
-    let locked = sync.online && !sync.isOn(n.id) && (full || !school.allows("sync"))
+    let locked = sync.online && (!sync.isOn(n.id) || foreign) && (full || !school.allows("sync"))
     return HStack {
       Toggle(
         isOn: Binding(
-          get: { sync.isOn(n.id) },
+          get: { sync.isOn(n.id) && !foreign },
           set: { on in
-            if on { act(n.id) { try await sync.turnOn(n.id, n.title) } } else { ending = n }
+            if on && foreign { taking = n } else if on { act(n.id) { try await sync.turnOn(n.id, n.title) } } else { ending = n }
           })
       ) {
         VStack(alignment: .leading) {
           Text(n.title)
           Text(
             foreign
-              ? "Gehört zu einem anderen Konto"
+              ? "Gehört zu einem anderen Konto. Einschalten übernimmt es."
               : !locked
                 ? pages(m.outline.treePages(n.id).count)
                 : school.allows("sync") ? "Alle Hefte deines Tarifs sind belegt" : School.missing
@@ -136,7 +147,7 @@ struct SyncPanel: View {
             .font(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
       }.toggleStyle(.switch).disabled(
-        !sync.online || foreign || locked || busy.contains(n.id) || sync.isOn(n.id) && sync.running)
+        !sync.online || locked || busy.contains(n.id) || sync.isOn(n.id) && sync.running)
       if busy.contains(n.id) { ProgressView().controlSize(.small) }
       if sync.isOn(n.id), let s = sync.light(n.id) { SyncDot(light: s.light).help(s.text) }
       if sync.isOn(n.id) && sync.online && !foreign {
@@ -210,5 +221,50 @@ struct SyncPanel: View {
   private func attempt(_ step: @MainActor () async throws -> Void) async {
     problem = ""
     do { try await step() } catch { problem = error.localizedDescription }
+  }
+}
+
+// What the sync is doing right now, in words.
+struct SyncState: View {
+  @ObservedObject var sync: BookSyncer
+  let waiting: Int  // Notebooks that are still to come to this device.
+  private var moving: Bool { sync.progress != nil || sync.fetching != nil || sync.running && sync.pending }
+  private var title: String {
+    moving ? "Abgleich läuft" : sync.halted ? "Abgleich angehalten" : sync.failed ? "Abgleich unterbrochen"
+      : sync.pending || waiting > 0 ? "Wird gleich abgeglichen" : sync.status.isEmpty ? "Kein Heft eingeschaltet" : "Alles aktuell"
+  }
+  private var color: Color {
+    moving ? teal : sync.halted || sync.failed ? .orange : sync.pending || waiting > 0 || sync.status.isEmpty ? .secondary : .green
+  }
+  private var hint: String? {
+    if moving {
+      #if os(macOS)
+        return "Du kannst das Fenster schließen und weiterarbeiten."
+      #else
+        return "Du kannst das Fenster schließen und in Inkadium weiterarbeiten. In einer anderen App pausiert der Abgleich nach kurzer Zeit und geht weiter, wenn du zurückkommst."
+      #endif
+    }
+    if sync.halted { return "Mit „Jetzt abgleichen“ versuchst du es noch einmal." }
+    return sync.failed ? "Ein neuer Versuch folgt von selbst, solange Inkadium offen ist. Fertig geladene Dateien bleiben erhalten." : nil
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        Label(
+          title,
+          systemImage: moving ? "arrow.triangle.2.circlepath" : sync.halted || sync.failed ? "exclamationmark.triangle.fill"
+            : color == .green ? "checkmark.circle.fill" : "clock"
+        ).font(.headline).foregroundStyle(color)
+        Spacer()
+        if let p = sync.progress { Text(p.formatted(.percent.precision(.fractionLength(0)))).font(.headline.monospacedDigit()) }
+      }
+      if !sync.status.isEmpty {
+        Text(sync.status).font(.callout.monospacedDigit()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      }
+      if let p = sync.progress { ProgressView(value: p) } else if moving { ProgressView().progressViewStyle(.linear) }
+      if waiting > 0 { Text(waiting == 1 ? "Noch 1 Heft zu holen" : "Noch \(waiting) Hefte zu holen").font(.callout) }
+      if let hint { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+    }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+      .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
   }
 }

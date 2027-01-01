@@ -109,5 +109,11 @@ export function codes({ db, get, all, run, atomic, license }) {
       };
     },
   };
-  return { ops, open };
+  // What somebody looks at who reports it.
+  const seen = (a, req) => {
+    const { course, list } = visit(a, req), n = list.find((n) => n.id === a.id && n.kind === "page");
+    requireValue(n, "Seite nicht gefunden.", 404);
+    return { course, title: n.title };
+  };
+  return { ops, open, seen };
 }

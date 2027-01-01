@@ -41,6 +41,7 @@ struct SignIn: View {
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Button("Nur auf diesem Gerät") { done() }.buttonStyle(.borderedProminent)
       Button("Anmelden …") { choosing = false }
+      LegalLinks(server: server)
     }
   }
   private var form: some View {
@@ -68,6 +69,7 @@ struct SignIn: View {
       }
       Divider()
       Button("Nur auf diesem Gerät") { done() }
+      LegalLinks(server: server)
     }.onChange(of: typing) { _, now in if !now { asked = server } }
       .task(id: asked) {
         // Its own connection: asking must not touch the saved access.
@@ -108,6 +110,8 @@ struct AccountPanel: View {
   @ObservedObject var school: School
   let syncBooks: () -> Void
   @Environment(\.scenePhase) private var phase
+  @State private var deleting = false
+  @State private var password = ""
   private var org: JSON? { school.user["org"] as? JSON }
   var body: some View {
     ScrollView {
@@ -136,7 +140,7 @@ struct AccountPanel: View {
           if school.license.isEmpty {
             link("Im Browser öffnen", "")
           } else {
-            link("Konto verwalten", "/konto")
+            link("Konto verwalten", "/konto?app")  // Without plans: the App Store allows no other way to pay.
             if school.user["operator"] as? Bool == true {
               link("Verwaltung", "/verwaltung")
             } else if school.user.text("role") == "admin" {
@@ -146,6 +150,20 @@ struct AccountPanel: View {
           Spacer()
           Button("Abmelden") { signOut() }
         }
+        if org != nil {
+          Text("Dieses Konto verwaltet deine Einrichtung. Sie löscht es auf Wunsch.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else if !school.license.isEmpty && school.user["operator"] as? Bool != true {
+          Button("Konto löschen …", role: .destructive) { deleting = true }
+            .alert("Konto endgültig löschen?", isPresented: $deleting) {
+              SecureField("Passwort", text: $password)
+              Button("Endgültig löschen", role: .destructive) { delete() }
+              Button("Abbrechen", role: .cancel) { password = "" }
+            } message: {
+              Text("Das Konto und alle Hefte und Medien auf dem Server werden sofort gelöscht, ein laufendes Abo endet. Die Hefte auf diesem Gerät bleiben.")
+            }
+        }
+        LegalLinks(server: school.server)
       }.controlSize(.large).accountCard()
     }.defaultScrollAnchor(.center)
       // Also after coming back from the browser.
@@ -172,19 +190,26 @@ struct AccountPanel: View {
     let used = School.size(school.license.number("used") ?? 0)
     return school.license.number("storage").map { used + " von " + School.size($0) } ?? used
   }
-  private func signOut() {
+  private func delete() {
     school.run {
-      let device = school.device
-      defer {
-        school.reset()
-        school.session.invalidateAndCancel()
-        school.session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-      }
-      DeviceKey.write(school.server, nil)
-      school.device = nil
-      if let device { _ = try? await school.call("unlinkDevice", ["id": device]) }
-      _ = try await school.call("logout")
+      defer { password = "" }
+      try await school.deleteAccount(password)
     }
+  }
+  private func signOut() {
+    school.run { try await school.signOut() }
+  }
+}
+
+// Also reachable without an account.
+struct LegalLinks: View {
+  let server: String
+  var body: some View {
+    HStack(spacing: 16) {
+      ForEach([("Datenschutz", "/datenschutz"), ("Impressum und Kontakt", "/impressum"), ("AGB", "/agb")], id: \.0) { title, path in
+        if let url = URL(string: server + path) { Link(title, destination: url) }
+      }
+    }.font(.callout)
   }
 }
 

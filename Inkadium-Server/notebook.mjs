@@ -28,12 +28,19 @@ const schema = `
 
 // Only adds tables, so that server 0.18 still starts with the same database.
 const added = `
+ CREATE INDEX IF NOT EXISTS nodes_owner ON nodes(owner);
+ CREATE TABLE IF NOT EXISTS members_fetched(course TEXT,user TEXT,PRIMARY KEY(course,user),
+  FOREIGN KEY(course,user) REFERENCES members(course,user) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS tasks(node TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,due INTEGER,handed INTEGER);
  CREATE TABLE IF NOT EXISTS course_archive(course TEXT PRIMARY KEY REFERENCES courses(id),at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS course_seen(user TEXT REFERENCES users(id),course TEXT REFERENCES courses(id),
   since INTEGER NOT NULL,PRIMARY KEY(user,course));
  CREATE TABLE IF NOT EXISTS node_seen(user TEXT REFERENCES users(id),node TEXT REFERENCES nodes(id) ON DELETE CASCADE,
-  at INTEGER NOT NULL,PRIMARY KEY(user,node));`;
+  at INTEGER NOT NULL,PRIMARY KEY(user,node));
+ CREATE TABLE IF NOT EXISTS page_sources(node TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,rev INTEGER NOT NULL,
+  body TEXT NOT NULL,files TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS page_own(node TEXT REFERENCES nodes(id) ON DELETE CASCADE,user TEXT REFERENCES users(id),
+  rev INTEGER NOT NULL,body TEXT NOT NULL,files TEXT NOT NULL,PRIMARY KEY(node,user));`;
 function dueDate(x) {
   requireValue(
     x === null || (Number.isSafeInteger(x) && x > now() && x <= now() + 2 * 366 * 86400),
@@ -43,7 +50,7 @@ function dueDate(x) {
   return x;
 }
 
-export function notebook({ db, get, all, run, atomic, directory, license }) {
+export function notebook({ db, get, all, run, atomic, directory, license, media }) {
   let shareCode;
   const version = get("PRAGMA user_version").user_version;
   if (version > 2) throw Error("Die Datenbank stammt von einer neueren Inkadium-Version.");
@@ -186,6 +193,29 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
   function dropSheet(id) {
     run("delete from sheets where id=? and id not in (select sheet from leaves)", id);
   }
+  const sourceFiles = (id) => JSON.parse(get("select files from page_sources where node=?", id)?.files ?? "[]");
+  const courseOwner = (id) => get("select c.owner from courses c join nodes n on n.course=c.id where n.id=?", id).owner;
+  // What teachers edit, next to the pictures everybody sees. It counts only for the revision it came with,
+  // so a change by an older app makes it void. Files belong to the owner of the course.
+  // "own" is the whole page with private objects and recordings, for the account that wrote it.
+  function setSource(me, id, rev, a) {
+    const text = (x) => {
+      requireValue(typeof x === "string" && x.length > 0 && x.length <= 20 * 1024 * 1024, "Seite prüfen.", 400);
+      return x;
+    };
+    // Empty: a file holds private and shared parts at once, so only its author gets the original.
+    const body = a.body === "" && a.own ? "" : text(a.body), files = media().list(a.files), owner = courseOwner(id);
+    const before = new Set(sourceFiles(id).map((f) => f.hash));
+    media().give(me.id, owner, files.map((f) => f.hash).filter((h) => !before.has(h)));
+    run("insert or replace into page_sources values(?,?,?,?)", id, rev, body, JSON.stringify(files));
+    run("delete from page_own where node=? and user=?", id, me.id);
+    if (a.own) {
+      const own = media().list(a.own.files);
+      media().give(me.id, me.id, own.map((f) => f.hash));
+      run("insert into page_own values(?,?,?,?,?)", id, me.id, rev, text(a.own.body), JSON.stringify(own));
+    }
+    for (const u of new Set([owner, me.id])) license.needText(get("select * from accounts where id=?", u));
+  }
   function linkList(links = []) {
     requireValue(Array.isArray(links) && links.length <= 500, "Ungültige Links.", 400);
     return JSON.stringify(
@@ -258,6 +288,35 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
       requireValue(mayShape(area, owner) && (staff ? manage(course) : member(course)));
       return { area, owner, parent: null };
     }
+    // The originals of a copied course. Links inside lead to the copies.
+    function copySources(course, copies, leaves) {
+      const from = get("select owner from courses where id=?", course).owner;
+      const text = (body) =>
+        body.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, (x) => {
+          const id = copies.get(x.toLowerCase());
+          return id ? (x === x.toLowerCase() ? id : id.toUpperCase()) : x;
+        });
+      for (const [old, id] of copies) {
+        const rev = leaves.get(old)?.rev;
+        const s = rev !== undefined && get("select * from page_sources where node=? and rev=?", old, rev);
+        const own = s && get("select * from page_own where node=? and user=?", old, me.id);
+        if (!s || (!s.body && own?.rev !== rev)) continue;
+        try {
+          media().give(from, me.id, JSON.parse(s.files).map((f) => f.hash));
+        } catch (e) {
+          if (e.code !== "license") throw e;
+          continue; // No room: this page stays a picture.
+        }
+        run("insert into page_sources values(?,1,?,?)", id, text(s.body), s.files);
+        if (own) run("insert into page_own values(?,?,?,?,?)", id, me.id, Number(own.rev === rev), text(own.body), own.files);
+      }
+    }
+    // Whose files hold this one. Only for those who may edit the page.
+    function holder(id, hash) {
+      const p = leaf(id);
+      requireValue(staff && p.area !== "student" && sourceFiles(p.id).some((f) => f.hash === hash), "Datei nicht gefunden.", 404);
+      return courseOwner(p.id);
+    }
     const markSeen = (id) => run("insert or replace into node_seen values(?,?,?)", me.id, id, now());
     // Renaming, archiving and co-teachers are up to the owner and the administration.
     function owned(id) {
@@ -283,10 +342,12 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
         const leaves = new Map(
           all(
             `select l.node,l.rev,l.version,l.state,l.updated,l.author=? as mine,c.rev as crev,c.base,
-              c.updated as cupdated,t.due,t.handed,s.at as seen
+              c.updated as cupdated,t.due,t.handed,s.at as seen,ps.node is not null and (ps.body!='' or exists(select 1 from page_own o
+              where o.node=l.node and o.user=? and o.rev=l.rev)) as editable
              from leaves l join nodes n on n.id=l.node left join corrections c on c.node=l.node
-             left join tasks t on t.node=l.node left join node_seen s on s.user=? and s.node=l.node where n.course=?`,
-            me.id, me.id, c.id,
+             left join tasks t on t.node=l.node left join node_seen s on s.user=? and s.node=l.node
+             left join page_sources ps on ps.node=l.node and ps.rev=l.rev where n.course=?`,
+            me.id, me.id, me.id, c.id,
           ).map((l) => [l.node, l]),
         );
         const shown = new Map(
@@ -309,7 +370,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
             ...(shown.has(n.id) && { shown: shown.get(n.id) }),
             ...(l && {
               rev: l.rev, version: l.version, state: l.state, updated: l.updated,
-              ...(staff && { mine: !!l.mine }), correction: l.crev ?? null,
+              ...(staff && { mine: !!l.mine, ...(n.area !== "student" && { editable: !!l.editable }) }), correction: l.crev ?? null,
               stale: l.crev != null && l.base !== l.version,
               ...(n.area === "student" && { due: l.due, handed: l.handed }),
               ...(fresh(n, l) && { fresh: true }),
@@ -353,6 +414,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
             links: linkList(staff ? a.links : []), author: me.id,
             state: staff ? null : "open", rev: staff ? 1 : 0,
           });
+          if (staff && a.source) setSource(me, id, 1, a.source);
           markSeen(id);
           return { id, rev: staff ? 1 : 0 };
         });
@@ -424,10 +486,39 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
           },
         };
       },
-      // The original stays with its author. Copies of students keep the old sheet.
+      // The editable page. Never for students, it may hold more than the picture shows.
+      source(a) {
+        const p = leaf(a.id);
+        requireValue(staff && p.area !== "student", hidden);
+        const s = get("select * from page_sources where node=? and rev=?", p.id, p.rev);
+        const own = get("select * from page_own where node=? and user=?", p.id, me.id);
+        requireValue(s && (s.body || own?.rev === p.rev), "Das Original dieser Seite liegt noch nicht auf dem Server.", 404);
+        return {
+          rev: p.rev, version: p.version, title: p.title, body: s.body, files: JSON.parse(s.files),
+          own: own ? { body: own.body, files: JSON.parse(own.files), current: own.rev === p.rev } : null,
+        };
+      },
+      // Files of a page that need not be sent again, or are missing on a device.
+      sourceFiles(a) {
+        const p = leaf(a.id);
+        requireValue(staff && p.area !== "student", hidden);
+        const own = get("select files from page_own where node=? and user=?", p.id, me.id);
+        return { files: sourceFiles(p.id), own: own ? JSON.parse(own.files) : [] };
+      },
+      // Adds the original to a page that is there already. For the class nothing changes.
+      putSource(a) {
+        const p = leaf(a.id);
+        requireValue(staff && p.area !== "student");
+        requireValue(p.rev === a.rev, "Neuerer Stand vorhanden.", 409);
+        // Two devices at once: the first one counts.
+        requireValue(!get("select 1 from page_sources where node=? and rev=?", p.id, p.rev), "Das Original ist schon da.", 409);
+        atomic(() => setSource(me, p.id, p.rev, a.source));
+        return {};
+      },
+      // Everybody who runs the course may write. Copies of students keep the old sheet.
       putPage(a) {
         const p = leaf(a.id);
-        requireValue(staff && p.area !== "student" && p.author === me.id);
+        requireValue(staff && p.area !== "student");
         requireValue(p.rev === a.rev, "Neuerer Stand vorhanden.", 409);
         const title = str(a.title, 180), links = linkList(a.links);
         const pages = JSON.stringify(pageList(a.pages));
@@ -438,6 +529,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
           );
           run("update nodes set title=? where id=?", title, p.id);
           dropSheet(p.sheet);
+          if (a.source) setSource(me, p.id, p.rev + 1, a.source);
           return { rev: p.rev + 1 };
         });
       },
@@ -460,6 +552,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
             "update leaves set content=?,state=?,rev=rev+1,version=?,updated=? where node=?",
             content, state, version, now(), p.id,
           );
+          if (content.length > (p.content?.length ?? 0)) license.needText(me);
           markSeen(p.id);
           if (a.submit)
             run(
@@ -567,6 +660,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
             // The sheet is shared until one side changes its page.
             addLeaf(copies.get(n.id), l.sheet, { links: JSON.stringify(links), author: me.id, rev: 1 });
           }
+          copySources(a.course, copies, leaves);
           return { id };
         });
       },
@@ -739,7 +833,7 @@ export function notebook({ db, get, all, run, atomic, directory, license }) {
         });
       },
     };
-    return { ops, manage, prepareBook };
+    return { ops, manage, prepareBook, read, holder };
   }
   handler.codes = (f) => (shareCode = f);
   return handler;

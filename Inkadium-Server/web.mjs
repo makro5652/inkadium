@@ -235,5 +235,10 @@ export function web({ db, get, all, run, atomic, hash, valid, guarded, digest, c
     requireValue(v, "Seite nicht gefunden.", 404);
     return download(owner, v.file, res, "application/pdf");
   }
-  return { ops, open, file };
+  const seen = (a, req) => {
+    const w = guest(a.link, req), p = read(w.owner, w.book).pages.find((p) => p.id === a.id);
+    requireValue(p, "Seite nicht gefunden.", 404);
+    return { owner: w.owner, school: w.org, title: p.title };
+  };
+  return { ops, open, file, seen };
 }

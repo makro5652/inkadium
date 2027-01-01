@@ -291,6 +291,41 @@ import PDFKit
       precondition(order(part) == [child, grandchild, first, second] && b.page.id == child)
       // Moves with everything below it.
       let other = b.newNode(.section, "Anderer", in: book)!
+      // Undo shows the page it changes, and menus know where the end is.
+      let (one, two) = (b.lib.pages.firstIndex { $0.id == first }!, b.lib.pages.firstIndex { $0.id == child }!)
+      b.go(one)
+      b.edit { $0.name = "Umbenannt" }
+      b.go(two)
+      b.undo()
+      precondition(b.page.id == first && b.page.name != "Umbenannt")
+      b.go(two)
+      b.undo(true)
+      precondition(b.page.id == first && b.page.name == "Umbenannt")
+      b.undo()
+      b.go(two)
+      let line = b.outline.treePages(book)
+      b.go(line.first!)
+      precondition(!b.canStep(-1) && b.canStep(1))
+      b.go(line.last!)
+      precondition(!b.canStep(1) && b.canStep(-1))
+      let row = b.siblings(b.lib.pages[line.first!])
+      precondition(!b.canShift(b.lib.pages[row.first!], -1) && !b.canShift(b.lib.pages[row.last!], 1))
+      b.go(two)
+      // Fold everything in the notebook, subpages too, and open it again.
+      let keys = b.foldables(book)
+      precondition(keys.isSuperset(of: [b.outline.nodes[part]!.tag, b.outline.nodes[other]!.tag]) && !keys.contains(b.outline.nodes[book]!.tag))
+      precondition(Set(b.outline.subpages.keys.map(\.uuidString)).isSubset(of: keys) && !b.outline.subpages.isEmpty)
+      b.collapsed = ["fremd"]
+      b.foldAll(keys, true)
+      precondition(b.collapsed == keys.union(["fremd"]))
+      b.foldAll(keys, false)
+      precondition(b.collapsed == ["fremd"])
+      b.collapsed = []
+      let shelf = b.newNode(.folder, "Regal", in: nil)!, inner = b.newNode(.folder, "Innen", in: book)!
+      precondition(!b.folders.contains(b.outline.nodes[shelf]!.tag), "leerer Ordner")
+      _ = b.newNode(.book, "Darin", in: shelf)
+      precondition(b.folders == [b.outline.nodes[shelf]!.tag] && b.foldables(book).contains(b.outline.nodes[inner]!.tag))
+      b.deleteNode(inner)
       precondition(b.move(child, to: other))
       precondition(order(other).suffix(2) == [child, grandchild] && level(grandchild) == 1)
       let copy = Library.copies([], b.lib.pages.filter { [child, grandchild].contains($0.id) })
@@ -309,6 +344,19 @@ import PDFKit
       precondition(order(other).suffix(2) == [grandchild, end] && level(grandchild) == 0)
       b.restore(b.lib.trash!.first { $0.id == child }!, trash: true)
       precondition(level(grandchild) == 1)
+      // Deleting once more shows a neighbour, not the first page of the library.
+      let doomed = Sheet(name: "Weg", node: other)
+      b.add(doomed)
+      b.removePage()
+      b.undo()
+      b.go(b.lib.pages.firstIndex { $0.id == doomed.id }!)
+      b.undo(true)
+      precondition(!b.lib.pages.contains { $0.id == doomed.id } && b.page.node == other)
+      // A recording stays with its deleted page.
+      b.recPage = doomed.id
+      let shown = b.page
+      b.keep(Item(kind: .audio, asset: "ton.m4a"))
+      precondition(b.page == shown && b.lib.trash!.first { $0.id == doomed.id }!.items.contains { $0.asset == "ton.m4a" })
       // Dropped on a page of another section: a subpage there, with everything below it.
       precondition(!b.move(child, to: other, under: grandchild), "nicht unter die eigene Unterseite")
       precondition(b.move(child, to: part, under: first))

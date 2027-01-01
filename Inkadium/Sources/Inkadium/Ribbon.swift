@@ -11,7 +11,7 @@ extension Desk {
           Button("● Aufnahme stoppen") { m.finishRecording() }.foregroundStyle(.red)
         }
         if !m.privacy {
-          icon(m.tabs.contains(m.page.id) ? "pin.fill" : "pin", "Seite als Tab anheften") {
+          icon(m.tabs.contains(m.page.id) ? "pin.fill" : "pin", m.tabs.contains(m.page.id) ? "Seite lösen" : "Seite als Tab anheften") {
             m.pin()
           }
           layersMenu.disabled(m.editingInline)
@@ -21,10 +21,10 @@ extension Desk {
       tabStrip
       if let word = m.writing {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
-          .frame(height: editorHeight)
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight)
       } else if let grid = m.spreadsheet {
-        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }.frame(
-          height: editorHeight + 5)
+        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight + 5)
       } else {
         if m.studio && m.ribbon == "Zeichnen" {
           studioToolbar

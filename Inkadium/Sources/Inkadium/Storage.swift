@@ -3,12 +3,26 @@ import SwiftUI
 private func storageError(_ message: String) -> NSError {
   NSError(domain: "Inkadium.Storage", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
 }
-let visualStyles = ["Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
+enum Appearance {
+  // New installations follow the system. Who already worked with Inkadium keeps what was there.
+  static func settle(_ defaults: UserDefaults = .standard) {
+    guard defaults.string(forKey: "AquaTheme") == nil else { return }
+    let library = defaults.url(forKey: Board.storageKey)
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tafelwerk")
+    let used = FileManager.default.fileExists(atPath: library.appendingPathComponent("Bibliothek.json").path)
+    defaults.set(used ? "Aqua" : "System", forKey: "AquaTheme")
+  }
+}
+#if os(macOS)
+  let visualStyles = ["macOS", "Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
+#else
+  let visualStyles = ["Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
+#endif
 #if os(macOS)
 struct StorageSettings: View {
   @AppStorage("NWDesign") var design = "Kompakt"
 
-  @AppStorage("AquaTheme") var appearance = "Aqua"
+  @AppStorage("AquaTheme") var appearance = "System"
   @ObservedObject var m: Board
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -16,13 +30,17 @@ struct StorageSettings: View {
         ForEach(visualStyles, id: \.self) { Text($0) }
       }.pickerStyle(.segmented)
       Picker("Darstellung", selection: $appearance) {
-        ForEach(["Aqua", "Dunkel", "System"], id: \.self) { Text($0) }
+        Text("Hell").tag("Aqua")
+        Text("Dunkel").tag("Dunkel")
+        Text("Wie das System").tag("System")
       }.pickerStyle(.segmented).disabled(design == "Revu")
       Divider()
       Label("Lokale Bibliothek", systemImage: "externaldrive").font(.title2.bold())
       Text(m.root.path).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
       HStack {
         Button("Im Finder zeigen") { NSWorkspace.shared.open(m.root) }
+        // In the App Store the library stays in the container. An outside folder would be closed after a restart.
+        if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil {
         Button("Speicherordner wählen …") {
           let panel = NSOpenPanel()
           panel.canChooseFiles = false
@@ -33,6 +51,7 @@ struct StorageSettings: View {
             "Inkadium erstellt hier einen neuen Unterordner „Inkadium-Bibliothek“. Bestehende Daten bleiben unverändert."
           if panel.runModal() == .OK, let parent = panel.url { m.relocate(to: parent) }
         }.buttonStyle(.borderedProminent).disabled(m.copying || m.damaged || m.recording)
+        }
       }
       HStack {
         Button("Alle Notizbücher sichern …") { m.backup() }

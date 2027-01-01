@@ -17,12 +17,24 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await admin.fill("login", { login: "admin", password });
   for (const [login, name, role] of [["lehrer", "Frau Beispiel", "teacher"], ["zweit", "Herr Probe", "teacher"], ["anna", "Anna Muster", "student"], ["ben", "Ben Muster", "student"], ["cora", "Cora Muster", "student"]])
     await admin.call("createUser", { login, name, role, password });
+  // The page of the account, opened from an app, offers nothing for sale.
+  const made = await admin.call("operatorCreate", { kind: "private", name: "Kim", login: "kim@example.org" });
+  const kim = await person("kim");
+  await kim.open();
+  await kim.call("login", made);
+  await kim.call("password", { current: made.password, password });
+  for (const [path, offer] of [["konto", true], ["konto?app", false], ["konto", false]]) {
+    await kim.open(path);
+    await kim.see("Konto löschen");
+    assert.equal((await kim.text()).includes("Tarife"), offer, path);
+  }
   const users = (await admin.call("users")).users;
   const id = (login) => users.find((u) => u.login === login).id;
 
   const teacher = await enter("lehrer");
   const { id: course } = await teacher.call("createCourse", { title: "Chemie 9b" });
-  await teacher.call("member", { course, users: ["anna", "ben", "cora"].map(id), add: true });
+  // Assigned by the administration, so the teacher may give out a new password later.
+  await admin.call("member", { course, users: ["anna", "ben", "cora"].map(id), add: true });
   const section = (await teacher.call("createNode", { course, area: "library", kind: "section", title: "Säuren" })).id;
   const task = async (title, count = 1) =>
     (await teacher.call("createNode", { course, area: "library", parent: section, kind: "page", title, pages: Array.from({ length: count }, () => ({ title, body: "Bearbeite die Aufgabe." })) })).id;
@@ -51,6 +63,14 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   };
   const fits = async (p) => assert.ok(await p.js("document.documentElement.scrollWidth<=innerWidth"), "Nichts ragt über den Rand");
 
+  // Folding everything at once.
+  const unfolded = `document.querySelectorAll('aside .fold[aria-expanded=true]').length`;
+  await teacher.open("#" + course);
+  await teacher.press("Alle ausklappen", "aside");
+  assert.ok((await teacher.js(unfolded)) > 3);
+  assert.equal(await teacher.js(`document.querySelectorAll('aside .fold[aria-expanded=false]').length`), 0);
+  await teacher.press("Alle einklappen", "aside");
+  assert.equal(await teacher.js(unfolded), 0);
   // Distribute with a due date; 23:59 is preset.
   await teacher.open("#" + course + "/" + acid);
   await teacher.press("Verteilen …");

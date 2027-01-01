@@ -87,18 +87,31 @@ extension Board {
       }
     }
   }
-  func finishRecording() {
-    guard let rec = recorder else { return }
+  // False: the recording is there, but could not be saved with its page.
+  @discardableResult func finishRecording() -> Bool {
+    guard let rec = recorder else { return false }
     rec.stop()
     recording = false
     recorder = nil
-    if let i = lib.pages.firstIndex(where: { $0.id == recPage }) { go(i) }
-    insert(
-      Item(
-        kind: .audio, box: CGRect(x: middle.x - 144, y: middle.y - 28, width: 288, height: 56),
-        value: "Aufnahme " + Date.now.formatted(date: .numeric, time: .shortened),
-        asset: rec.url.lastPathComponent))
+    let item = Item(
+      kind: .audio, box: CGRect(x: middle.x - 144, y: middle.y - 28, width: 288, height: 56),
+      value: "Aufnahme " + Date.now.formatted(date: .numeric, time: .shortened),
+      asset: rec.url.lastPathComponent)
+    keep(item)
     save()
+    return status == "Gesichert" && (lib.pages + (lib.trash ?? [])).contains { $0.items.contains { $0.asset == item.asset } }
+  }
+  // A page deleted meanwhile keeps its recording in the archive. It must not land in another notebook.
+  func keep(_ recording: Item) {
+    if let i = lib.pages.firstIndex(where: { $0.id == recPage }) {
+      go(i)
+    } else if let i = lib.trash?.firstIndex(where: { $0.id == recPage }) {
+      lib.trash![i].items.append(recording)
+      changed()
+      notice = "Die Aufnahme liegt bei ihrer gelöschten Seite im Archiv"
+      return
+    }
+    insert(recording)
   }
   func snapshot() {
     var s = page

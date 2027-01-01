@@ -102,6 +102,9 @@ test("Einrichtungen sehen und ändern nichts voneinander", async (t) => {
   await teacher("distribute", { id: page, all: true });
   const work = (await pupil("course", { course })).nodes.find((n) => n.owner && n.kind === "page").id;
   const { id: group } = await teacher("saveGroup", { course, title: "G", members: [pupil.user.id] });
+  await pupil("report", { id: page, reason: " " }, 400);
+  await pupil("report", { id: page, reason: "Beleidigung" });
+  assert.equal(w.sql("select detail from audit where action='Inhalt gemeldet'")[0].detail, `Seite ${page} · Beleidigung`);
   await teacher("deleteNode", { id: page });
 
   assert.deepEqual((await b("users")).users.map((u) => u.login).sort(), ["anna@bbb", "lehrer@bbb", "leitung@bbb"]);
@@ -113,6 +116,7 @@ test("Einrichtungen sehen und ändern nichts voneinander", async (t) => {
     const no = (op, data = {}) => c(op, { course, id: page, ...data }, 403);
     for (const op of ["course", "find", "page", "putPage", "createNode", "renameNode", "moveNode", "deleteNode", "restoreNode", "distribute", "standards", "renameCourse", "copyCourse", "code", "setCode", "endCode", "setDue"])
       await no(op, op === "createNode" ? { kind: "folder", title: "X", area: "library" } : { title: "X" });
+    await no("report", { reason: "X" });
     for (const op of ["page", "save", "withdraw", "review", "correct", "setDue"]) await no(op, { id: work });
     await no("archiveCourse", { archived: true });
     await no("saveGroup", { title: "X", members: [] });

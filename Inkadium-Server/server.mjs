@@ -16,7 +16,7 @@ import { notebook } from "./notebook.mjs";
 import { books } from "./sync.mjs";
 import { web } from "./web.mjs";
 import { codes } from "./codes.mjs";
-import { loginName, orgs, startPassword } from "./orgs.mjs";
+import { isMail, loginName, orgs, startPassword } from "./orgs.mjs";
 import { licenses } from "./licenses.mjs";
 import { mail } from "./mail.mjs";
 import { legal } from "./legal.mjs";
@@ -103,7 +103,7 @@ export async function app({
   }
   const org = orgs({ db, get, run, atomic, directory });
   const license = licenses({ db, get, run, quota });
-  const course = notebook({ db, get, all, run, atomic, directory, license });
+  const course = notebook({ db, get, all, run, atomic, directory, license, media: () => sync });
   const code = codes({ db, get, all, run, atomic, license });
   course.codes(code.ops);
   const sync = books({ db, get, all, run, atomic, directory, license });
@@ -125,7 +125,9 @@ export async function app({
   const dummy = await hash(randomBytes(24).toString("hex"));
   const attempts = new Map();
   const resets = limiter(),
-    failures = limiter();
+    reports = limiter(),
+    failures = limiter(),
+    changes = limiter();
   let hashing = 0;
   const queue = [];
   // A class signs in at the same moment. Everybody gets a turn, three at a time.
@@ -170,8 +172,32 @@ export async function app({
   const pay = billing({ db, get, run, atomic, org, license, ...stripe, base, fetch: remote });
   const law = legal({ org, payment: pay.on });
   const accounts = signup({
-    db, get, all, run, atomic, directory, hash, valid, guarded, digest, signOut, org, license, billing: pay, post, law, base,
+    db, get, all, run, atomic, directory, hash, valid, guarded, digest, signOut, org, license, billing: pay, post, law, base, give: sync.give,
   });
+  // The school and the operator get to know objectionable content and can lock accounts.
+  function reported({ school, title, place, target, actor = "Gast", who, reason }) {
+    org.note(actor, "Inhalt gemeldet", target, `${place} · ${reason}`);
+    if (!post.ready()) return;
+    for (const u of all("select login from accounts where disabled=0 and (operator=1 or (role='admin' and org=?))", school))
+      if (isMail(u.login))
+        post.send({
+          to: u.login, subject: "Inkadium: Inhalt gemeldet",
+          text: `${who} hat einen Inhalt gemeldet.\n\nSeite: ${title} (${place})\nGrund: ${reason}\n\nBitte innerhalb von 24 Stunden prüfen. Konten lassen sich in der Verwaltung sperren.\n`,
+        }).catch(() => {});
+  }
+  const schoolOf = (id) => get("select p.org from courses c join people p on p.user=c.owner where c.id=?", id)?.org ?? null;
+  const visitors = {
+    // For everybody who reads with a code or a password, without an account.
+    guestReport(a, req) {
+      const reason = str(a.reason, 500), found = a.code ? code.seen(a, req) : pages.seen(a, req);
+      reports("gast " + visitor(req), 10);
+      reported({
+        school: found.course ? schoolOf(found.course) : found.school, title: found.title, place: "Seite " + a.id,
+        target: found.course ?? found.owner, who: a.code ? "Ein Gast mit Code" : "Ein Gast mit Passwort", reason,
+      });
+      return {};
+    },
+  };
   const saver = daily({ directory });
   if (copies) saver.start();
   const operation = operator({ get, all, run, atomic, hash, guarded, signOut, org, license, billing: pay, post, law, accounts, saver });
@@ -201,13 +227,10 @@ export async function app({
     ]);
     return profile(u);
   }
+  const account = (key) =>
+    get("select u.* from accounts u join sessions t on t.user=u.id where t.key=? and expires>? and disabled=0", key, now());
   function signedIn(req) {
-    const key = token(req, "nw");
-    const me = get(
-      "select u.* from accounts u join sessions t on t.user=u.id where t.key=? and expires>? and disabled=0",
-      key,
-      now(),
-    );
+    const key = token(req, "nw"), me = account(key);
     requireValue(me, "Bitte erneut anmelden.", 401);
     return { me, key };
   }
@@ -264,9 +287,9 @@ export async function app({
     if (op === "resume") {
       const user = sync.tokens.use(a.token);
       requireValue(user, "Bitte erneut anmelden.", 401);
-      return session(user, res);
+      return { ...session(user, res), device: user.token };
     }
-    const open = { ...pages.open, ...code.open, ...accounts.open };
+    const open = { ...pages.open, ...code.open, ...accounts.open, ...visitors };
     if (typeof op === "string" && Object.hasOwn(open, op)) return open[op](a, req, res);
     const { me, key } = signedIn(req);
     if (op === "logout") {
@@ -279,6 +302,7 @@ export async function app({
     }
     if (op === "me") return profile(me);
     if (op === "password") {
+      const back = changes(me.id, 10);
       requireValue(
         await guarded(() => valid(a.current, me.pass)),
         "Das aktuelle Passwort stimmt nicht.",
@@ -298,6 +322,7 @@ export async function app({
           me.pass,
         ).changes,
       );
+      back();
       signOut(me.id);
       accounts.passwordChanged(me.login);
       return session({ ...me, reset: 0 }, res);
@@ -305,6 +330,13 @@ export async function app({
     requireValue(!me.reset, "Zuerst Startpasswort ändern.");
     const admin = me.role === "admin",
       staff = me.role !== "student";
+    // Existing accounts a teacher took into a course are noted. Their password is up to the administration,
+    // or every teacher could open every account of the school. Entries from before this rule do not count.
+    const enrol = (course, id, existing = true) => {
+      const added = run("insert or ignore into members values(?,?)", course, id).changes;
+      if (admin) run("delete from members_fetched where course=? and user=?", course, id);
+      else if (added && existing) run("insert into members_fetched values(?,?)", course, id);
+    };
     if (op === "users") {
       requireValue(staff && me.org);
       return {
@@ -345,9 +377,9 @@ export async function app({
         class: str(p.class ?? "", 20, true).trim(),
       }));
       const setClass = (id, name) => run("insert or replace into user_class values(?,?)", id, name);
-      const join = (id) => {
+      const join = (id, existing) => {
         if (!a.course) return;
-        run("insert or ignore into members values(?,?)", a.course, id);
+        enrol(a.course, id, existing);
         prepareBook(a.course, id);
       };
       // Somebody with this name is not created twice, unless asked for.
@@ -391,7 +423,7 @@ export async function app({
             for (let i = 2; get("select 1 from users where login=?", login); i++) login = base + i + suffix;
             const id = org.addAccount({ login, name: p.name, role: "student", pass, org: me.org });
             if (p.class) setClass(id, p.class);
-            join(id);
+            join(id, false);
             return { ...p, login, password };
           });
         }
@@ -444,7 +476,7 @@ export async function app({
           ...(staff ? [] : [me.id]),
         ).map((x) => [x.course, x.n]),
       );
-      return { api: 2, courses: list.map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })) };
+      return { api: 2, sources: true, courses: list.map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })) };
     }
     if (op === "createCourse") {
       requireValue(staff);
@@ -463,7 +495,17 @@ export async function app({
       const duties = operation(me);
       if (Object.hasOwn(duties, op)) return duties[op](a);
     }
-    const { ops, manage, prepareBook } = course(me);
+    const { ops, manage, prepareBook, read } = course(me);
+    // Objectionable content in a course. The school and the operator get to know it and can lock accounts.
+    if (op === "report") {
+      const n = read(a.id), reason = str(a.reason, 500);
+      reports(me.id, 10);
+      reported({
+        school: schoolOf(n.course), title: n.title, place: "Seite " + n.id, target: n.owner ?? n.course,
+        actor: me.id, who: `${me.name} (${me.login})`, reason,
+      });
+      return {};
+    }
     if (op === "member") {
       const c = get("select * from courses where id=?", a.course);
       // One person or many, all or nobody.
@@ -475,14 +517,10 @@ export async function app({
           requireValue(
             target && target.id !== c.owner && (target.role === "student" || (admin && target.role === "teacher")),
           );
-          run(
-            a.add
-              ? "insert or ignore into members values(?,?)"
-              : "delete from members where course=? and user=?",
-            c.id,
-            target.id,
-          );
-          if (a.add) prepareBook(c.id, target.id);
+          if (a.add) {
+            enrol(c.id, target.id);
+            prepareBook(c.id, target.id);
+          } else run("delete from members where course=? and user=?", c.id, target.id);
         }
       });
       return {};
@@ -504,6 +542,10 @@ export async function app({
             me.org,
           );
         requireValue(u);
+        requireValue(
+          admin || !get("select 1 from members_fetched where course=? and user=?", a.course, u.id),
+          "Dieses Konto hat eine Lehrkraft in den Kurs geholt. Ein neues Passwort vergibt hier nur die Administration.",
+        );
         return u;
       };
       target();
@@ -546,14 +588,16 @@ export async function app({
       serve("/app/" + file, "public/app/" + file);
       if (file === "index.html") serve("/app/", "public/app/index.html");
     }
-  async function bodyOf(req, most) {
+  // Without an account only a short text is kept. The rest is read and dropped, so that the answer arrives.
+  async function bodyOf(req, most, kept = most) {
     const chunks = [];
     let length = 0;
     for await (const chunk of req) {
       length += chunk.length;
       requireValue(length <= most, `Maximal ${most / 1024 / 1024} MB je Vorgang.`, 413);
-      chunks.push(chunk);
+      if (length <= kept) chunks.push(chunk);
     }
+    requireValue(length <= kept, "Bitte erneut anmelden.", 401);
     return Buffer.concat(chunks);
   }
   const srv = createServer(async (req, res) => {
@@ -562,6 +606,7 @@ export async function app({
       "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; worker-src 'self' blob:; media-src 'self' blob:",
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
+    if (!local) res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -621,9 +666,10 @@ export async function app({
         const { me } = signedIn(req);
         requireValue(!me.reset, "Zuerst Startpasswort ändern.");
         if (req.method === "POST") return reply(200, await sync.upload(me, req, url));
-        return await sync.download(me.id, url.searchParams.get("hash"), res);
+        const hash = url.searchParams.get("hash"), node = url.searchParams.get("node");
+        return await sync.download(node ? course(me).holder(node, hash) : me.id, hash, res);
       }
-      const data = JSON.parse((await bodyOf(req, 32 * 1024 * 1024)).toString());
+      const data = JSON.parse((await bodyOf(req, 32 * 1024 * 1024, account(token(req, "nw")) ? undefined : 256 * 1024)).toString());
       reply(200, await route(data, req, res));
     } catch (e) {
       // The connection broke or a file ended early. There is no answer to give any more.

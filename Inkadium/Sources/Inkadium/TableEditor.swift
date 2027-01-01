@@ -12,10 +12,12 @@ struct GridTools: View {
       let b = !s.current[keyPath: key]
       s.modify { $0[keyPath: key] = b }
     } label: {
-      Image(systemName: symbol).frame(width: 20, height: 20).background(
+      Image(systemName: symbol).frame(width: 28, height: 28).background(
         s.current[keyPath: key] ? teal.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 4)
-      )
+      ).overlay { if s.current[keyPath: key] { RoundedRectangle(cornerRadius: 4).strokeBorder(teal) } }
+        .contentShape(Rectangle())
     }.buttonStyle(.plain).help(help).accessibilityLabel(help)
+      .accessibilityAddTraits(s.current[keyPath: key] ? .isSelected : [])
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {

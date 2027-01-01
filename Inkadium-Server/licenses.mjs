@@ -48,7 +48,15 @@ export function licenses({ db, get, run, quota = 5120 }) {
     };
   }
   // Text and media of one account in bytes.
-  const text = (owner) => get("select coalesce(sum(octet_length(body)),0) as n from sync_entries where owner=?", owner).n;
+  const text = (owner) =>
+    get(
+      `select (select coalesce(sum(octet_length(body)),0) from sync_entries where owner=?1)
+       +(select coalesce(sum(octet_length(body)),0) from page_own where user=?1)
+       +(select coalesce(sum(octet_length(s.body)),0) from page_sources s join nodes n on n.id=s.node
+         join courses c on c.id=n.course where c.owner=?1)
+       +(select coalesce(sum(octet_length(l.content)),0) from nodes n join leaves l on l.node=n.id where n.owner=?1) as n`,
+      owner,
+    ).n;
   const media = (owner) => get("select coalesce(sum(size),0) as n from sync_blobs where owner=?", owner).n;
   // Notebooks in the archive do not count.
   // shortcut: restoring archived ones can exceed the limit, check in push once somebody uses it to get around a plan
@@ -77,8 +85,9 @@ export function licenses({ db, get, run, quota = 5120 }) {
     if (t.seats !== null && seats(u.org) + count > t.seats)
       refuse("seats", t.state === "ended" ? "Die Lizenz ist abgelaufen. Neue Konten sind nicht möglich." : `Die Lizenz umfasst ${t.seats} Konten. Die freien Plätze reichen nicht.`);
   }
+  const needText = (u) => void (u && text(u.id) > terms(u).storage && full());
   const full = () => refuse("storage", "Dein Speicherplatz auf dem Server ist voll.");
   const grant = (holder, plan, { state = "active", until = 0, seats = null } = {}) =>
     run("insert or replace into licenses(holder,plan,state,until,seats) values(?,?,?,?,?)", holder, plan, state, until, seats);
-  return { holder, stored, terms, text, media, seats, entitled, has, need, needBook, needSeats, full, grant };
+  return { holder, stored, terms, text, media, seats, entitled, has, need, needBook, needSeats, needText, full, grant };
 }

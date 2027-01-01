@@ -382,6 +382,15 @@ extension Board {
     if moveCourse(id, to: parent, before: sibling) { return true }
     // Leaving a synchronised notebook means disappearing from the other devices.
     let o = outline
+    if !confirmed, let from = o.shelf(o.nodes[id] == nil ? lib.pages.first { $0.id == id }?.node : id), let to = o.shelf(parent),
+      let account = lib.sync?[to.id.uuidString]?.account, let owner = lib.owner(from.id), owner != account
+    {
+      question = Question(
+        title: "„\(to.title)“ wird mit einem anderen Konto abgeglichen. „\(title(of: id) ?? "")“ liegt danach auch dort.",
+        button: "Trotzdem verschieben",
+        action: { [weak self] in self?.move(id, to: parent, before: sibling, under: page, confirmed: true) })
+      return true
+    }
     if !confirmed, let from = o.shelf(o.nodes[id] == nil ? lib.pages.first { $0.id == id }?.node : id),
       from.id != id, lib.sync?[from.id.uuidString] != nil, case let to = o.shelf(parent), to?.id != from.id,
       to.map({ lib.sync?[$0.id.uuidString] == nil }) != false
@@ -451,8 +460,36 @@ extension Board {
   func fold(_ id: UUID) {
     if collapsed.remove(id.uuidString) == nil { collapsed.insert(id.uuidString) }
   }
+  // Everything inside a notebook that can be folded: sections, folders, notebooks and pages with subpages.
+  func foldables(_ root: UUID) -> Set<String> {
+    let o = outline
+    return Set(o.branch(root).filter { $0.id != root }.map(\.tag))
+      .union(o.treePages(root).map { lib.pages[$0].id }.filter { o.subpages[$0]?.isEmpty == false }.map(\.uuidString))
+  }
+  // Folders of the list of notebooks. Those inside a notebook belong to its pages.
+  var folders: Set<String> {
+    let o = outline
+    return Set((lib.nodes ?? []).filter { n in
+      n.kind == .folder && !o.chain(n.id).contains { $0.kind == .book }
+        && (o.children[n.id] ?? []).contains { $0.kind != .section }
+    }.map(\.tag))
+  }
+  func foldAll(_ keys: Set<String>, _ close: Bool) {
+    if close { collapsed.formUnion(keys) } else { collapsed.subtract(keys) }
+  }
   func unfold(_ s: Sheet) {
     for id in [s.id] + outline.above(s.id) { collapsed.remove(id.uuidString) }
+  }
+  func canShift(_ id: UUID, _ amount: Int) -> Bool {
+    guard let n = outline.nodes[id], let list = outline.children[n.parent],
+      let i = list.firstIndex(where: { $0.id == id })
+    else { return false }
+    return list.indices.contains(i + amount) && (n.course?.area == nil || canMove(id, to: n.parent))
+  }
+  func canShift(_ s: Sheet, _ amount: Int) -> Bool {
+    if s.course != nil && !canMove(s.id, to: s.node) { return false }
+    let list = siblings(s)
+    return list.firstIndex { lib.pages[$0].id == s.id }.map { list.indices.contains($0 + amount) } ?? false
   }
   func shiftNode(_ id: UUID, _ amount: Int) {
     guard let n = outline.nodes[id], let list = outline.children[n.parent],
@@ -614,7 +651,10 @@ extension Board {
   }
   // Opens a page, or the last used page inside a node.
   @discardableResult func open(_ id: UUID) -> Bool {
-    if let i = lib.pages.firstIndex(where: { $0.id == id }) {
+    // Two accounts of one course share the ids. The signed-in one comes first.
+    if let i = lib.pages.firstIndex(where: { $0.id == id && $0.course != nil && $0.course?.tag.account == account })
+      ?? lib.pages.firstIndex(where: { $0.id == id })
+    {
       go(i)
       return true
     }

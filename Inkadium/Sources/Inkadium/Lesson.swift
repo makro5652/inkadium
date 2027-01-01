@@ -69,6 +69,10 @@ extension Board {
       self.error = error.localizedDescription
     }
   }
+  func canStep(_ d: Int) -> Bool {
+    let indices = treePages(page.book)
+    return indices.firstIndex(of: current).map { indices.indices.contains($0 + d) } ?? false
+  }
   func neighbor(_ d: Int) {
     let indices = treePages(page.book)
     if let p = indices.firstIndex(of: current), indices.indices.contains(p + d) {

@@ -154,6 +154,7 @@ struct BrushStudio: View {
         Text("Einstellungen").tag(true)
       }.pickerStyle(.segmented).labelsHidden()
       ScrollView {
+        VStack(spacing: 8) {
         if !edit {
           Picker("Gruppe", selection: $category) {
             Text("Malen").tag(0)
@@ -251,6 +252,7 @@ struct BrushStudio: View {
           }
         } else {
           Button("Studiopinsel wählen") { edit = false }
+        }
         }
       }
       Divider()

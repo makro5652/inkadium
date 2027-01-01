@@ -3,11 +3,12 @@ options:
   bundleIdPrefix: de.tafelwerk
   deploymentTarget:
     iOS: "17.0"
+    macOS: "14.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.9.0"
-    CURRENT_PROJECT_VERSION: "49"
+    MARKETING_VERSION: "1.9.2"
+    CURRENT_PROJECT_VERSION: "54"
     TARGETED_DEVICE_FAMILY: "2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "${INKADIUM_TEAM}"
@@ -23,6 +24,8 @@ targets:
       - path: Tiles.swift
       - path: App.swift
       - path: Assets.xcassets
+      - path: ../PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: ../Aqua
         type: folder
         buildPhase: resources
@@ -36,6 +39,7 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Inkadium
+        LSApplicationCategoryType: public.app-category.productivity
         CFBundleDevelopmentRegion: de
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -76,6 +80,33 @@ targets:
         # types of the shared views needs more than 1 MB and crashed at launch.
         OTHER_LDFLAGS: "-Wl,-stack_size,0x1000000"
         ENABLE_DEBUG_DYLIB: NO  # Only a main executable accepts a stack size.
+  # Only for the App Store, with sandbox. ../build.command makes the app for this Mac.
+  InkadiumMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: ../Sources/Inkadium
+      - path: ../Icon.icns
+      - path: ../PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: ../AppStore/container-migration.plist
+        buildPhase: resources
+      - path: ../Aqua
+        type: folder
+        buildPhase: resources
+      - path: ../Beigaben
+        type: folder
+        buildPhase: resources
+      - path: ../../Testmaterial
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.tafelwerk.editor
+        PRODUCT_NAME: Inkadium
+        INFOPLIST_FILE: ../Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../AppStore/Inkadium.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
   InkadiumPadTests:
     type: bundle.unit-test
     platform: iOS
@@ -107,3 +138,7 @@ schemes:
         InkadiumPadUITests: [test]
     test:
       targets: [InkadiumPadTests, InkadiumPadUITests]
+  InkadiumMac:
+    build:
+      targets:
+        InkadiumMac: all

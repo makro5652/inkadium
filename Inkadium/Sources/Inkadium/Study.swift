@@ -45,9 +45,21 @@ struct PlayerSurface: NSViewRepresentable {
 struct PlayerSheet: View {
   let clip: Clip
   @Environment(\.dismiss) var dismiss
+  @State private var allowed = false
   var body: some View {
     VStack {
-      PlayerSurface(clip: clip).frame(width: 768, height: 432)
+      // Nothing reaches Google before the person agrees.
+      if allowed {
+        PlayerSurface(clip: clip).frame(maxWidth: 768).aspectRatio(16 / 9, contentMode: .fit)
+      } else {
+        VStack(spacing: 14) {
+          Image(systemName: "play.rectangle").font(.largeTitle).foregroundStyle(teal).accessibilityHidden(true)
+          Text("Video von YouTube laden?").font(.title3.bold())
+          Text("Dabei werden deine IP-Adresse und Angaben zum Gerät an Google übertragen. Inkadium gibt sonst nichts weiter.")
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+          Button("Video laden") { allowed = true }.buttonStyle(.borderedProminent)
+        }.padding(24).frame(maxWidth: 768, minHeight: 300)
+      }
       HStack {
         Button("Im Browser öffnen") { NSWorkspace.shared.open(clip.url) }
         Spacer()

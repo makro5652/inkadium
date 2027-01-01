@@ -182,14 +182,15 @@ extension School {
     for s in l.pages where s.course?.tag.course == id && s.course?.tag.account == account || originals.contains(s.id) {
       local[s.id] = s
     }
-    l.pages.removeAll { local[$0.id] != nil }
+    // Another account on this device may have the same pages and sections.
+    l.pages.removeAll { local[$0.id] != nil && ($0.course == nil || $0.course?.tag.account == account) }
     var pages = [Sheet]()
     for r in rows where r.text("kind") == "page" {
       guard let pid = UUID(uuidString: r.text("id")), places.contains(parent(r)) else { continue }
       var s: Sheet
       if let known = local.removeValue(forKey: pid) {
         s = known
-      } else if let i = l.trash?.firstIndex(where: { $0.id == pid && $0.course != nil }) {
+      } else if let i = l.trash?.firstIndex(where: { $0.id == pid && $0.course?.tag.account == account }) {
         s = l.trash!.remove(at: i)
       } else {
         s = Sheet(id: pid, name: r.text("title"), paper: .portrait, grid: .plain)
@@ -203,12 +204,13 @@ extension School {
         c.rev = rev
       }
       if c.original && staff && c.rev != rev {
-        // Somebody continued from another copy of this library.
-        keepCopy(&l, s, id)
+        // Somebody went on with the page. Nothing of this device gets lost, and load fetches the new one.
+        if c.seeded != true || dirty(board, s) { keepCopy(&l, s, id) }
         c.original = false
         c.loaded = nil
       }
       c.rev = rev
+      c.seeded = r["editable"] as? Bool
       c.version = version
       c.state = r["state"] as? String
       c.correction = r["correction"] as? Int ?? 0
@@ -234,7 +236,7 @@ extension School {
       l.trash = (l.trash ?? []) + [s]
     }
     l.pages += pages
-    l.nodes = (l.nodes ?? []).filter { !old.contains($0.id) || $0.id == top.id }
+    l.nodes = (l.nodes ?? []).filter { !old.contains($0.id) || $0.course.map { $0.account != account } == true || $0.id == top.id }
     if let i = l.nodes?.firstIndex(where: { $0.id == top.id }) { l.nodes![i].course = tag(nil) }
     l.nodes! += nodes
     // Private things directly inside the notebook move to a private book.
@@ -281,13 +283,19 @@ extension School {
   // Fetches the content of a page if this device shows an older one.
   func outdated(_ s: Sheet) -> Bool {
     guard let c = s.course, c.tag.account == account, !(c.original && c.tag.staff) else { return false }
+    if c.template, c.seeded == true, unreadable[s.id] != c.rev { return true }
     return c.loaded != c.version || c.loadedCorrection != c.correction || c.shown != c.rev
   }
   func load(_ board: Board, _ id: UUID) async throws {
     // Archived courses keep their pages as they are on this device.
-    guard board.lib.pages.contains(where: { $0.id == id && outdated($0) && active($0.course!.tag.course) }) else { return }
+    guard spot(board, id).map({ board.lib.pages[$0] }).map({ outdated($0) && active($0.course!.tag.course) }) == true else { return }
+    if let c = spot(board, id).flatMap({ board.lib.pages[$0].course }), c.template, c.seeded == true,
+      unreadable[id] != c.rev
+    {
+      if try await loadSource(board, id) { return }
+    }
     let data = try await call("page", ["id": id.uuidString.lowercased()])
-    guard !board.editingInline, let i = board.lib.pages.firstIndex(where: { $0.id == id }),
+    guard !board.editingInline, let i = spot(board, id),
       var c = board.lib.pages[i].course, let info = data["page"] as? JSON
     else { return }
     var s = board.lib.pages[i]
@@ -336,7 +344,7 @@ extension School {
       let value = try board.courseSignature(s)
       s.course?.signature = value
     }
-    guard let j = l.pages.firstIndex(where: { $0.id == id }) else { return }
+    guard let j = l.pages.firstIndex(where: { $0.id == id && $0.course?.tag.account == account }) else { return }
     l.pages[j] = s
     // Older steps would bring back a replaced background.
     if !same {
@@ -435,7 +443,7 @@ extension School {
 
   private func remote(_ id: UUID) -> String { id.uuidString.lowercased() }
   func push(_ board: Board, force: Bool = false) async throws {
-    if force { refused = [:] }
+    if force { (refused, unseeded, unreadable) = ([:], [:], [:]) }
     let active = Set(courses.map { $0.text("id") })
     func mine(_ t: CourseTag?) -> Bool {
       t.map { $0.account == account && active.contains($0.course) } ?? false
@@ -489,10 +497,16 @@ extension School {
         problem = error
       }
     }
+    // A few at a time, so nothing else has to wait long.
+    for s in board.lib.pages.filter({ mine($0.course?.tag) && $0.course?.unsent == true && unseeded[$0.id] == nil && !dirty(board, $0) })
+      .prefix(force ? .max : 5)
+    {
+      do { try await seed(board, s) } catch let e as SchoolError where e.status == 409 { continue }
+    }
     if let problem { throw problem }
   }
   private func push(_ board: Board, _ id: UUID, force: Bool, _ mine: (CourseTag?) -> Bool) async throws {
-    guard let s = board.lib.pages.first(where: { $0.id == id }) else { return }
+    guard let s = spot(board, id).map({ board.lib.pages[$0] }) else { return }
     if s.course == nil {
       guard let parent = s.node, var t = board.lib.nodes?.first(where: { $0.id == parent })?.course,
         mine(t), t.writable
@@ -507,8 +521,10 @@ extension School {
         args["pages"] = sheets(s, pictures, images: true)
         args["links"] = board.courseLinks(s)
       }
-      let response: JSON
-      do { response = try await call("createNode", args) } catch let e as SchoolError where e.status == 409 {
+      let response: JSON, seeded: Bool
+      do {
+        (response, seeded) = t.staff ? try await send("createNode", args, board, s) : (try await call("createNode", args), false)
+      } catch let e as SchoolError where e.status == 409 {
         // Only a page that really is unknown gets a new id.
         if board.lib.pages.contains(where: { $0.id == id && $0.course == nil }) {
           board.lib.renumber(id, UUID())
@@ -516,17 +532,21 @@ extension School {
         return
       }
       var c = CoursePage(tag: t, rev: response["rev"] as? Int ?? 0, title: title(s), original: true, loaded: 0)
+      if t.staff && sources { c.seeded = seeded }
       if !t.staff { c.state = "open" }
       var sent = s
       sent.course = c
       c.signature = t.staff ? signature(board, sent) : nil
-      guard let i = board.lib.pages.firstIndex(where: { $0.id == id }) else { return }
+      guard let i = spot(board, id) else { return }
       board.lib.pages[i].course = c
       board.changed()
       if !t.staff { try await push(board, id, force: true, mine) }
       return
     }
-    guard let c = s.course, mine(c.tag), c.editable, dirty(board, s) else { return }
+    guard let c = s.course, mine(c.tag), c.editable else { return }
+    let again = board.recorder == nil && late.contains(id)
+    guard again || dirty(board, s) else { return }
+
     // Wait for a pause in writing, sending takes a moment on full pages.
     if !force && id == board.page.id {
       let value = signature(board, s)
@@ -536,6 +556,7 @@ extension School {
       }
     }
     let done: JSON
+    var seeded = c.seeded
     if c.correcting {
       let marks = try board.coursePictures(s, paper: false).map { ["snapshot": $0.image] }
       done = try await call(
@@ -543,17 +564,20 @@ extension School {
         ["id": remote(id), "rev": c.loadedCorrection, "base": c.loaded ?? 0, "content": marks])
     } else if c.tag.staff {
       let pictures = try board.coursePictures(s, paper: true)
-      done = try await call(
+      let sent = try await send(
         "putPage",
         [
           "id": remote(id), "rev": c.rev, "title": title(s),
           "pages": sheets(s, pictures, images: true), "links": board.courseLinks(s),
-        ])
+        ], board, s)
+      done = sent.answer
+      if sources { seeded = sent.seeded }
     } else {
       done = try await send(board, s, submit: false)
     }
+    if again { late.remove(id) }
     let value = signature(board, s)
-    guard let i = board.lib.pages.firstIndex(where: { $0.id == id }) else { return }
+    guard let i = spot(board, id) else { return }
     board.lib.pages[i].course?.signature = value
     if c.correcting {
       board.lib.pages[i].course?.loadedCorrection = done["rev"] as? Int ?? 0
@@ -562,7 +586,10 @@ extension School {
       let rev = done["rev"] as? Int ?? c.rev
       board.lib.pages[i].course?.rev = rev
       board.lib.pages[i].course?.shown = rev
-      if c.tag.staff { board.lib.pages[i].course?.title = title(s) }
+      if c.tag.staff {
+        board.lib.pages[i].course?.title = title(s)
+        board.lib.pages[i].course?.seeded = seeded
+      }
       if let v = done["version"] as? Int {
         board.lib.pages[i].course?.version = v
         board.lib.pages[i].course?.loaded = v
@@ -600,6 +627,7 @@ extension School {
 
   func sync(_ board: Board, all: Bool = false) async throws {
     guard !user.isEmpty, !board.damaged, !board.copying, !board.editingInline else { return }
+    board.account = account
     if all { halted = false }
     var problem: Error?
     do { try await push(board, force: all) } catch { problem = error }
@@ -612,6 +640,7 @@ extension School {
     let answer = try await call("courses")
     // Servers before 0.15 describe courses differently. Leave the library alone.
     guard answer["api"] as? Int == 2 else { throw SchoolError(Self.oldServer) }
+    sources = answer["sources"] as? Bool == true
     courses = answer.rows("courses")
     if !courses.contains(where: { $0.text("id") == cid }) { cid = courses.first?.text("id") ?? "" }
     if let board { ensureBooks(board) }
@@ -675,9 +704,10 @@ extension School {
     }
   }
   func submit(_ board: Board) {
+    let id = board.page.id
     act { [self] in
       board.finishInline()
-      guard let s = board.page.course.map({ _ in board.page }), s.course?.editable == true else { return }
+      guard let s = spot(board, id).map({ board.lib.pages[$0] }), s.course?.editable == true else { return }
       let done = try await send(board, s, submit: true)
       let value = signature(board, s)
       if let i = board.lib.pages.firstIndex(where: { $0.id == s.id }) {
@@ -693,17 +723,17 @@ extension School {
     }
   }
   func review(_ board: Board, _ state: String, _ feedback: String, then: @escaping () -> Void = {}) {
+    let id = board.page.id  // Now, not when its turn comes: somebody may turn the page meanwhile.
     act { [self] in
       board.finishInline()
-      let id = board.page.id
       try await push(board, force: true)
-      guard let s = board.lib.pages.first(where: { $0.id == id }), let c = s.course else { return }
+      guard let s = spot(board, id).map({ board.lib.pages[$0] }), let c = s.course else { return }
       guard !dirty(board, s) else {
         throw SchoolError("Die Korrektur ist noch nicht übertragen. Die Striche bleiben auf diesem Gerät, bitte noch einmal versuchen.")
       }
       _ = try await call(
         "review", ["id": remote(id), "rev": c.rev, "state": state, "feedback": feedback])
-      if let i = board.lib.pages.firstIndex(where: { $0.id == id }) {
+      if let i = spot(board, id) {
         board.lib.pages[i].course?.feedback = feedback
       }
       try await sync(board)
@@ -712,9 +742,9 @@ extension School {
   }
   // Takes back a submission that nobody has started to correct.
   func withdraw(_ board: Board) {
+    let id = board.page.id
     act { [self] in
-      let id = board.page.id
-      guard let c = board.page.course else { return }
+      guard let c = spot(board, id).flatMap({ board.lib.pages[$0].course }) else { return }
       _ = try await call("withdraw", ["id": remote(id), "rev": c.rev])
       try await sync(board)
     }

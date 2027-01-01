@@ -102,7 +102,7 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     }
     let shown = m.lib.pages
     let old = window.contentView
-    for design in ["Aqua Modern", "Aqua Klassik", "Revu", "Kompakt"] {
+    for design in ["macOS", "Aqua Modern", "Aqua Klassik", "Revu", "Kompakt"] {
       let short = "Kurs-" + design.replacingOccurrences(of: " ", with: "-")
       for dark in design == "Revu" ? [true] : [false, true] {
         desk(design, dark)
@@ -214,6 +214,11 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     let syncer = BookSyncer()
     syncer.attach(m, member)
     try await picture("Abgleich-Tarif", CGSize(width: 600, height: 560), false, SyncPanel(m: m, school: member, sync: syncer, show: .constant(true), connect: {}))
+    syncer.status = "„8 Biologie“ · Bilder und Dateien · 120 von 300"
+    syncer.progress = 0.4
+    try await picture("Abgleich-Fortschritt", CGSize(width: 560, height: 200), false, SyncState(sync: syncer, waiting: 3).padding())
+    syncer.progress = nil
+    syncer.status = ""
     try await picture("Codes-gesperrt", CGSize(width: 520, height: 420), false, CodeView(m: m, school: member, source: library, done: {}, embedded: true))
     try await picture("Codes-und-Kurs", CGSize(width: 700, height: 520), false,
       VStack(alignment: .leading, spacing: 16) {
@@ -448,9 +453,11 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     try await shot("Text-gedreht-Schreiben")
     m.finishInline()
     // Books and pages push the sheet aside, also in a narrow window, and stay when another page opens.
-    for design in ["Aqua Klassik", "Aqua Modern"] {
+    for design in ["Aqua Klassik", "Aqua Modern", "macOS"] {
       redesign(design, false)
-      for width in [800.0, 1280] {
+      // The system sizes its sidebar smaller without a real window scene. 960 is the smallest window.
+      let least: CGFloat = design == "macOS" ? 150 : 220
+      for width in [design == "macOS" ? 960.0 : 800, 1280] {
         window.setContentSize(NSSize(width: width, height: 860))
         try await wait()
         func left() -> CGFloat { m.canvas!.convert(m.canvas!.bounds, to: nil).minX }
@@ -459,14 +466,21 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
         precondition(left() < 1, "\(design) \(width): ohne Leiste \(left())")
         m.showSide = true
         try await wait()
-        precondition(left() > 220, "\(design) \(width): Leiste liegt über dem Blatt \(left())")
+        precondition(left() > least, "\(design) \(width): Leiste liegt über dem Blatt \(left())")
         m.newPage(.portrait)
         try await wait()
-        precondition(m.showSide && left() > 220, "\(design) \(width): Leiste nach Seitenwechsel")
+        precondition(m.showSide && left() > least, "\(design) \(width): Leiste nach Seitenwechsel")
         m.finishInline()
         try await shot("Seitenleiste-\(design)-\(Int(width))")
       }
     }
+    let book = m.bookNode(m.page.book)!.id
+    for name in ["Säuren", "Basen", "Salze"] { m.newPage(in: m.newNode(.section, name, in: book)!) }
+    m.finishInline()
+    try await shot("Seitenleiste-Abschnitte")
+    m.foldAll(m.foldables(book), true)
+    try await shot("Seitenleiste-eingeklappt")
+    m.foldAll(m.foldables(book), false)
   }
   @MainActor static func run() async throws {
     do {
@@ -570,10 +584,10 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     try await capture("Zeichnen")
     }
 
-    // The layout "Kompakt", light and dark, wide and at the smallest window.
+    // The layouts "Kompakt" and "macOS", light and dark, wide and at the smallest window.
     let pages = m.lib.pages, side = m.showSide
-    for (name, dark) in [("Kompakt-hell", false), ("Kompakt-dunkel", true)] where runs(1) {
-      UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
+    for (name, dark) in [("Kompakt-hell", false), ("Kompakt-dunkel", true), ("macOS-hell", false), ("macOS-dunkel", true)] where runs(1) {
+      UserDefaults.standard.set(String(name.prefix { $0 != "-" }), forKey: "NWDesign")
       UserDefaults.standard.set(true, forKey: "NWKompaktStart")
       window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
       view.rootView = Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light)

@@ -740,6 +740,7 @@ function treeHTML() {
     (staff ? btn("Archiv", "archiveList") : "") +
     (cid
       ? "<hr>" +
+        `<div class="row foldall">${btn("Alle einklappen", "foldAll", "", "small")}${btn("Alle ausklappen", "unfoldAll", "", "small")}</div>` +
         rootHTML("library", areas.library, marked) +
         (staff
           ? rootHTML("prep", areas.prep, marked) +
@@ -1614,6 +1615,13 @@ document.onclick = (e) => {
   if (a === "firstCourse") {
     $(".sidebar").open = true;
     return $('[data-form=createCourse] input').focus();
+  }
+  if (a === "foldAll" || a === "unfoldAll") {
+    const roots = ["library", ...(staff ? ["prep", ...pupils().map((m) => "book:" + m.id)] : ["book:" + user.id])];
+    for (const key of roots) for (const k of [key, ...below(key).filter((n) => n.kind !== "page").map((n) => n.id)]) a === "foldAll" ? open.delete(k) : open.add(k);
+    toggle("library", open.has("library"));
+    drawTree();
+    return $(`[data-do=${a}]`)?.focus();
   }
   if (a === "fold") {
     toggle(id);

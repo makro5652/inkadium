@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // What is drawn of a sheet, independent of the board. The iPad draws it on background threads.
 struct PageScene {
@@ -88,9 +89,29 @@ final class Canvas: NSView {
       get { false }
       set { if newValue { setNeedsLayout() } }
     }
-    // While text or a table is edited, VoiceOver must reach the editor inside the canvas.
-    override var isAccessibilityElement: Bool {
-      get { !m.editingInline }
+    // VoiceOver reads the objects one by one, the sheet itself comes last. While text or a table is
+    // edited it must reach the editor inside the canvas.
+    override var accessibilityElements: [Any]? {
+      get {
+        if m.editingInline { return nil }
+        let list = spoken.map { item -> UIAccessibilityElement in
+          let e = SpokenItem(accessibilityContainer: self)
+          e.accessibilityLabel = item.spokenName
+          e.accessibilityTraits = item.media ? .image : .staticText
+          e.accessibilityFrameInContainerSpace = onScreen(item.bounds)
+          e.pick = { [weak self] in
+            self?.m.selection = [item.id]
+            self?.needsDisplay = true
+          }
+          return e
+        }
+        let sheet = UIAccessibilityElement(accessibilityContainer: self)
+        sheet.accessibilityLabel = "Zeichenfläche"
+        sheet.accessibilityValue = "\(m.page.items.count) Objekte"
+        sheet.accessibilityTraits = .allowsDirectInteraction
+        sheet.accessibilityFrameInContainerSpace = bounds
+        return list + [sheet]
+      }
       set {}
     }
     override var accessibilityValue: String? {
@@ -106,6 +127,32 @@ final class Canvas: NSView {
       shown = bounds.size
       // The on-screen keyboard shrinks the canvas. Keep the edited text above it.
       DispatchQueue.main.async { [weak m] in m?.exposeEditor() }
+    }
+  #endif
+  // Handwriting has no words, its strokes are only counted.
+  var spoken: [Item] {
+    m.page.items.filter {
+      m.page.visible($0) && !(m.privacy && $0.hidden) && !$0.isStroke && $0.kind != .frame && $0.bounds.width > 0
+    }.sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }
+  }
+  private func onScreen(_ r: CGRect) -> CGRect {
+    let (o, u) = (world(.zero), world(CGPoint(x: 1, y: 1)))
+    let (w, h) = (max(0.0001, u.x - o.x), max(0.0001, u.y - o.y))
+    return CGRect(x: (r.minX - o.x) / w, y: (r.minY - o.y) / h, width: r.width / w, height: r.height / h)
+  }
+  #if os(macOS)
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityLabel() -> String? { "Zeichenfläche" }
+    override func accessibilityValue() -> Any? { "\(m.page.items.count) Objekte" }
+    override func accessibilityChildren() -> [Any]? {
+      let list = spoken.map { item -> Any in
+        let inWindow = convert(onScreen(item.bounds), to: nil)
+        return NSAccessibilityElement.element(
+          withRole: item.media ? .image : .staticText, frame: window?.convertToScreen(inWindow) ?? inWindow,
+          label: item.spokenName, parent: self)
+      }
+      return list + (super.accessibilityChildren() ?? [])
     }
   #endif
   override var isFlipped: Bool { true }
@@ -174,7 +221,14 @@ final class Canvas: NSView {
   }
   override func mouseMoved(with e: NSEvent) { hover(world(local(e))) }
   override func mouseExited(with e: NSEvent) { hover(nil) }
-  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    sender.draggingPasteboard.canReadObject(
+      forClasses: [NSURL.self],
+      options: [
+        .urlReadingFileURLsOnly: true,
+        .urlReadingContentsConformToTypes: [UTType.image, .pdf, .audio].map(\.identifier),
+      ]) ? .copy : []
+  }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard
       let urls = sender.draggingPasteboard.readObjects(
@@ -197,6 +251,9 @@ final class Canvas: NSView {
   var backdrop: NSColor {
     let design = UserDefaults.standard.string(forKey: "NWDesign")
     if design == "Revu" { return NSColor(hex: "505052") }
+    #if os(macOS)
+      if design == "macOS" { return .underPageBackgroundColor }
+    #endif
     return .dynamic(light: design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1", dark: "1E2128")
   }
   // Part of the sheet that the view shows.
@@ -943,3 +1000,24 @@ final class Canvas: NSView {
       })
   }
 }
+
+extension Item {
+  var spokenName: String {
+    let words = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    switch kind {
+    case .text: return formula == true ? "Formel " + words : words.isEmpty ? "Leeres Textfeld" : words
+    case .link: return "Link " + (label ?? words)
+    case .image, .pdf, .audio, .file, .table: return words.isEmpty ? kind.rawValue : kind.rawValue + " " + words
+    default: return kind.rawValue
+    }
+  }
+}
+#if !os(macOS)
+  private final class SpokenItem: UIAccessibilityElement {
+    var pick: () -> Void = {}
+    override func accessibilityActivate() -> Bool {
+      pick()
+      return true
+    }
+  }
+#endif

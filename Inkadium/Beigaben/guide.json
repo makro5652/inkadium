@@ -22,7 +22,7 @@
   {
     "group": "Start",
     "title": "Einrichtung und Werkzeuge",
-    "body": "Über die Startseite erreichst du die Einrichtung. Wähle mehrere Tätigkeiten oder stelle alles selbst zusammen. Unter „Anpassen“ kannst du die Zeichenwerkzeuge ziehen, eine Kopie der Leiste benennen und Stift sowie Farben merken. Auf Mac und iPad gilt die Position für das Design Kompakt. In der Befehlssuche bleiben Kurse und Lernkarten erreichbar."
+    "body": "Über die Startseite erreichst du die Einrichtung. Wähle mehrere Tätigkeiten oder stelle alles selbst zusammen. Unter „Anpassen“ kannst du die Zeichenwerkzeuge ziehen, eine Kopie der Leiste benennen und Stift sowie Farben merken. Auf Mac und iPad gilt die Position für die Designs Kompakt und macOS. In der Befehlssuche bleiben Kurse und Lernkarten erreichbar."
   },
   {
     "group": "Start",
@@ -42,7 +42,7 @@
   {
     "group": "Start",
     "title": "Anmelden und Konto",
-    "body": "Melde dich mit dem Schulkonto oder der registrierten E-Mail-Adresse an. Ändere ein Startpasswort nach der ersten Anmeldung. Für Schulkonten setzt die Administration das Passwort zurück. Bei einem eigenen Konto nutze „Passwort vergessen“. Im Browser führt „Zum Schreibheft“ zu deinen eigenen Heften."
+    "body": "Melde dich mit dem Schulkonto oder der registrierten E-Mail-Adresse an. Ändere ein Startpasswort nach der ersten Anmeldung. Für Schulkonten setzt die Administration das Passwort zurück. Bei einem eigenen Konto nutze „Passwort vergessen“. Im Browser führt „Zum Schreibheft“ zu deinen eigenen Heften. Ein eigenes Konto löschst du unter Konto mit „Konto löschen …“. Die Hefte auf deinem Gerät bleiben. Unangemessene Kursinhalte meldest du in der App über das Fähnchen in der Kurszeile."
   },
   {
     "group": "Start",
@@ -52,7 +52,7 @@
   {
     "group": "Start",
     "title": "Design und Werkzeugleiste",
-    "body": "Aqua Modern und Klassik ordnen Werkzeuge oben an. Revu nutzt eine Seitenleiste, Kompakt lässt mehr Platz fürs Blatt. Im kompakten Design öffnest du Ansicht → Werkzeugleiste anpassen. Im Browserheft findest du die Auswahl unter Mehr und bei Aufgaben unter Leiste. Mit Zurücksetzen werden ausgeblendete Werkzeuge wieder sichtbar."
+    "body": "Aqua Modern und Klassik ordnen Werkzeuge oben an. Revu nutzt eine Seitenleiste, Kompakt lässt mehr Platz fürs Blatt. Auf dem Mac ist das Design macOS voreingestellt: Symbolleiste und Seitenspalte wie in Apples Programmen, die Werkzeuge schweben neben dem Blatt. In macOS und Kompakt öffnest du Ansicht → Werkzeugleiste anpassen. Im Browserheft findest du die Auswahl unter Mehr und bei Aufgaben unter Leiste. Mit Zurücksetzen werden ausgeblendete Werkzeuge wieder sichtbar."
   },
   {
     "group": "Zeichnen",
@@ -177,7 +177,7 @@
   {
     "group": "Start",
     "title": "Hefte gliedern, Seiten verschieben und verlinken",
-    "body": "Gliedern in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu. Verschieben per Ziehen oder über Verschieben nach … im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein. Link kopieren im Rechtsklickmenü und auf einer Seite einfügen. Alternativ ⌥⌘K und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben."
+    "body": "Gliedern in der Seitenspalte oder ein Rechtsklick legt Abschnitte, Ordner und Hefte an. Der Name wird direkt in der neuen Zeile getippt: Return übernimmt, Esc oder ein leerer Name bricht ab. Umbenennen geht genauso. Hefte und Ordner lassen sich beliebig ineinander legen, Abschnitte enthalten nur Seiten. Ein Klick klappt einen Eintrag auf oder zu, „Alle einklappen“ über der Liste klappt alles auf einmal zu und danach wieder auf. Verschieben per Ziehen oder über Verschieben nach … im Rechtsklickmenü. Eine Seite auf eine andere ziehen sortiert sie davor ein. Link kopieren im Rechtsklickmenü und auf einer Seite einfügen. Alternativ ⌥⌘K und das Ziel suchen. Ein Doppelklick mit der Auswahl öffnet das Ziel. Links überstehen Umbenennen und Verschieben."
   },
   {
     "group": "Sichern",
@@ -192,7 +192,7 @@
   {
     "group": "Kurse",
     "title": "Zufallswahl und Schuljahreswechsel",
-    "body": "Zufallswahl · Unter Kurs verwalten oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern. Kurs · Unter Kurs verwalten umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. Neues Passwort … neben einem Namen zeigt das Startpasswort einmal."
+    "body": "Zufallswahl · Unter Kurs verwalten oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern. Kursseiten bearbeiten · Alle Lehrkräfte eines Kurses bearbeiten die Seiten der Inhaltsbibliothek und der Vorbereitung auf jedem Mac und iPad. Als privat markierte Objekte und Tonaufnahmen sieht nur das eigene Konto. Ändern zwei Geräte dieselbe Seite gleichzeitig, bleibt der spätere Stand als Kopie im privaten Heft. Kurs · Unter Kurs verwalten umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. Neues Passwort … neben einem Namen zeigt das Startpasswort einmal. Lehrkräfte vergeben es nur für Konten, die sie neu angelegt haben oder die die Administration dem Kurs zugeordnet hat."
   },
   {
     "group": "Einfügen",
@@ -277,6 +277,6 @@
   {
     "group": "Kürzel",
     "title": "Mac · Seiten und Objekte",
-    "body": "⌘N erstellt eine neue Seite, ⌘O lädt ein PDF und ⌘I ein Bild. ⌘E öffnet die PDF-Ausgabe. Mit ⌥⌘ und den Pfeiltasten wechselst du die Seite. ⌘D dupliziert die Auswahl. Mit ⌘C, ⌘X und ⌘V kopierst, verschiebst und platzierst du Objekte. ⇧⌘Z wiederholt den letzten rückgängig gemachten Schritt."
+    "body": "⌘N erstellt eine neue Seite, ⌘O lädt ein PDF und ⇧⌘I ein Bild. ⇧⌘E öffnet die PDF-Ausgabe. Mit ⌥⌘ und den Pfeiltasten wechselst du die Seite. ⌘D dupliziert die Auswahl. Mit ⌘C, ⌘X und ⌘V kopierst, verschiebst und platzierst du Objekte. ⇧⌘Z wiederholt den letzten rückgängig gemachten Schritt."
   }
 ]

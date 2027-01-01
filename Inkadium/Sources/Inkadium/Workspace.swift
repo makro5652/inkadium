@@ -154,8 +154,10 @@ extension Desk {
       ForEach(bar.colors, id: \.self) { hex in
         Button { m.ink.color = hex } label: {
           Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 22, height: 22)
-            .overlay(Circle().stroke(Color.secondary)).padding(5)
-        }.buttonStyle(.plain).help("Stiftfarbe #" + hex)
+            .overlay(Circle().stroke(Color.secondary)).padding(3)
+            .overlay(Circle().stroke(m.ink.color == hex ? Color.primary : .clear, lineWidth: 2)).padding(2).touchable()
+        }.buttonStyle(.plain).help("Stiftfarbe " + Palette.name(hex)).accessibilityLabel("Farbe " + Palette.name(hex))
+          .accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
       }
     }
   }
@@ -330,7 +332,7 @@ extension Desk {
       Picker("Größe", selection: $personal.options.bar.size) {
         Text("Klein").tag(36); Text("Normal").tag(44); Text("Groß").tag(56)
       }.pickerStyle(.segmented)
-      Picker("Position im Design Kompakt", selection: $toolEdge) {
+      Picker(visualStyles.contains("macOS") ? "Position in macOS und Kompakt" : "Position im Design Kompakt", selection: $toolEdge) {
         ForEach(["links","oben","rechts","unten","schwebend"], id: \.self) { Text($0).tag($0) }
       }
       Toggle("Stiftleiste über dem Blatt zeigen", isOn: $penBar)

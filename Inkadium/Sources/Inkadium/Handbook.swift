@@ -75,8 +75,8 @@ struct GuideButton: View {
   @State private var open = false
   var body: some View {
     Button { open = true } label: {
-      Image(systemName: "questionmark.circle").frame(width: 32, height: 32)
-    }.buttonStyle(.plain).keyboardShortcut("?", modifiers: .command)
+      Image(systemName: "questionmark.circle").frame(width: 32, height: 32).touchable()
+    }.buttonStyle(.plain)
       .accessibilityLabel("Hilfe").help("Inkadium-Hilfe")
       .sheet(isPresented: $open) { Handbook(context: topic) }
   }

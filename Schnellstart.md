@@ -103,7 +103,7 @@ Jeder Kurs steht nach der Anmeldung unter **Kurse** als eigenes Heft in der Heft
 
 7. **Aufgaben** · Oben **Aufgaben** wählen. Lernende sehen, was überfällig, fällig oder zurückgegeben ist, und können eine Abgabe bis zum Beginn der Korrektur zurückziehen. Lehrkräfte sehen je Aufgabe den Stand (etwa „18 von 27 abgegeben, 3 überfällig“), die Namen und die Frist. **Korrigieren** öffnet die erste Abgabe, dann geht es mit **Vorige/Nächste Abgabe** weiter. Häufige Sätze lassen sich als **Textbausteine** speichern (nur auf diesem Gerät). Ein roter Punkt markiert Neues.
 8. **Zufallswahl** · Unter **Kurs verwalten** oder in der Seitenspalte eine Person ziehen (niemand doppelt, bis alle dran waren) oder Gruppen bilden und als Kursgruppen speichern.
-9. **Kurs** · Unter **Kurs verwalten** umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. **Neues Passwort …** neben einem Namen zeigt das Startpasswort einmal.
+9. **Kurs** · Unter **Kurs verwalten** umbenennen, für ein neues Schuljahr kopieren, weitere Lehrkräfte aufnehmen, archivieren und zurückholen. Archivierte Hefte bleiben auf den Geräten und werden nicht abgeglichen. **Neues Passwort …** neben einem Namen zeigt das Startpasswort einmal. Lehrkräfte vergeben es nur für Konten, die sie neu angelegt haben oder die die Administration dem Kurs zugeordnet hat.
 
 Fristen, Zurückziehen, Neu-Punkte, Passwort und Kursverwaltung brauchen den Kursserver ab 0.19. Mit 0.18 funktionieren Verteilen und Codes weiter.
 
@@ -121,18 +121,18 @@ Bei einer unterbrochenen Verbindung bleiben ungesendete Antworten und Striche im
 
 Im Browser wechselst du außerhalb von Textfeldern mit **B**, **E** und **T** zu Stift, Radierer und Text. **Strg/⌘ S** sichert, **Strg/⌘ Z** macht den letzten Zeichen- oder Radierschritt rückgängig. Mit **Strg/⌘ Umschalt ←/→** wechselst du zwischen Abgaben. **Strg/⌘ Enter** schließt die Korrektur ab. Die Kürzel für Wechsel und Abschluss funktionieren auf Mac und iPad mit ⌘.
 
-Im Schreibheft öffnest du **Mehr → Werkzeugleiste anpassen**, auf Mac und iPad im Design Kompakt **Ansicht → Werkzeugleiste anpassen**. Bei Kursaufgaben im Browser wählst du **Leiste …**.
+Im Schreibheft öffnest du **Mehr → Werkzeugleiste anpassen**, auf Mac und iPad in den Designs macOS und Kompakt **Ansicht → Werkzeugleiste anpassen**. Bei Kursaufgaben im Browser wählst du **Leiste …**.
 
 ## Design wechseln
 
-Auf dem Mac öffnet die Palette rechts neben den Registerkarten die Designauswahl. Auch unter **Einstellungen → Design** stehen [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png), [Revu](Vorschau/Revu.png) und [Kompakt](Vorschau/Kompakt.png) bereit. Kompakt lässt am meisten Platz zum Schreiben und ist auf dem iPad voreingestellt. Werkzeugrand und Design stehen dort unter **Ansicht** oben rechts. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
+Auf dem Mac ist das Design **macOS** voreingestellt. Symbolleiste und Seitenspalte sehen aus wie in Apples Programmen, die Werkzeuge schweben neben dem Blatt. Ein anderes Design wählst du unter **Ansicht** oben rechts oder unter **Einstellungen → Design**. Dort stehen auch [Aqua Modern](Vorschau/Navigation.png), [Aqua Klassik](Vorschau/Klassik.png), [Revu](Vorschau/Revu.png) und [Kompakt](Vorschau/Kompakt.png) bereit. Kompakt lässt am meisten Platz zum Schreiben und ist auf dem iPad voreingestellt. Werkzeugrand und Design stehen dort unter **Ansicht** oben rechts. Revu verwendet dunkle Leisten und ordnet die Zeichenwerkzeuge rechts an. Im Vollbild stehen sie wieder oben. Bei wenig Platz öffnet das Symbol mit drei Punkten weitere Werkzeuge.
 
 Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten Bildschirmen zeigt Revu die Werkzeuge rechts am Blatt. Die Auswahl wird lokal gespeichert und verändert keine Dokumente.
 
 ## Heftwechsel und Vollbild
 
 - **Hefte** oder **⇧⌘O** öffnet die durchsuchbare Übersicht. Die Stecknadel hält häufig verwendete Hefte oben. Darunter stehen die zuletzt genutzten Hefte. Ein Klick führt zur zuletzt geöffneten Seite des jeweiligen Hefts.
-- In **Kompakt** wählst du oben von links nach rechts **Notizbuch**, **Abschnitt** und **Seite**. Ordner öffnen sich als Untermenü. Dort legst du auch Neues an und benennst die Seite um.
+- In **macOS** und **Kompakt** wählst du oben von links nach rechts **Notizbuch**, **Abschnitt** und **Seite**. Ordner öffnen sich als Untermenü. Dort legst du auch Neues an und benennst die Seite um.
 - **Liste** ersetzt die großen Vorschauen durch eine kompakte Ansicht. **Vorschau** schaltet zurück. Ein Klick auf das aktive Heft oder **⌃⌘S** klappt die Seitenspalte ein und aus. Die Suche und der Stern neben der Suche berücksichtigen alle Hefte.
 - Über die diagonalen Pfeile oben links, **Ansicht → Vollbild** oder die grüne Fenstertaste öffnest du das native Vollbild ohne Heft- und Seitenspalte. Beim Verlassen wird der vorherige Zustand wiederhergestellt. Der zusätzliche Fokusmodus mit ⇧⌘F reduziert die Werkzeugleiste.
 
@@ -152,7 +152,7 @@ Im Browser ist die Auswahl bereits auf der Anmeldeseite verfügbar. Auf breiten 
 
 **Kursnotizbücher** · Die [Serveranleitung](Inkadium-Server/README.md) beschreibt den lokalen Test und Docker. Nach dem Start des Servers zuerst im Browser Konten und Kurs einrichten. In der App oben **Kurse** wählen und die gleiche Adresse eintragen. Der Ablauf steht unter [Kursnotizbuch](#kursnotizbuch).
 
-**Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Inkadium merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌘G gruppieren, mit ⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
+**Unterricht** · Seitenvorschau und Favoriten erleichtern den Wechsel. Inkadium merkt sich beim Speichern auch Tabs, Ausschnitt und Zoom. Mehrfachauswahl mit ⌥⌘G gruppieren, mit ⌥⇧⌘G lösen. Das Menü Chemie fügt unter anderem Benzolringe und Gleichgewichtspfeile ein. Unter Export zeigt die PDF-Vorschau die Druckblätter der aktuellen Seite. Im Präsentationsbetrieb blendet „Abdunkeln“ den Inhalt im separaten Klassenfenster aus. Der Fokusmodus behält eine kompakte Werkzeugleiste.
 
 ## Direkt im Dokument arbeiten
 
@@ -234,7 +234,7 @@ Ein Bild oder PDF-Objekt auswählen und „Beschriften“ drücken oder doppelkl
 | ⌘C / ⌘X / ⌘V | Objekte innerhalb der App kopieren, ausschneiden, einsetzen |
 | ⌘D / Rücktaste | Auswahl duplizieren oder löschen |
 | ⌘Z / ⇧⌘Z | Rückgängig oder Wiederholen |
-| ⌘N / ⌘O / ⌘I / ⌘E | Neue Seite, PDF laden, Bild laden, PDF ausgeben |
+| ⌘N / ⌘O / ⇧⌘I / ⇧⌘E | Neue Seite, PDF laden, Bild laden, PDF ausgeben |
 | ⌥⌘← / ⌥⌘→ | Seitenwechsel im Heft |
 
 Für die Werkzeugtasten zuerst auf die Zeichenfläche klicken. Bei schmalem Fenster ist das Menüband seitlich scrollbar.
