@@ -3,7 +3,7 @@
 // media.get(asset, index) returns what the object shows, for a PDF the page with that number, first is 1:
 //   { image } or { pdf, page } with something drawImage accepts, { missing: true } if the file does not exist,
 //   null while it is not there yet. Whoever fills media draws the page again afterwards (media.ready).
-import { StrokeCurve, apply, bounds, closed, color, filtered, inverse, isMedia, isStroke, matrix, papers, sound, visible } from "./format.js";
+import { StrokeCurve, apply, bounds, closed, color, filtered, inverse, isMedia, isStroke, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
 import { drawBrush, gradient, isBrush, signature } from "./brushes.js";
 import { formula } from "./formula.js";
 import { readRich } from "./rtf.js";
@@ -261,7 +261,7 @@ function shown(c) {
 }
 // Paper and objects of a rectangle [left, top, right, bottom] of the sheet.
 function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
-  const size = papers[page.paper], left = size ? Math.max(0, x) : x, top = size ? Math.max(0, y) : y;
+  const size = pageSize(page), left = size ? Math.max(0, x) : x, top = size ? Math.max(0, y) : y;
   const w = (size ? Math.min(size[0], r) : r) - left, h = (size ? Math.min(size[1], b) : b) - top;
   if (!(w > 0 && h > 0)) return;
   within(c, () => {
@@ -310,7 +310,7 @@ function drawTiles(c, page, media, list, area, options, board, m) {
   board.items = now;
   for (const [key, { i, j }] of tiles)
     if (dirty.some((d) => d[0] < (i + 1) * unit && d[2] > i * unit && d[1] < (j + 1) * unit && d[3] > j * unit)) tiles.delete(key);
-  const [ox, oy] = [Math.round(m.e), Math.round(m.f)], size = papers[page.paper];
+  const [ox, oy] = [Math.round(m.e), Math.round(m.f)], size = pageSize(page);
   const [x, y, r, b] = size ? [Math.max(0, area[0]), Math.max(0, area[1]), Math.min(size[0], area[2]), Math.min(size[1], area[3])] : area;
   within(c, () => {
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -339,18 +339,30 @@ function drawTiles(c, page, media, list, area, options, board, m) {
 // `skip` leaves out objects by id. `plain` is the view for others and for printing: no hidden objects and frames.
 // Use a canvas element, not an OffscreenCanvas: Firefox spaces text differently there.
 export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), scale = 1, plain = false, playing } = {}) {
-  const list = [], area = [x, y, x + w, y + h], options = { scale, playing };
+  const list = [], area = [x, y, x + w, y + h], options = { scale, playing }, count = sheetCount(page);
   let frames = 0;
   for (const t of page.items ?? []) {
     if (!sound(t) || !visible(page, t)) continue;
     const frame = t.kind === "Druckrahmen" && ++frames;
     if (skip?.has(t.id) || (plain && (frame || t.hidden))) continue;
     const [u, v, w, h] = bounds(t), more = 24 + (t.hidden ? 20 / scale : 0);
+    if (count > 1 && (v > area[3] + more || v + h < y - more)) continue;
     list.push({ t, frame, room: [u - more, v - more, u + w + more, v + h + more] });
   }
-  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.grid, page.tint]), board = boards.get(c.canvas);
-  if (board?.mode === mode && !m.b && !m.c && m.a === m.d && m.a > 0) return drawTiles(c, page, media, list, area, options, board, m);
-  // First time or zooming: straight to the canvas.
-  boards.set(c.canvas, { mode, tiles: new Map(), items: null });
-  paintArea(c, page, media, list, area, options);
+  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.sheets, page.grid, page.tint, plain]), board = boards.get(c.canvas);
+  if (board?.mode === mode && !m.b && !m.c && m.a === m.d && m.a > 0) drawTiles(c, page, media, list, area, options, board, m);
+  else {
+    // First time or zooming: straight to the canvas.
+    boards.set(c.canvas, { mode, tiles: new Map(), items: null });
+    paintArea(c, page, media, list, area, options);
+  }
+  if (plain || count === 1) return;
+  const [width, height] = papers[page.paper];
+  within(c, () => {
+    for (let i = Math.max(1, Math.ceil((y - 24 / scale) / height)); i < count && i * height <= y + h + 1 / scale; i++) {
+      c.fillStyle = "#9aa7b5";
+      c.fillRect(0, i * height - 0.5 / scale, width, 1 / scale);
+      label(c, "Blatt " + (i + 1), width - 56 / scale, i * height + 4 / scale, 11 / scale, "#7b8794");
+    }
+  });
 }

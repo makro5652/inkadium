@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.8.1** · Haftnotizen wachsen mit dem Text, Radierer trifft gestreckte Striche genau, sicherer Abgleich auf Android.
+**1.9.0** · PDFs liegen als A4-Blätter untereinander in einer Seite, auch in der Web-App und auf Android.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 

@@ -508,6 +508,34 @@ import PDFKit
     m.incoming = [PendingPDF(url: pdf, pageID: m.page.id, point: .zero)]
     m.resolvePDF(.pages)
     expect(m.lib.pages.count == pages + 4)
+    // Printouts on an endless page: a sheet for each, notes beside it shrink with it, what was written on it stays there.
+    do {
+      func print(_ x: CGFloat, _ y: CGFloat) -> Item {
+        Item(kind: .image, box: CGRect(x: x, y: y, width: 446, height: 631), asset: "a.png", locked: true)
+      }
+      var s = Sheet(items: [print(36, 806), print(36, 163), mark(50), mark(300), mark(900)])
+      let old = s
+      expect(s.spread() && s.paper == .portrait && s.count == 2)
+      expect(s.items[1] == old.items[1] && s.items[2] == old.items[2] && s.items[3] == old.items[3])
+      expect(s.rect(1).contains(s.items[0].bounds) && s.items[0].box.size == old.items[0].box.size)
+      expect(abs(s.items[4].box.minY - s.items[0].box.minY - 94) < 0.01)
+      expect(!s.spread())
+      // Notes on the right, and a long text below that needs sheets of its own.
+      var side = mark(300)
+      side.box.origin.x = 1000
+      var below = mark(900)
+      below.box.size.height = 1500
+      s = Sheet(items: [print(36, 163), side, below])
+      expect(s.spread() && s.items.allSatisfy { $0.bounds.minX >= 0 && $0.bounds.maxX <= s.size.width })
+      let z = s.items[0].sx ?? 1
+      expect(z < 1 && s.items[1].sx == z && s.items[2].sx == nil && s.rect(0).contains(s.items[1].bounds))
+      let apart = s.items[1].box.midX - s.items[0].box.midX
+      expect(abs(apart - z * (1025 - 259)) < 0.01 && s.items[2].box.minY > s.rect(0).maxY && s.count >= 3)
+      // Side by side: the left column first, then the right one.
+      s = Sheet(items: [print(560, 114), print(98, 111), print(98, 760)])
+      expect(s.spread(.portrait) && s.count == 3)
+      expect(s.items.map { s.index(at: $0.box.midY) } == [2, 0, 1])
+    }
     // Endless pages have no sheets, distributed ones keep theirs.
     m.page = Sheet(paper: .free)
     m.addSheet()
@@ -962,7 +990,7 @@ import PDFKit
         && doc.string?.contains("GEHEIM") == false)
     precondition(abs(doc.page(at: 0)!.bounds(for: .mediaBox).width - a4.width) < 0.1)
     precondition(abs(doc.page(at: 1)!.bounds(for: .mediaBox).height - a4.width) < 0.1)
-    try m.load(pdf, at: .zero)
+    try m.load(pdf, at: .zero, pdf: .pages)
     precondition(m.lib.pages.count == 3)
     m.insert(pen)
     m.save()

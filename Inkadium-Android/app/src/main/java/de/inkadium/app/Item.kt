@@ -386,11 +386,33 @@ class Page(val body: JSONObject) {
     val paper: String = j.text("paper") ?: "Endlos"
     val grid: String = j.text("grid") ?: "Punkte"
     val tint = j.text("tint")
-    val size get() = papers[paper]
+    val sheet = papers[paper]
+    val count = if (sheet == null) 1 else j.optInt("sheets", 1).coerceAtLeast(1)
+    val size = sheet?.let { Pt(it.x, it.y * count) }
+    fun rect(i: Int) = sheet?.let { Box(0.0, i * it.y, it.x, it.y) } ?: area
+
+    fun setPaper(next: String): Page {
+        if (paper == next) return this
+        val height = papers[next]?.y
+        val page = edit {
+            put("paper", next)
+            if (height == null) remove("sheets")
+            else if (sheet == null) {
+                val low = items.filter { shows(it) && !it.hidden && it.kind != "Druckrahmen" }.maxOfOrNull { it.bounds.b } ?: 0.0
+                val n = ceil((low - 1) / height).toInt().coerceIn(1, 100)
+                if (n > 1) put("sheets", n) else remove("sheets")
+            }
+        }
+        if (height == null || sheet == null || count == 1) return page
+        return page.with(items.map {
+            val i = (it.bounds.middle.y / sheet.y).toInt().coerceIn(0, count - 1)
+            if (i == 0) it else it.moved(0.0, i * (height - sheet.y))
+        })
+    }
     val off: Set<String> = j.optJSONArray("off")?.strings().orEmpty().toSet()
     /** Written by a newer app, or work of a course: only to look at. */
     val readOnly: String? = when {
-        body.optInt("v", 1) > 2 -> "Diese Seite stammt aus einer neueren App und lässt sich hier nur ansehen."
+        body.optInt("v", 1) > 3 -> "Diese Seite stammt aus einer neueren App und lässt sich hier nur ansehen."
         !j.isNull("assignment") || !j.isNull("course") -> "Aufgaben aus Kursen lassen sich hier nur ansehen."
         else -> null
     }
@@ -405,7 +427,7 @@ class Page(val body: JSONObject) {
     fun shows(t: Item) = t.sound && t.layer !in off
     fun with(items: List<Item>) = Page(body, items)
     fun edit(change: JSONObject.() -> Unit) = Page(body.with { put("page", this@Page.j.with(change)) }, items)
-    fun json(): JSONObject = body.with { put("page", this@Page.j.with { put("items", array(items.map { it.j })) }) }
+    fun json(): JSONObject = body.with { put("page", this@Page.j.with { put("items", array(items.map { it.j })) }) }.pageVersion()
     fun hit(p: Pt, tolerance: Double, accept: (Item) -> Boolean = { !it.locked }) = items.lastOrNull { shows(it) && accept(it) && it.touches(p, tolerance) }
     /** The part of the sheet that has to be seen when it is printed or shown as a small picture. */
     val area: Box

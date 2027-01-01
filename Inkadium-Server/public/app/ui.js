@@ -180,7 +180,7 @@ function paintThumbs() {
       const id = slot.dataset.id, p = S.page(id), old = pictures.get(id), r = slot.getBoundingClientRect();
       if (!p || r.bottom < -200 || r.top > innerHeight + 200 || (old?.page === p && slot.firstChild === old.canvas)) continue;
       if (old?.page !== p) {
-        await media.all(p);
+        await media.all(p, P.pageArea(p));
         if (V.busy() || board.editor) return paintThumbs();
         pictures.set(id, { page: p, canvas: P.thumb(p, 82) });
         await new Promise((ok) => setTimeout(ok));
@@ -404,7 +404,7 @@ const rows = {
   Ansicht: () => {
     const p = T.current();
     return [named("center", "Zentrieren", V.standard), named("full", "Ganze Seite", () => V.fit()), named("paper", "Breite", V.fitWidth), line(),
-      drop("Raster: " + (p?.grid ?? "–"), () => ["Blanko", "Punkte", "Karos", "Linien"].map((n) => [n, () => (T.set({ grid: n }), T.edit((s) => ({ ...s, grid: n }))), { checked: p?.grid === n }]), { icon: "grid" }), drop("Papier: " + (p?.paper ?? "–"), () => ["Endlos", "A4 Hoch", "A4 Quer"].map((n) => [n, () => (T.set({ paper: n }), T.edit((s) => ({ ...s, paper: n })) && V.standard()), { checked: p?.paper === n }]), { icon: "paper" }),
+      drop("Raster: " + (p?.grid ?? "–"), () => ["Blanko", "Punkte", "Karos", "Linien"].map((n) => [n, () => (T.set({ grid: n }), T.edit((s) => ({ ...s, grid: n }))), { checked: p?.grid === n }]), { icon: "grid" }), drop("Papier: " + (p?.paper ?? "–"), () => ["Endlos", "A4 Hoch", "A4 Quer"].map((n) => [n, () => (T.set({ paper: n }), T.edit((s) => g.setPaper(s, n)) && V.standard()), { checked: p?.paper === n }]), { icon: "paper" }),
       h("label", { class: "row" }, colorDot("Blattfarbe", p?.tint ?? "FFFFFF", (c) => T.edit(({ tint, ...s }) => (c && c !== "FFFFFF" ? { ...s, tint: c } : s)), { none: "Weißes Blatt" }), "Blatt"), drop("Ebenen", layerMenu, { icon: "layers" }), line(),
       named("grid", "Einrasten", () => T.set({ snap: !board.snap }), { on: board.snap }), named("hand", "Finger", () => T.set({ penOnly: !board.penOnly }), { on: !board.penOnly, title: "Mit dem Finger zeichnen" }), named("eye", "Fokus", focus, { on: board.focus }), named("sun", { "": "Automatisch", light: "Hell", dark: "Dunkel" }[board.theme], () => (T.set({ theme: { "": "light", light: "dark", dark: "" }[board.theme] }), theme())), named("home", "Seitenkopf", () => T.set({ headings: !board.headings }), { on: board.headings, title: "Neue Seiten mit Titel und Datum" }), named("grid", "Übersicht", P.overview), named("print", "Drucken", () => P.print())];
   },

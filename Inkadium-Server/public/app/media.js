@@ -1,4 +1,5 @@
 // Pictures and PDF pages of the objects. `get` answers at once, `ready` tells when there is more.
+import { bounds, sound } from "./format.js";
 import { fileOf, names } from "./store.js";
 let pdfjs;
 export const pdfLib = () =>
@@ -55,8 +56,13 @@ export const media = {
     return e.value;
   },
   // Waits until everything on a page is there. For output and small pictures.
-  async all(page) {
-    const list = page.items.filter((t) => t.kind === "Bild" || t.kind === "PDF");
+  async all(page, area) {
+    const list = page.items.filter((t) => {
+      if (t.kind !== "Bild" && t.kind !== "PDF") return false;
+      if (!area || !sound(t)) return true;
+      const [, y, , h] = bounds(t);
+      return y < area[1] + area[3] && y + h > area[1];
+    });
     for (const t of list) this.get(t.asset, t.index);
     await Promise.all(list.map((t) => (known.get(t.asset) ?? known.get(t.asset + "#" + t.index))?.job));
   },

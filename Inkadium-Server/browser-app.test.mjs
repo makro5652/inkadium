@@ -13,7 +13,7 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   const ink = { color: "FF0000", end: "00A991", gradient: false, width: 10, smooth: 25, enabled: true, neu: 1 };
   const item = { id: crypto.randomUUID().toUpperCase(), kind: "Stift", box: [[95, 195], [310, 10]], ink, points: [[5, 5], [305, 5]], value: "", asset: "", index: 1, locked: false, hidden: false, neuesFeld: { a: [1.25] } };
   const odd = { ...item, id: crypto.randomUUID().toUpperCase(), kind: "Zukunft", box: [[100, 300], [80, 40]], points: [] };
-  const content = { v: 1, extra: 7, page: { id: page.toUpperCase(), book: "", name: "Zelle", node: book.toUpperCase(), paper: "Endlos", grid: "Punkte", kommt: "noch", items: [item, odd] } };
+  const content = { v: 3, extra: 7, page: { id: page.toUpperCase(), book: "", name: "Zelle", node: book.toUpperCase(), paper: "A4 Hoch", sheets: 2, grid: "Punkte", kommt: "noch", items: [item, odd] } };
   const { born } = await p.call("bookOn", { book, title: "Biologie" });
   const push = (id, kind, base, x) => p.call("push", { book, born, entries: [{ id, kind, base, files: [], body: JSON.stringify(x) }] });
   await push(book, "node", 0, { v: 1, node: { id: book.toUpperCase(), title: "Biologie", kind: "Heft" } });
@@ -140,6 +140,7 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await saved();
   [now] = await load({ id: book, born });
   assert.equal(now.body.page.items.length, 5);
+  assert.deepEqual([now.body.v, now.body.page.sheets], [3, 2]);
   assert.ok(now.body.page.items.some((x) => x.id === other.id) && now.rev > rev);
 
   // A new notebook with writing on it.
@@ -247,6 +248,40 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await choose(0, "Löschen");
   await shows("0px,0px");
   await saved();
+  const pdf = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 800 500]/Resources<<>>>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 500 800]/Resources<<>>>>endobj
+trailer<</Root 1 0 R>>
+%%EOF`;
+  await p.js(`window.imported = import('/app/insert.js').then(m => m.insertPDF(new File([${JSON.stringify(pdf)}], 'Plan.pdf'))); true`);
+  await p.press("Als eine Seite · 2 Blätter", "dialog");
+  await p.js("window.imported");
+  await saved();
+  const plan = (await load(list)).find((e) => e.body.page.name === "Plan").body;
+  assert.deepEqual([plan.v, plan.page.paper, plan.page.sheets], [3, "A4 Quer", 2]);
+  assert.deepEqual(plan.page.items.map((t) => [t.index, t.locked]), [[1, true], [2, true]]);
+  assert.ok(plan.page.items[1].box[0][1] >= 595);
+  assert.ok(await p.js(`(async () => {
+    const P = await import('/app/panels.js'), V = await import('/app/canvas.js'), S = await import('/app/store.js');
+    const page = S.page(S.state.page), long = { ...page, sheets: 100 }, rects = P.rects(long);
+    const { drawPage } = await import('/app/render.js');
+    const edge = (plain) => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.translate(0, 10.5 - rects[1][1]);
+      drawPage(c, { ...long, items: [], tint: 'FF0000' }, null, { plain });
+      return c.getImageData(5, 10, 1, 2).data.join();
+    };
+    V.panBy(0, -500, true);
+    const left = V.view.y;
+    V.show(S.state.page);
+    const kept = left !== 25 && V.view.y === left;
+    V.show('neu');
+    return kept && edge(false) !== edge(true) && edge(true) === '255,0,0,255,255,0,0,255'
+      && V.view.y === 25 && rects.length === 100 && rects[99][1] === 99 * rects[0][3]
+      && P.thumb(long, 100, 4).height === P.thumb({ ...long, sheets: 1 }, 100, 4).height;
+  })()`));
   // What lies in the archive would stay in the browser on purpose.
   await p.js("(async()=>{const {name}=(await indexedDB.databases())[0];const d=await new Promise(r=>{const q=indexedDB.open(name);q.onsuccess=()=>r(q.result)});await new Promise(r=>{const t=d.transaction('trash','readwrite');t.objectStore('trash').clear();t.oncomplete=r});d.close()})()");
   // Signing out on the overview leaves no notebooks in the browser.

@@ -1,3 +1,4 @@
+import { versioned } from "./format.js";
 import { clearFeedback, hasFeedback } from "./course-tools.js";
 // Notebooks of the signed-in person: a copy in the browser, kept in step with the server.
 // A page is the JSON of the app. What this code does not know stays in it untouched.
@@ -81,7 +82,7 @@ export const mayWrite = () => can("webapp");
 export function lock(id) {
   const e = entries.get(id);
   if (!mayWrite()) return "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.";
-  if (e?.body?.v > 2) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
+  if (e?.body?.v > 3) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
   if (e?.body?.page?.assignment || e?.body?.page?.course) return "Aufgaben lassen sich hier nur ansehen.";
   return null;
 }
@@ -97,6 +98,7 @@ export async function start(user, license) {
     for (const e of await rows("entries")) {
       // Structured clones lose the identity that says "not changed".
       if (!dirty(e)) e.body = e.base;
+      else e.body = versioned(e.body);
       e.changed = dirty(e);
       entries.set(e.id, e);
       for (const f of e.files) names.set(f.name, f.hash);
@@ -205,21 +207,20 @@ function set(book, id, kind, body) {
   let e = entries.get(id);
   if (!e) entries.set(id, (e = { id, book, kind, rev: 0, base: null, body: null, files: [] }));
   e.book = book;
-  e.body = body;
+  e.body = versioned(body);
   e.changed = dirty(e);
   keep(e);
+  return e.body;
 }
 // bodies: [id, kind, new content or null]. With `join` it belongs to the step before.
 export function change(book, bodies, join) {
   const step = [];
   if (!mayWrite()) return hear(null, "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
-  for (let [id, kind, body] of bodies) {
+  for (const [id, kind, body] of bodies) {
     const old = entries.get(id), before = old?.body ?? null, home = old?.body ? old.book : book;
-    if (before === body || before?.v > 2) continue;
-    // Older apps must not lose the place of a subpage.
-    if (body?.page) body = { ...body, v: body.page.parent ? 2 : 1 };
-    step.push({ book: home, id, kind, before, after: body });
-    set(home, id, kind, body);
+    if (before === body || before?.v > 3) continue;
+    const after = set(home, id, kind, body);
+    step.push({ book: home, id, kind, before, after });
   }
   // The list the app would write: every container before its contents.
   for (const s of step)
@@ -250,6 +251,7 @@ export function undo(redo) {
   for (const s of step) {
     if (!books.has(s.book)) continue;
     const now = entries.get(s.id)?.body ?? null;
+    if (now?.v > 3) continue;
     let next = s.before;
     if (now !== s.after && !same(now, s.after)) {
       if (!now) continue;
@@ -574,7 +576,7 @@ export function combine(base, mine, theirs, kind) {
     }
     for (const x of m.items) if (!tt.has(x.id) && !(bt.has(x.id) && same(bt.get(x.id), x))) inner.items.push(x);
   }
-  return { body: { ...body, [kind]: inner }, clash };
+  return { body: versioned({ ...body, [kind]: inner }), clash };
 }
 
 // MARK: Server
@@ -672,7 +674,7 @@ function take(book, row) {
     if (!theirs) {
       // Deleted there, but changed here: it stays.
       e.body = mine;
-    } else if (theirs.v > 2) copy = 1;
+    } else if (theirs.v > 3) copy = 1;
     else {
       const r = combine(base, mine, theirs, e.kind);
       e.body = r.body;
@@ -713,7 +715,7 @@ async function send(stuck) {
   let clean = true, problem;
   if (!mayWrite()) return true;
   for (const b of [...books.values()]) {
-    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > 2));
+    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > 3));
     if (!list.length) continue;
     list.sort((x, y) => rank(x) - rank(y));
     const files = new Map(list.map((e) => [e, e.body?.page ? media(e.body.page).filter((n) => names.has(n)).map((n) => ({ name: n, hash: names.get(n) })) : []]));

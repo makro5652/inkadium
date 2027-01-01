@@ -2,6 +2,25 @@
 // CGPoint is [x, y], CGRect is [[x, y], [w, h]], Data is base64, marks is { "1": [items] } by page of a PDF.
 export const strokes = ["Stift", "Textmarker", "Marker"];
 export const papers = { Endlos: null, "A4 Hoch": [595.2755905511812, 841.8897637795276], "A4 Quer": [841.8897637795276, 595.2755905511812] };
+export function versioned(body) {
+  const p = body?.page;
+  if (!p || body.v > 3) return body;
+  const v = p.sheets > 1 ? 3 : p.parent ? 2 : 1;
+  if (p.sheets === 1) {
+    const { sheets, ...page } = p;
+    return { ...body, v, page };
+  }
+  return v === body.v ? body : { ...body, v };
+}
+export const sheetCount = (p) => papers[p.paper] && Number.isSafeInteger(p.sheets) && p.sheets > 1 ? p.sheets : 1;
+export function pageSize(p) {
+  const size = papers[p.paper];
+  return size && [size[0], size[1] * sheetCount(p)];
+}
+export function majorityLandscape(flags) {
+  const wide = flags.filter(Boolean).length;
+  return wide * 2 === flags.length ? flags[0] : wide * 2 > flags.length;
+}
 export const isStroke = (t) => strokes.includes(t.kind);
 export const isMedia = (t) => t.kind === "Bild" || (t.kind === "PDF" && t.pdfCount != null);
 export const visible = (page, t) => !page.off?.includes(t.layer ?? "Notizen");

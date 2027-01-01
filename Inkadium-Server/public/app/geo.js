@@ -1,6 +1,6 @@
 // Geometry of the objects on a sheet. Points are [x, y], boxes [[x, y], [width, height]] as in the app.
 import { uid } from "./store.js";
-import { apply, bounds, filtered, finish, inverse, isMedia, isStroke, matrix, papers, strokes, visible } from "./format.js";
+import { apply, bounds, filtered, finish, inverse, isMedia, isStroke, matrix, pageSize, papers, sheetCount, strokes, visible } from "./format.js";
 import { brushSamples, strokeWidths } from "./brushes.js";
 
 export { apply, inverse, isMedia, isStroke, matrix, strokes, visible };
@@ -8,7 +8,22 @@ export const mm = 72 / 25.4;
 export const isText = (t) => t.kind === "Text" && !t.formula;
 export const sizes = papers, a4 = papers["A4 Hoch"];
 export const sides = { Dreieck: 3, Quadrat: 4, Fünfeck: 5, Sechseck: 6 };
-export const paperBox = (page) => (sizes[page.paper] ? [0, 0, ...sizes[page.paper]] : null);
+export const paperBox = (page) => (sizes[page.paper] ? [0, 0, ...pageSize(page)] : null);
+export function setPaper(page, paper) {
+  const { sheets, ...rest } = page;
+  if (!sizes[paper]) return { ...rest, paper };
+  const h = sizes[paper][1], old = sizes[page.paper]?.[1];
+  if (!old) {
+    const b = extent(page), count = b ? Math.min(100, Math.ceil((b[1] + b[3] - 1) / h)) : 1;
+    return { ...rest, paper, ...(count > 1 ? { sheets: count } : {}) };
+  }
+  const items = page.items.map((t) => {
+    const [, y, , height] = bounds(t);
+    const i = Math.min(sheetCount(page) - 1, Math.max(0, Math.floor((y + height / 2) / old)));
+    return i ? shifted(t, 0, i * (h - old)) : t;
+  });
+  return { ...page, paper, items };
+}
 export const baseInk = { color: "000000", end: "00A991", gradient: false, width: 2.5, smooth: 25, enabled: true };
 // All fields the app needs to read an object.
 export const make = (kind, box, more = {}) => ({

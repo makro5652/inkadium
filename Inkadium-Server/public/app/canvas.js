@@ -214,6 +214,7 @@ export function show(id) {
   const old = views.get(id);
   cost = 0;
   if (old) Object.assign(view, old, { w: stage.clientWidth, h: stage.clientHeight }), moved();
+  else if (T.current()?.sheets > 1) fitWidth();
   else standard();
 }
 

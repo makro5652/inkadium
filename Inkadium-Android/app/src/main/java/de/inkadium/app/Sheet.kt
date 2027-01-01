@@ -156,7 +156,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
             val name = core.output.name(uri)
             if (context.contentResolver.getType(uri) == "application/pdf" || name.endsWith(".pdf", true)) {
                 val pages = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.use { d -> android.graphics.pdf.PdfRenderer(d).use { it.pageCount } } }.getOrElse { error("Diese PDF-Datei lässt sich nicht lesen.") } }
-                over = Over.Pdf(uri, name.removeSuffix(".pdf"), pages)
+                over = Over.Pdf(uri, name.substringBeforeLast('.'), pages)
             } else {
                 val asset = withContext(Dispatchers.IO) { core.output.file(uri) }
                 editor.add(listOf(Item.make("Datei", around(sheet.spot(), 304.0, 56.0)) { put("asset", asset).put("value", name) }), true)
@@ -233,16 +233,28 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         }
         is Over.Cell -> Ask("Zelle ${'A' + o.col % 26}${o.row + 1}", o.text, empty = true, lines = 3, close = shut,
             save = { text -> editor.replace(o.item) { Grid.of(it).written(it, o.item, o.row, o.col, text) } })
-        is Over.Pdf -> AlertDialog(shut, title = { Text("PDF einfügen") }, text = { Text("${o.name} · ${if (o.pages == 1) "1 Seite" else "${o.pages} Seiten"}") },
-            confirmButton = { TextButton({ shut(); work("PDF wird eingefügt …") {
-                val (asset, sizes) = withContext(Dispatchers.IO) { core.pdf(o.file) }
-                val first = core.store.addSheets(book, core.store.tree(book).home(id), id, pdfSheets(asset, o.name, sizes))
-                core.turn(first)
-            } }) { Text(if (o.pages == 1) "Als neue Seite" else "Als neue Seiten") } },
-            dismissButton = { TextButton({ shut(); work("PDF wird eingefügt …") {
-                val (asset, sizes) = withContext(Dispatchers.IO) { core.pdf(o.file) }
-                editor.add(listOf(Item.make("PDF", around(sheet.spot(), sizes[0].x, sizes[0].y, Pt(420.0, 500.0))) { put("asset", asset).put("value", o.name).put("pdfCount", sizes.size) }), true)
-            } }) { Text("Auf diese Seite") } })
+        is Over.Pdf -> {
+            fun insert(separate: Boolean) {
+                shut()
+                work("PDF wird eingefügt …") {
+                    val pdf = withContext(Dispatchers.IO) { core.pdf(o.file) }
+                    val node = core.store.tree(book).home(id)
+                    core.turn(core.store.addSheets(book, id, pdf.pages(node, o.name, separate)))
+                }
+            }
+            AlertDialog(shut, title = { Text("PDF einfügen") }, text = { Text(o.name) },
+                confirmButton = {
+                    Column {
+                        Button({ insert(false) }) { Text(if (o.pages == 1) "Als eine Seite · 1 Blatt" else "Als eine Seite · ${o.pages} Blätter") }
+                        if (o.pages > 1) TextButton({ insert(true) }) { Text("Als ${o.pages} einzelne Seiten") }
+                        TextButton({ shut(); work("PDF wird eingefügt …") {
+                            val pdf = withContext(Dispatchers.IO) { core.pdf(o.file, firstOnly = true) }
+                            val size = pdf.sizes.first()
+                            editor.add(listOf(Item.make("PDF", around(sheet.spot(), size.x, size.y, Pt(420.0, 500.0))) { put("asset", pdf.asset).put("value", o.name).put("pdfCount", o.pages) }), true)
+                        } }) { Text("Als Objekt") }
+                    }
+                })
+        }
         Over.Link -> Ask("Link einfügen", "https://", "Einfügen", close = shut) { text ->
             val v = if (Regex("^[a-zA-Z]+:").containsMatchIn(text)) text else "https://$text"
             if (!Regex("^(https?://[^/\\s]+\\S*|mailto:.+)", RegexOption.IGNORE_CASE).matches(v)) core.say("Bitte eine Webadresse eingeben.")
@@ -257,16 +269,46 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         null -> {}
     }
 }
-/** One sheet of paper for each page of a PDF. */
-fun pdfSheets(asset: String, name: String, sizes: List<Pt>) = sizes.mapIndexed { i, s ->
-    val paper = if (s.x > s.y) "A4 Quer" else "A4 Hoch"
-    val p = papers.getValue(paper)
-    val k = minOf(p.x / s.x, p.y / s.y)
-    Triple("$name · ${i + 1}", paper, Item.make("PDF", around(Pt(p.x / 2, p.y / 2), s.x * k, s.y * k)) { put("asset", asset).put("index", i + 1).put("locked", true).put("value", name) })
+class PdfImport(val asset: String, val sizes: List<Pt>, val texts: List<String>) {
+    fun pages(node: String, name: String, separate: Boolean = false): List<Page> {
+        val wide = sizes.count { it.x > it.y }
+        val landscape = wide * 2 > sizes.size || wide * 2 == sizes.size && sizes.first().x > sizes.first().y
+        fun page(indices: IntRange, horizontal: Boolean): Page {
+            val paper = if (horizontal) "A4 Quer" else "A4 Hoch"
+            val p = papers.getValue(paper)
+            val title = if (separate) "$name · ${indices.first + 1}" else name
+            val items = indices.mapIndexed { row, i ->
+                val s = sizes[i]
+                val k = minOf(p.x / s.x, p.y / s.y)
+                Item.make("PDF", around(Pt(p.x / 2, (row + 0.5) * p.y), s.x * k, s.y * k)) {
+                    put("asset", asset).put("index", i + 1).put("locked", true).put("value", name)
+                }
+            }
+            val text = indices.map { texts[it] }.filter { it.isNotEmpty() }.joinToString("\n")
+            return Sheets.make(node, title, paper, "Blanko").with(items).edit {
+                if (items.size > 1) put("sheets", items.size)
+                if (text.isNotEmpty()) put("pdfText", text)
+            }
+        }
+        return if (separate) sizes.mapIndexed { i, s -> page(i..i, s.x > s.y) } else listOf(page(sizes.indices, landscape))
+    }
 }
-fun Core.pdf(uri: Uri): Pair<String, List<Pt>> {
+
+fun Core.pdf(uri: Uri, firstOnly: Boolean = false): PdfImport {
     val asset = output.file(uri)
-    return asset to Media.pdf(store.file(store.hash(asset)!!)) { r -> List(r.pageCount) { i -> r.openPage(i).use { Pt(it.width.toDouble(), it.height.toDouble()) } } }
+    return Media.pdf(store.file(store.hash(asset)!!)) { r ->
+        require(r.pageCount > 0) { "Die PDF-Datei ist leer." }
+        val texts = ArrayList<String>()
+        val sizes = List(if (firstOnly) 1 else r.pageCount) { i ->
+            r.openPage(i).use { page ->
+                texts += if (!firstOnly && android.os.Build.VERSION.SDK_INT >= 35) {
+                    runCatching { page.textContents.joinToString("\n") { it.text } }.getOrDefault("")
+                } else ""
+                Pt(page.width.toDouble(), page.height.toDouble())
+            }
+        }
+        PdfImport(asset, sizes, texts)
+    }
 }
 
 // MARK: Tools
@@ -416,7 +458,7 @@ private fun PaperDialog(editor: Editor, close: () -> Unit, changed: () -> Unit) 
     Column {
         editor.tick
         Text("Papier", style = MaterialTheme.typography.labelLarge)
-        FlowRow { for (p in listOf("Endlos", "A4 Hoch", "A4 Quer")) FilterChip(editor.page.paper == p, { editor.edit { it.edit { put("paper", p) } }; changed() }, { Text(p) }, Modifier.padding(end = 6.dp)) }
+        FlowRow { for (p in listOf("Endlos", "A4 Hoch", "A4 Quer")) FilterChip(editor.page.paper == p, { editor.edit { it.setPaper(p) }; changed() }, { Text(p) }, Modifier.padding(end = 6.dp)) }
         Text("Raster", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
         FlowRow { for (g in listOf("Punkte", "Karos", "Linien", "Blanko")) FilterChip(editor.page.grid == g, { editor.edit { it.edit { put("grid", g) } } }, { Text(g) }, Modifier.padding(end = 6.dp)) }
     }

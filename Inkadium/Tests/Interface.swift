@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 
 // Renders the real interface in an off-screen window and drives the canvas with input events.
+// The optimised build drops the message of a failed check, this one names the line.
+private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure () -> String = "", line: UInt = #line) {
+  guard !ok() else { return }
+  print("FEHLER: Zeile \(line) \(what())")
+  exit(1)
+}
 @main struct InterfaceTest {
   @MainActor static func main() {
     let app = NSApplication.shared
@@ -790,7 +796,7 @@ import SwiftUI
     for (hold, pull) in [(false, 0.0), (true, 0), (true, 60)] {
       canvas.mouseDown(with: event(.leftMouseDown, ring(0).x, ring(0).y))
       for i in 1...40 { canvas.mouseDragged(with: event(.leftMouseDragged, ring(i).x, ring(i).y)) }
-      if hold { try await Task.sleep(nanoseconds: 700_000_000) }
+      if hold { try await settled("Halten ergibt eine Ellipse") { canvas.draft?.kind == .oval } }
       precondition((canvas.draft?.kind == .oval) == hold)
       if pull > 0 { canvas.mouseDragged(with: event(.leftMouseDragged, 260 + pull, 200)) }
       canvas.mouseUp(with: event(.leftMouseUp, 260 + pull, 200))

@@ -104,8 +104,8 @@ fun Thumb(core: Core, id: String, modifier: Modifier) {
         withContext(Dispatchers.Default) {
             val p = runCatching { core.store.page(id) }.getOrNull() ?: return@withContext
             var complete = true
-            val a = p.area.let { Box(it.x, it.y, it.w, minOf(it.h, it.w * 1.3)) }
-            val b = createBitmap(260, (260 * a.h / a.w).toInt().coerceIn(120, 340))
+            val a = p.sheet?.let { p.rect(0) } ?: p.area.let { Box(it.x, it.y, it.w, minOf(it.h, it.w * 1.3)) }
+            val b = createBitmap(260, (260 * a.h / a.w).toInt().coerceIn(120, 370))
             val c = Canvas(b).apply { drawColor(-1); scale((260 / a.w).toFloat(), (260 / a.w).toFloat()); translate((-a.x).toFloat(), (-a.y).toFloat()) }
             Painter { n, i -> core.media.get(n, i).also { if (it is Picture.Later) complete = false } }.page(c, p, a, 260 / a.w)
             if (complete) pictures.put(key, b)

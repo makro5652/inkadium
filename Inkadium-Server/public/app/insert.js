@@ -1,6 +1,7 @@
 // Everything that comes from outside: pictures, PDF, files, recordings, stickers, links.
 import { ask, closePop, h, menu, pickFiles, pop, saveFile, say, sheet, toast } from "./dom.js";
 import { addFile, addPages, fileOf, own, page, setOwn, state, title, tree, uid, low } from "./store.js";
+import { majorityLandscape } from "./format.js";
 import { drawItem } from "./render.js";
 import { openPDF, media } from "./media.js";
 import * as g from "./geo.js";
@@ -65,7 +66,10 @@ export async function insertPDF(f, at) {
   const choice = await new Promise((ok) => {
     let result = null;
     const pick = (v) => () => ((result = v), d.close());
-    const d = sheet("PDF einfügen", [h("p", {}, `${name} · ${n} ${n === 1 ? "Seite" : "Seiten"}`), h("footer", {}, say("Als Objekt auf die Seite", { onclick: pick("one") }), say(n === 1 ? "Als neue Seite" : "Als neue Seiten", { class: "main", onclick: pick("pages") }))], { onclose: () => ok(result) });
+    const d = sheet("PDF einfügen", [h("p", {}, name), h("footer", {},
+      say(`Als eine Seite · ${n} ${n === 1 ? "Blatt" : "Blätter"}`, { class: "main", autofocus: true, onclick: pick("together") }),
+      n > 1 && say(`Als ${n} einzelne Seiten`, { onclick: pick("pages") }),
+      say("Als Objekt", { onclick: pick("one") }))], { onclose: () => ok(result) });
   });
   if (!choice) return;
   const asset = await addFile(f, "pdf");
@@ -74,13 +78,26 @@ export async function insertPDF(f, at) {
     return [v.width, v.height];
   };
   if (choice === "one") return T.add([g.make("PDF", around(at ?? spot(), inside(...(await size(1)), 420, 500)), { asset, value: name, pdfCount: n, index: 1 })]);
-  const sheets = [], node = page(state.page)?.node ?? state.book.toUpperCase();
+  const sizes = [], texts = [], node = page(state.page)?.node ?? state.book.toUpperCase();
   for (let i = 1; i <= n; i++) {
-    const s = await size(i), paper = s[0] > s[1] ? "A4 Quer" : "A4 Hoch", [W, H] = g.sizes[paper], f2 = Math.min(W / s[0], H / s[1]);
-    const text = (await (await doc.getPage(i)).getTextContent()).items.map((t) => t.str + (t.hasEOL ? "\n" : "")).join("");
-    sheets.push({ id: uid(), book: "", name: `${name} · ${i}`, node, paper, grid: "Blanko", ...(text.trim() ? { pdfText: text } : {}), items: [g.make("PDF", around([W / 2, H / 2], [s[0] * f2, s[1] * f2]), { asset, index: i, locked: true, value: name })] });
+    sizes.push(await size(i));
+    const text = await (await doc.getPage(i)).getTextContent();
+    texts.push(text.items.map((t) => t.str + (t.hasEOL ? "\n" : "")).join("").trim());
   }
-  T.go(addPages(sheets, state.page)[0]);
+  const together = choice === "together", horizontal = majorityLandscape(sizes.map(([w, h]) => w > h));
+  const pages = [];
+  sizes.forEach(([w, h], i) => {
+    const paper = (together ? horizontal : w > h) ? "A4 Quer" : "A4 Hoch";
+    const [W, H] = g.sizes[paper], f = Math.min(W / w, H / h);
+    if (!i || !together) {
+      const pdfText = together ? texts.join("\n") : texts[i];
+      pages.push({ id: uid(), book: "", name: together ? name : `${name} · ${i + 1}`, node, paper, grid: "Blanko",
+        ...(together && n > 1 ? { sheets: n } : {}), ...(pdfText.trim() ? { pdfText } : {}), items: [] });
+    }
+    const box = around([W / 2, H / 2 + (together ? i * H : 0)], [w * f, h * f]);
+    pages.at(-1).items.push(g.make("PDF", box, { asset, index: i + 1, locked: true, value: name }));
+  });
+  T.go(addPages(pages, state.page)[0]);
 }
 export const choosePicture = async () => allowed() && insertFiles(await pickFiles("image/*", true));
 export const choosePDF = async () => allowed() && insertFiles(await pickFiles("application/pdf"));

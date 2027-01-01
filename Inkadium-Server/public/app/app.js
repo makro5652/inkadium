@@ -104,7 +104,7 @@ function share(channel, always) {
   if (!p || (!always && sent?.p === p && sent.v === v)) return;
   sent = { p, v };
   if (board.dark) return channel.postMessage({ dark: true });
-  channel.postMessage({ page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, names: S.media(p).map((n) => [n, S.names.get(n)]) });
+  channel.postMessage({ version: S.entries.get(state.page).body.v, page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, names: S.media(p).map((n) => [n, S.names.get(n)]) });
 }
 async function watch(channel, me) {
   await S.start(me.user, me.license);
@@ -118,7 +118,7 @@ async function watch(channel, me) {
     $(".blackout").hidden = true;
     for (const [n, hash] of data.names) S.names.set(n, hash);
     const id = S.low(data.page.id);
-    S.entries.set(id, { id, kind: "page", body: { v: 1, page: data.page } });
+    S.entries.set(id, { id, kind: "page", body: { v: data.version, page: data.page } });
     state.page = id;
     // The same part of the sheet, as large as it fits.
     const k = V.view.w / data.view.w;

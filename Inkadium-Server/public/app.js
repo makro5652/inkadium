@@ -1,3 +1,4 @@
+import { majorityLandscape } from "./app/format.js";
 import { courseDrawing } from "./app/course-drawing.js";
 import { recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
 const $ = (s) => document.querySelector(s),
@@ -1123,7 +1124,7 @@ async function readFile({ title, body = "", asset }) {
       isEvalSupported: false,
     }).promise;
     try {
-      if (doc.numPages > 40) throw Error("Bitte maximal 40 Seiten auswählen.");
+      if (doc.numPages > 40) throw Error("Bitte maximal 40 Blätter auswählen.");
       for (let i = 1; i <= doc.numPages; i++) {
         msg("Lese PDF · " + i + " / " + doc.numPages);
         const p = await doc.getPage(i),
@@ -1141,6 +1142,8 @@ async function readFile({ title, body = "", asset }) {
         }).promise;
         page(canvas);
       }
+      const landscape = majorityLandscape(pages.map((p) => p.landscape));
+      for (const p of pages) p.landscape = landscape;
     } finally {
       await doc.destroy();
     }
@@ -1188,7 +1191,7 @@ async function openPage(data) {
  <div class="row pageActions">${actions(job.id)}</div>
  ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
- <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Vorige", "prev")}<b id="number"></b>${btn("Nächste ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
+ <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Voriges", "prev")}<b id="number"></b>${btn("Nächstes ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div>${btn("⌖ Zentrieren", "center", "", "center")}<label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
  ${review ? '<article class="reviewNote"><h2>Rückmeldung</h2><small id="noteStatus" role="status">Privat bis zur Rückgabe oder zum Abschluss</small><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}</div>${statusHTML(job.id)}`;
   const canvas = $("canvas"),
@@ -1227,7 +1230,10 @@ async function openPage(data) {
   const layerBox = $("[name=layer]");
   if (layerBox) layerBox.onchange = draw;
   function draw() {
-    const { width: w, height: h } = canvas;
+    drawSheet(ctx, index, background);
+  }
+  function drawSheet(ctx, index, background) {
+    const { width: w, height: h } = ctx.canvas;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, w, h);
     if (background) {
@@ -1237,11 +1243,11 @@ async function openPage(data) {
       ctx.drawImage(background, (w - a) / 2, (h - b) / 2, a, b);
     }
     ctx.lineJoin = ctx.lineCap = "round";
-    drawLayer(content[index], w, h);
-    if (correcting || correction) if (layerBox?.checked ?? true) drawLayer(red[index], w, h, true);
+    drawLayer(ctx, content[index], w, h);
+    if (correcting || correction) if (layerBox?.checked ?? true) drawLayer(ctx, red[index], w, h, true);
   }
   const marks = new Map();
-  function drawLayer(p, w, h, over = false) {
+  function drawLayer(ctx, p, w, h, over = false) {
     // Corrections from the app may contain a transparent picture.
     if (over && marks.has(p)) ctx.drawImage(marks.get(p), 0, 0, w, h);
     for (const s of p.strokes) {
@@ -1258,8 +1264,7 @@ async function openPage(data) {
       ctx.fillText(t.text, w * t.x, h * t.y);
     }
   }
-  async function turn(i) {
-    if (!pages[i]) return;
+  async function picture(i) {
     const src = content[i].snapshot || pages[i].image;
     let img = null;
     if (src) {
@@ -1273,11 +1278,35 @@ async function openPage(data) {
       await mark.decode();
       marks.set(red[i], mark);
     }
+    return img;
+  }
+  const height = (i) => pages[i].landscape ? 1131 : 2263;
+  async function printSheets() {
+    if (pages.length === 1) return window.print();
+    const box = document.createElement("div");
+    box.className = "printSheets";
+    const c = document.createElement("canvas");
+    c.width = canvas.width;
+    for (let i = 0; i < pages.length; i++) {
+      c.height = height(i);
+      drawSheet(c.getContext("2d"), i, await picture(i));
+      const sheet = document.createElement("section"), img = new Image();
+      img.src = c.toDataURL("image/jpeg", 0.92);
+      await img.decode();
+      sheet.append(job.title + " · Blatt " + (i + 1), document.createElement("br"), pages[i].body, img, content[i].answer);
+      box.append(sheet);
+    }
+    document.body.append(box);
+    addEventListener("afterprint", () => box.remove(), { once: true });
+    window.print();
+  }
+  async function turn(i) {
+    if (!pages[i]) return;
+    background = await picture(i);
     index = i;
     history = [];
-    background = img;
-    canvas.height = pages[i].landscape ? 1131 : 2263;
-    $("#number").textContent = i + 1 + " / " + pages.length;
+    canvas.height = height(i);
+    $("#number").textContent = "Blatt " + (i + 1) + " / " + pages.length;
     $("#body").textContent = pages[i].body;
     ans.value = content[i].answer;
     const sheet = $(".sheet");
@@ -1426,7 +1455,7 @@ async function openPage(data) {
         $(".paper").scrollTo(0, 0);
         $(".paper").closest("article").scrollIntoView();
       }
-      if (a === "print") window.print();
+      if (a === "print") return printSheets();
       if (a === "custom") {
         const choices = await ask("Werkzeugleiste", Object.entries(extras).map(([key, label]) =>
           box("visible", key, label, !$(`.tools [data-do="${key}"]`).hidden)).join("") +

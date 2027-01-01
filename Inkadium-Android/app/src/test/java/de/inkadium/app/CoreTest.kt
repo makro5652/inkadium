@@ -206,13 +206,107 @@ class CoreTest {
         assertEquals("Neu", s.title(l.id))
         assertTrue(s.unsaved())
     }
+    @Test fun severalSheetsStayEditable() {
+        val s = Store(app)
+        val b = s.addBook("A")
+        val parent = s.tree(b).all().single()
+        val p = Sheets.make(b, "Lang", "A4 Hoch").edit { put("parent", parent.up()); put("sheets", 2); put("extra", 7) }
+        s.take(b, p.id, "page", 1, p.json(), JSONArray())
+        s.star(p.id)
+        s.rename(p.id, "Neu")
+        s.move(p.id, b)
+        val e = Editor(s, s.open(p.id)!!) {}
+        assertNull(e.page.readOnly)
+        val y = p.rect(1).y
+        val line = stroke(Pt(20.0, y - 20), Pt(20.0, y + 20))
+        e.add(listOf(line))
+        assertEquals(line.id, e.page.hit(Pt(20.0, y + 10), 2.0)?.id)
+        e.undo()
+        assertFalse(e.page.items.any { it.id == line.id })
+        e.undo(true)
+        s.close()
+        val body = s.body(p.id)!!
+        assertEquals(3, body.getInt("v"))
+        assertEquals(7, Page(body).j.getInt("extra"))
+        val merged = Page(combine(p.json(), body, p.edit { put("grid", "Karos") }.json(), "page").body)
+        assertEquals(2, merged.count)
+        assertEquals("Karos", merged.grid)
+        assertEquals(line.id, merged.items.last().id)
+    }
+
+    @Test fun changePaperBySheet() {
+        val p = Sheets.make("b", "A").with(listOf(textItem(Pt(50.0, 950.0)))).edit { put("parent", "P") }
+        val tall = p.setPaper("A4 Hoch")
+        assertEquals(2, tall.count)
+        val wide = tall.setPaper("A4 Quer")
+        assertEquals(tall.items.single().box.y - tall.rect(1).y, wide.items.single().box.y - wide.rect(1).y, 0.001)
+        val free = wide.setPaper("Endlos")
+        assertFalse(free.j.has("sheets"))
+        assertEquals(2, free.json().getInt("v"))
+        assertEquals(1, free.edit { remove("parent") }.json().getInt("v"))
+        assertEquals(100, free.with(listOf(textItem(Pt(0.0, 100000.0)))).setPaper("A4 Hoch").count)
+    }
+
+    @Test fun pdfPlacementAndText() {
+        val high = Pt(100.0, 200.0)
+        val wide = Pt(300.0, 200.0)
+        val pdf = PdfImport("x.pdf", listOf(wide, high, high), listOf("A", "B", "C"))
+        val p = pdf.pages("b", "X").single()
+        assertEquals("X", p.name)
+        assertEquals("A4 Hoch", p.paper)
+        assertEquals("A\nB\nC", p.j.getString("pdfText"))
+        assertEquals(3, p.count)
+        p.items.forEachIndexed { i, t ->
+            assertTrue(t.locked)
+            assertEquals(i + 1, t.index)
+            assertEquals(p.rect(i).middle.y, t.box.middle.y, 0.001)
+            assertTrue(t.box.w <= p.rect(i).w + 0.001 && t.box.h <= p.rect(i).h + 0.001)
+        }
+        val list = pdf.pages("b", "X", true)
+        assertEquals(3, list.size)
+        assertTrue(list.all { !it.j.has("sheets") && it.items.single().box.y < it.rect(0).h })
+        assertEquals("B", list[1].j.getString("pdfText"))
+        assertEquals("A4 Quer", PdfImport("x.pdf", listOf(wide, high), listOf("", "")).pages("b", "X").single().paper)
+    }
+
+    @Test fun longPageFitsWidthAndShowsBoundary() {
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        val p = Sheets.make(b, "Lang", "A4 Quer").edit { put("sheets", 100) }
+        val id = c.store.addSheets(b, c.store.tree(b).all().single(), listOf(p))
+        val views = mutableMapOf<String, SheetView.View3>()
+        val view = SheetView(app, Editor(c.store, c.store.open(id)!!) {}, c.media, views)
+        view.layout(0, 0, 600, 600)
+        val v = views.getValue(id)
+        assertTrue(v.y > 0 && v.z * p.area.w > 500)
+        val bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val y = (v.y + v.z * p.rect(1).y).toInt()
+        assertTrue((y - 1..y + 1).any { bitmap.getPixel(300, it) != -1 })
+    }
+
+    @Test fun firstSheetAndOutput() {
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        val id = c.store.tree(b).all().single()
+        val p = Sheets.make(b, "Lang", "A4 Quer", "Blanko").with(emptyList()).edit { put("sheets", 100); put("tint", "ABCDEF") }
+        assertEquals(p.rect(0).h * 100, p.area.h, 0.001)
+        val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap).apply { translate(0f, -p.rect(99).y.toFloat()) }
+        Painter { _, _ -> Picture.Missing }.page(canvas, p, p.rect(99), 1.0, plain = true)
+        assertEquals(0xFFABCDEF.toInt(), bitmap.getPixel(10, 14))
+        val next = c.store.addSheets(b, id, listOf(p.edit { put("sheets", 2) }))
+        assertEquals(2, c.store.page(next)!!.count)
+    }
+
     @Test fun newerSubpageBlocksMoveAndStar() {
         val s = Store(app)
         val b = s.addBook("A")
         val folder = s.addNode(b, b, "Ordner", "Ziel")
         val id = s.tree(b).all().single()
         val sub = Sheets.make(b, "Neu").edit { put("parent", id.up()) }
-        val body = sub.json().put("v", 3).put("unknown", 4)
+        val body = sub.json().put("v", 4).put("unknown", 4)
+        assertTrue(same(body, Page(body).json()))
         s.take(b, sub.id, "page", 1, body, JSONArray())
         assertThrows(IllegalStateException::class.java) { s.star(sub.id) }
         assertThrows(IllegalStateException::class.java) { s.rename(sub.id, "Anders") }
@@ -481,12 +575,14 @@ class CoreTest {
         val p = core.store.tree(b).all().single()
         val asset = core.store.addFile(ByteArray(3_000_000) { (it * 7).toByte() }.inputStream(), "png")
         val live = core.store.open(p)!!
-        core.store.commit(live) { it.with(it.items + Item.make("Bild", Box(0.0, 100.0, 50.0, 50.0)) { put("asset", asset) }) }
+        core.store.commit(live) { it.edit { put("paper", "A4 Hoch"); put("sheets", 2) }.with(it.items + Item.make("Bild", Box(0.0, 100.0, 50.0, 50.0)) { put("asset", asset) }) }
         core.sync.share(b)
         core.sync.round()
         assertFalse(core.trouble, core.store.unsaved())
         val row = pad.rows(b)
-        assertEquals(3, JSONObject(row.getValue(p).getString("body")).getJSONObject("page").getJSONArray("items").length())
+        val sent = JSONObject(row.getValue(p).getString("body"))
+        assertEquals(3, sent.getInt("v"))
+        assertEquals(3, sent.getJSONObject("page").getJSONArray("items").length())
         assertEquals(asset, row.getValue(p).getJSONArray("files").getJSONObject(0).getString("name"))
         assertTrue(row.containsKey(core.store.orderID(b)))
 
@@ -499,6 +595,7 @@ class CoreTest {
         val ids = core.store.page(p)!!.items.map { it.id }
         assertTrue(here.id in ids && there.id in ids)
         assertSame(live, core.store.live)
+        assertEquals(2, live.page.count)
         val merged = JSONObject(pad.rows(b).getValue(p).getString("body")).getJSONObject("page").getJSONArray("items").objects()
         assertEquals(ids.toSet(), merged.map { it.getString("id") }.toSet())
         assertEquals(3, merged.first { it.getString("id") == there.id }.getInt("nurAmMac"))

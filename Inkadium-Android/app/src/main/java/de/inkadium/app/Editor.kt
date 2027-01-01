@@ -70,6 +70,7 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
 
     /** Undoing is a new change. What came from other devices in the meantime stays. */
     fun undo(redo: Boolean = false) {
+        page.readOnly?.let { say(it); return }
         val (from, to) = if (redo) future to past else past to future
         val s = from.removeLastOrNull() ?: return
         val (have, want) = if (redo) s.before to s.after else s.after to s.before

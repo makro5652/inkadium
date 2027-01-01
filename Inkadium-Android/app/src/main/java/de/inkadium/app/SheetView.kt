@@ -113,6 +113,21 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             if (now !== old && now.size > old.size && old.indices.all { now[it] === old[it] }) for (i in old.size until now.size) if (now[i].id !in skip) above.item(c, now[i])
         }
         act?.items()?.forEach { above.item(c, it) }
+        if (page.count > 1) {
+            val unit = (density / at.z).toFloat()
+            mark.style = Paint.Style.FILL
+            mark.color = 0xFF657889.toInt()
+            mark.textSize = 11 * unit
+            mark.strokeWidth = unit
+            val step = page.sheet!!.y * at.z
+            val first = max(1, ((-at.y - 20 * density) / step).toInt())
+            val last = min(page.count - 1, ((height - at.y) / step).toInt())
+            for (i in first..last) {
+                val r = page.rect(i)
+                c.drawLine(0f, r.y.toFloat(), r.w.toFloat(), r.y.toFloat(), mark)
+                c.drawText("Blatt ${i + 1}", 6 * unit, r.y.toFloat() + 14 * unit, mark)
+            }
+        }
         c.restore()
         c.save()
         c.translate(at.x.toFloat(), at.y.toFloat())

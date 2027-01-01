@@ -167,9 +167,9 @@ class Courses(context: Context, private val api: Api) {
     /** A page of the own notebook as sheets of a course. Long pages are cut into several. */
     fun handOut(course: String, p: Page, painter: Painter): String {
         val a = p.area
-        val wide = a.w > a.h
+        val wide = a.w > p.rect(0).h
         val s = papers.getValue(if (wide) "A4 Quer" else "A4 Hoch")
-        val part = if (p.size != null) a.h else a.w * s.y / s.x
+        val part = p.sheet?.y ?: (a.w * s.y / s.x)
         val n = ceil(a.h / part - 0.02).toInt().coerceAtLeast(1)
         if (n > 40) throw IllegalStateException("Höchstens 40 Blätter je Seite.")
         val title = p.name.trim().take(180).ifEmpty { "Seite" }

@@ -594,19 +594,21 @@ struct Desk: View {
       HStack {
         name.frame(minWidth: 120, alignment: .leading)
         Spacer()
-        HStack { pdfChoices }.fixedSize()
+        HStack { pdfChoices(pending.sheets) }.fixedSize()
       }
       VStack(alignment: .leading) {
         name
-        ScrollView(.horizontal, showsIndicators: false) { HStack { pdfChoices }.fixedSize() }
+        ScrollView(.horizontal, showsIndicators: false) { HStack { pdfChoices(pending.sheets) }.fixedSize() }
       }
     }
   }
-  @ViewBuilder var pdfChoices: some View {
-    Button("Als Objekt") { m.resolvePDF(.object) }.buttonStyle(.borderedProminent)
+  // "Seite" is an entry of the notebook, "Blatt" the A4 paper in it.
+  @ViewBuilder func pdfChoices(_ n: Int) -> some View {
+    Button("Als eine Seite · \(n) " + (n == 1 ? "Blatt" : "Blätter")) { m.resolvePDF(.onePage) }
+      .buttonStyle(.borderedProminent)
     if m.canAddSheets { Button("In diese Seite") { m.resolvePDF(.here) } }
-    Button("Als eine Seite") { m.resolvePDF(.onePage) }
-    Button("Als einzelne Seiten") { m.resolvePDF(.pages) }
+    if n > 1 { Button("Als \(n) einzelne Seiten") { m.resolvePDF(.pages) } }
+    Button("Als Objekt") { m.resolvePDF(.object) }
     Button("Abbrechen") { m.incoming.removeFirst() }
   }
   @ViewBuilder var sheetItems: some View {

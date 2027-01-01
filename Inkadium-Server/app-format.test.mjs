@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bounds, finish, hit, matrix, apply } from "./public/app/format.js";
+import { a4, paperBox, setPaper } from "./public/app/geo.js";
+import { majorityLandscape, versioned, bounds, finish, hit, matrix, apply } from "./public/app/format.js";
 import { brushSamples, seed } from "./public/app/brushes.js";
 import { readRich, writeRich } from "./public/app/rtf.js";
 
@@ -106,4 +107,24 @@ test("Nur eine passende Haftnotiz wächst mit dem Text nach unten", async () => 
   for (const list of [[card, text, before], [{ ...card, angle: 1 }, text], [card, { ...text, sx: 2 }], [{ ...card, fill: null }, text]])
     assert.equal(growNote(list, before, list[1]), list);
   assert.equal(growNote([card, text], { ...before, box: [[0, 0], [20, 20]] }, text)[0], card);
+});
+
+test("A4 · Blattwechsel nach Mitte, Endlos und PDF-Ausrichtung", () => {
+  const [w, h] = a4;
+  const item = { box: [[0, h - 5], [10, 20]], locked: true, extra: 7 };
+  const p = { paper: "A4 Hoch", sheets: 3, items: [item], extra: 1 };
+  assert.deepEqual(paperBox(p), [0, 0, w, 3 * h]);
+  const q = setPaper(p, "A4 Quer");
+  assert.deepEqual(q.items[0], { ...item, box: [[0, w - 5], [10, 20]] });
+  assert.equal(q.extra, 1);
+  assert.equal(q.sheets, 3);
+  const free = setPaper(p, "Endlos");
+  assert.ok(!("sheets" in free));
+  assert.equal(setPaper(free, p.paper).sheets, 2);
+  assert.equal(setPaper({ ...free, items: [{ box: [[0, 0], [5, 200 * h]] }] }, p.paper).sheets, 100);
+  assert.ok(!("sheets" in setPaper({ ...free, items: [] }, p.paper)));
+  assert.deepEqual(versioned({ v: 3, page: { sheets: 1, extra: 1 } }), { v: 1, page: { extra: 1 } });
+  assert.equal(majorityLandscape([true, false, false]), false);
+  assert.equal(majorityLandscape([true, false]), true);
+  assert.equal(majorityLandscape([false, true]), false);
 });

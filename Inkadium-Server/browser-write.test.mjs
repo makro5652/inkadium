@@ -139,5 +139,11 @@ test("Eigenes Heft im Browser beschreiben", { skip: missing && "Firefox fehlt" }
   await saved();
   assert.equal((await load(list.pages[1].id)).page.name, "Meiose");
   await p.shot("neue-seite");
+  const id = list.pages[1].id, last = await load(id);
+  await push(id, "page", last.rev, { v: 3, page: { ...last.page, paper: "A4 Hoch", sheets: 2, items: [line(one, 942)] } });
+  await p.open("heft#mein/" + book);
+  await p.press("Meiose", "aside");
+  await p.until("document.querySelectorAll('.sheet canvas').length === 2 && document.querySelector('.sheets').dataset.ready === '" + id + "'");
+  assert.equal(await p.js("(()=>{const c=document.querySelectorAll('.sheet canvas')[1],k=c.width/595;return [...c.getContext('2d').getImageData(250*k,100*k,1,1).data].slice(0,3).join()})()"), red);
   assert.deepEqual(errors, []);
 });

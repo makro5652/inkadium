@@ -63,4 +63,5 @@ extension Board {
 enum PDFPlace { case object, pages, onePage, here }
 struct PendingPDF {
   let url: URL, pageID: UUID, point: CGPoint
+  var sheets = 1
 }

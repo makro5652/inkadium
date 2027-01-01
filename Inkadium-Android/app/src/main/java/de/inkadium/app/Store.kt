@@ -146,8 +146,7 @@ class Store(context: Context) {
         val now = l.page
         if (now === l.saved) return
         val e = entries[l.id]?.takeIf { !it.gone && it.kind == "page" } ?: return
-        // Older apps must not lose the place of a subpage.
-        set(e.book, l.id, "page", now.json().put("v", maxOf(now.body.optInt("v", 1), if (now.j.isNull("parent")) 1 else 2)))
+        set(e.book, l.id, "page", now.json())
         l.saved = now
         hear()
     }
@@ -214,9 +213,8 @@ class Store(context: Context) {
         sort(book, listOf(p.id), after = after)
         p.id
     }
-    /** One new page for each sheet of a PDF: name, paper and object. Returns the first. */
-    fun addSheets(book: String, node: String, after: String, list: List<Triple<String, String, Item>>): String = change {
-        val ids = list.map { (name, paper, item) -> Sheets.make(node, name, paper, "Blanko").with(listOf(item)).let { set(book, it.id, "page", it.json()); it.id } }
+    fun addSheets(book: String, after: String, pages: List<Page>): String = change {
+        val ids = pages.map { set(book, it.id, "page", it.json()); it.id }
         sort(book, ids, after = after)
         ids.first()
     }
@@ -236,7 +234,7 @@ class Store(context: Context) {
         } else change { body(id)?.let { b -> set(e.book, id, "node", b.with { put("node", (obj("node") ?: JSONObject()).with { put("title", name) }) }) } }
     }
     private fun editablePage(id: String): Page = page(id)!!.also {
-        if (it.body.optInt("v", 1) > 2) error(it.readOnly!!)
+        if (it.body.optInt("v", 1) > 3) error(it.readOnly!!)
     }
     fun star(id: String) = change {
         val e = entries[id]!!
@@ -260,7 +258,7 @@ class Store(context: Context) {
             val list = listOf(id) + t.order.filter { x -> generateSequence(t.above[x]) { t.above[it] }.contains(id) }
             for (x in list) {
                 val p = editablePage(x).edit { put("node", node.up()); if (x == id) remove("parent") }
-                set(e.book, x, "page", p.json().put("v", if (x == id) 1 else 2))
+                set(e.book, x, "page", p.json())
             }
             sort(e.book, list)
         } else if (id !in tree(e.book).chain(node)) {
@@ -297,7 +295,7 @@ class Store(context: Context) {
             var body = x.getJSONObject("body")
             // The place may be gone, then it lands in the notebook itself.
             body.obj(kind)?.let { o -> if (x.getString("id") != book && (o.text(at)?.low() ?: "") !in known) body = body.with { put(kind, o.with { put(at, book.up()) }) } }
-            set(book, x.getString("id"), kind, body)
+            set(book, x.getString("id"), kind, if (kind == "page") body.pageVersion() else body)
         }
         sort(book, list.filter { it.getString("kind") == "page" || it.getString("kind") == "node" && it.getString("id") != book }.map { it.getString("id") })
         db.delete("trash", "id=?", arrayOf(t.id))
@@ -322,7 +320,7 @@ class Store(context: Context) {
         val p = Page(blob("kept", "body", t.id)!!).edit { for (k in listOf("assignment", "course", "parent", "star")) remove(k); put("id", newID()); put("node", home.up()) }
         // The own title of the page follows the name that was given.
         val named = Sheets.renamed(p, t.title)
-        set(book, named.id, "page", named.json().put("v", 1))
+        set(book, named.id, "page", named.json())
         sort(book, listOf(named.id), after = after)
         named.id
     }
@@ -389,7 +387,7 @@ class Store(context: Context) {
                 // Deleted there, but changed here: it stays.
                 if (mine != null && body == null) next = mine
                 else if (mine != null && body != null) {
-                    if (body.optInt("v", 1) > 2) copy = mine
+                    if (body.optInt("v", 1) > 3 || mine.optInt("v", 1) > 3) copy = mine
                     else combine(before, mine, body, kind).let { next = it.body; if (it.clash) copy = mine }
                 } else if (body != null && same(before, body)) next = null
             }
@@ -415,7 +413,7 @@ class Store(context: Context) {
                 val other = newID()
                 set(book, other.low(), "page", c.with { put("page", c.getJSONObject("page").with {
                     if (old?.book != book) { put("node", body?.obj("page")?.text("node") ?: book.up()); remove("parent") }
-                    remove("assignment"); remove("course"); put("id", other); put("name", optString("name") + " · Stand vom Android-Gerät") }) })
+                    remove("assignment"); remove("course"); put("id", other); put("name", optString("name") + " · Stand vom Android-Gerät") }) }.pageVersion())
             }
             trees.clear()
             return copy != null && kind == "page"

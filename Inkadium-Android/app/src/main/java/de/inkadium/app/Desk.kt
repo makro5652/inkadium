@@ -100,8 +100,8 @@ fun Core.receive(context: Context, x: Incoming, book: String): String {
     for (u in x.files) {
         val name = output.name(u)
         if (context.contentResolver.getType(u) == "application/pdf" || name.endsWith(".pdf", true)) {
-            val (asset, sizes) = pdf(u)
-            store.addSheets(book, book, end(), pdfSheets(asset, name.removeSuffix(".pdf"), sizes)).let { if (first == null) first = it }
+            val pages = pdf(u).pages(book, name.substringBeforeLast('.'))
+            store.addSheets(book, end(), pages).let { if (first == null) first = it }
         } else {
             val (asset, w, h) = output.image(u)
             val k = minOf(1.0, 500.0 / w)

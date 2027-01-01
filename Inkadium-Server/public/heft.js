@@ -1,6 +1,7 @@
 // Shows one private notebook. Address: /heft#LINK with a password, /heft#mein/ID after signing in.
 // Signed in, the own notebooks can also be written on. The picture of the app stays below.
 // /code#CODE shows a part of a course to everybody who knows its code.
+import { sheetCount, versioned } from "/app/format.js";
 import { changes, drawable, hit, merge, page as blank, paint, pictured, ruled, sizes, stroke, strokes, text, visible, without, worded } from "/seite.js";
 const $ = (s) => document.querySelector(s),
   main = $("main");
@@ -262,7 +263,8 @@ async function draw() {
   const box = $(".sheets");
   const { fresh } = e ? changes(e.seen, e.body.page) : { fresh: [] };
   const list = [];
-  for (let i = 0; i < (now?.numPages ?? 1); i++) {
+  const count = now?.numPages ?? sheetCount(e.body.page);
+  for (let i = 0; i < count; i++) {
     const p = now && (await now.getPage(i + 1));
     if (own !== drawing) return;
     const { width: w, height: h } = p ? p.getViewport({ scale: 1 }) : {};
@@ -272,7 +274,7 @@ async function draw() {
       const [x, y, bw, bh] = p ? (e.sheets[i]?.box ?? [0, 0, w, h]) : [0, 0, ...sizes[e.body.page.paper]];
       const z = p ? Math.min(w / bw, h / bh) : 1;
       const [aw, ah] = p ? [w / z, h / z] : [bw, bh];
-      area = [x + bw / 2 - aw / 2, y + bh / 2 - ah / 2, aw, ah];
+      area = [x + bw / 2 - aw / 2, (p ? y : i * bh) + bh / 2 - ah / 2, aw, ah];
       tall = ah;
       if (endless(e)) {
         const right = Math.max(area[0] + aw, ...fresh.map((t) => t.box[0][0] + t.box[1][0] + 18));
@@ -287,8 +289,9 @@ async function draw() {
     // The text inside a canvas is read by screen readers.
     const canvas = el("canvas", { width: wide * sharp, height: high * sharp, textContent: i === 0 ? page.text : "" });
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `${page.title}, Blatt ${i + 1} von ${now?.numPages ?? 1}`);
+    canvas.setAttribute("aria-label", `${page.title}, Blatt ${i + 1} von ${count}`);
     const sheet = el("div", { className: "sheet" }, canvas);
+    sheet.dataset.label = "Blatt " + (i + 1);
     sheet.style.width = wide + "px";
     sheet.style.aspectRatio = wide + "/" + high;
     const s = { sheet, canvas, area, p, scale: (wide * sharp) / area[2], css: wide / area[2], ids: e?.sheets[i]?.items ?? [] };
@@ -318,6 +321,7 @@ async function draw() {
   }
   if (own !== drawing) return;
   sheets = list;
+  box.classList.toggle("continuous", !!e && sheetCount(e.body.page) > 1);
   box.replaceChildren(...sheets.map((s) => s.sheet));
   for (const s of list) {
     await under(s);
@@ -467,7 +471,7 @@ async function send(e) {
   try {
     for (let n = 0; e.dirty && n < 8; n++) {
       const { items, name } = e.body.page;
-      const entry = { id: e.page.id, kind: "page", base: e.rev, body: JSON.stringify(e.body), files: e.files };
+      const entry = { id: e.page.id, kind: "page", base: e.rev, body: JSON.stringify(versioned(e.body)), files: e.files };
       const { results: [r] } = await api("push", { book: mine, born: book.born, entries: [entry] });
       if (!r.conflict) {
         Object.assign(e, { rev: r.rev, base: items, name, dirty: e.body.page.items !== items });

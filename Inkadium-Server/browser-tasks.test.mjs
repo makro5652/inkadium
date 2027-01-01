@@ -24,8 +24,8 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   const { id: course } = await teacher.call("createCourse", { title: "Chemie 9b" });
   await teacher.call("member", { course, users: ["anna", "ben", "cora"].map(id), add: true });
   const section = (await teacher.call("createNode", { course, area: "library", kind: "section", title: "Säuren" })).id;
-  const task = async (title) =>
-    (await teacher.call("createNode", { course, area: "library", parent: section, kind: "page", title, pages: [{ title, body: "Bearbeite die Aufgabe." }] })).id;
+  const task = async (title, count = 1) =>
+    (await teacher.call("createNode", { course, area: "library", parent: section, kind: "page", title, pages: Array.from({ length: count }, () => ({ title, body: "Bearbeite die Aufgabe." })) })).id;
   const acid = await task("Säuren im Alltag");
 
   const click = (p, label, within) =>
@@ -194,7 +194,7 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   assert.ok(await ben.js("!!document.querySelector('.mine.returned')"));
 
   // Overdue and late, with times set directly in the database.
-  const base = await task("Basen");
+  const base = await task("Basen", 2);
   await teacher.call("distribute", { id: base, all: true, section: "Allgemein", due: Math.floor(Date.now() / 1000) + 3600 });
   sql("update tasks set due=unixepoch()-2*86400 where node in (select id from nodes where source=?)", base);
   await anna.open();
@@ -213,6 +213,10 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await phone.until("document.querySelector('canvas.edit')");
   await fits(phone);
   await phone.shot("aufgabe-telefon-seite");
+  await phone.see("Blatt 1 / 2", "#number");
+  await phone.js("window.print = () => { window.printed = document.querySelectorAll('.printSheets img').length; dispatchEvent(new Event('afterprint')) }; true");
+  await phone.press("Drucken");
+  await phone.until("window.printed === 2 && !document.querySelector('.printSheets')");
   await teacher.open("#" + course);
   await teacher.see("2 überfällig");
 

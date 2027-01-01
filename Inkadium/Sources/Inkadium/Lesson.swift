@@ -12,7 +12,7 @@ extension Board {
     let oldIndex = current
     do {
       let first = lib.pages.count
-      try load(folder.appendingPathComponent("Arbeitsblatt.pdf"), at: .zero)
+      try load(folder.appendingPathComponent("Arbeitsblatt.pdf"), at: .zero, pdf: .pages)
       try load(folder.appendingPathComponent("Farbprobe.png"), at: CGPoint(x: 138, y: 285))
       try load(folder.appendingPathComponent("Testton.wav"), at: CGPoint(x: 200, y: 685))
       var s = page

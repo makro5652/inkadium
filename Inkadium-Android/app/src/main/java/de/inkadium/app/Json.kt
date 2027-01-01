@@ -44,6 +44,14 @@ private fun fields(base: JSONObject?, mine: JSONObject, theirs: JSONObject): JSO
     return r
 }
 
+fun JSONObject.pageVersion(): JSONObject {
+    if (optInt("v", 1) > 3) return this
+    val page = getJSONObject("page")
+    val n = page.optInt("sheets", 1)
+    if (n <= 1) page.remove("sheets")
+    return put("v", if (n > 1) 3 else if (!page.isNull("parent")) 2 else 1)
+}
+
 class Combined(val body: JSONObject, val clash: Boolean)
 
 /** Two versions of one entry with a common origin, by the same rules as SyncScan.merge of the Mac app. */
@@ -84,6 +92,7 @@ fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: Strin
         }
         for ((id, x) in mt) if (id !in tt && !(id in bt && same(bt[id], x))) items += x
         inner.put("items", array(items))
+        return Combined(body.put("page", inner).pageVersion(), clash)
     }
     return Combined(body.with { put(kind, inner) }, clash)
 }

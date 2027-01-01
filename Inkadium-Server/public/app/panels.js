@@ -1,6 +1,7 @@
 // Search, cards, archive, versions, overview and output.
 import { ask, btn, confirmed, fail, guard, h, menu, saveFile, say, sheet, toast } from "./dom.js";
 import { addPage, archive, cards, change, erase, library, low, own, page, restore, setOwn, state, sync, title, tree, uid } from "./store.js";
+import { sheetCount } from "./format.js";
 import { bounds, drawPage, gridOf } from "./render.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
@@ -12,7 +13,7 @@ const { board } = T;
 
 export function pageArea(p) {
   const s = g.paperBox(p), b = g.extent(p);
-  if (s) return s;
+  if (s) return [0, 0, ...g.sizes[p.paper]];
   return [Math.min(0, b?.[0] ?? 0), Math.min(0, b?.[1] ?? 0), Math.max(700, b ? b[0] + b[2] + 18 : 0) - Math.min(0, b?.[0] ?? 0), 0].map((v, i, a) => (i === 3 ? Math.max(a[2] * 1.1, b ? b[1] + b[3] + 18 - a[1] : 0) : v));
 }
 export function paintPage(c, p, area, z) {
@@ -209,7 +210,7 @@ export function overview() {
       if (isIntersecting && page(target.nw)) {
         look.unobserve(target);
         const p = page(target.nw);
-        media.all(p).then(() => target.isConnected && target.firstChild.replaceWith(thumb(p, 130)));
+        media.all(p, pageArea(p)).then(() => target.isConnected && target.firstChild.replaceWith(thumb(p, 130)));
       }
   });
   const list = tree(state.book).treePages();
@@ -224,6 +225,10 @@ export function overview() {
 // MARK: Output. Private objects are left out, like in the app.
 
 export function rects(p) {
+  if (sheetCount(p) > 1) {
+    const [w, h] = g.sizes[p.paper];
+    return Array.from({ length: p.sheets }, (_, i) => [0, i * h, w, h]);
+  }
   const frames = p.items.filter((t) => t.kind === "Druckrahmen" && g.visible(p, t) && !t.hidden).map(bounds);
   if (frames.length) return frames;
   if (g.paperBox(p)) return [g.paperBox(p)];
@@ -233,8 +238,8 @@ export function rects(p) {
 async function pictures(ids, type, dpi, each) {
   for (const id of ids) {
     const p = page(id);
-    await media.all(p);
     for (const area of rects(p)) {
+      await media.all(p, area);
       // Browsers limit the size of a canvas.
       const z = Math.min(dpi / 72, 8000 / area[2], 8000 / area[3], Math.sqrt(3e7 / (area[2] * area[3])));
       const c = h("canvas", { width: Math.max(1, Math.round(area[2] * z)), height: Math.max(1, Math.round(area[3] * z)) });

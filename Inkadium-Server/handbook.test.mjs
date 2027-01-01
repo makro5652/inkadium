@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { combine, setOwn } from "./public/app/store.js";
+import { combine, entries, lock, setOwn } from "./public/app/store.js";
 
 test("Hilfe · identische Kapitel auf Mac, iPad und Web", () => {
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
@@ -29,4 +29,19 @@ test("Abgleich · getrennte Änderungen vereinen, gleichzeitige Änderung als Ko
   assert.ok(conflict.clash);
   assert.deepEqual(conflict.body, remote);
   assert.equal(local.page.items[0].value, "lokal");
+});
+
+test("Abgleich · Blattzahl hat Vorrang vor Unterseite", () => {
+  const base = { v: 1, page: { items: [] } };
+  const local = { v: 3, page: { items: [], sheets: 4, extra: 7 } };
+  const remote = { v: 2, page: { items: [], parent: "oben" } };
+  const merged = combine(base, local, remote, "page").body;
+  assert.deepEqual(merged, { v: 3, page: { ...local.page, parent: "oben" } });
+  assert.deepEqual(combine(merged, remote, merged, "page").body, remote);
+  assert.equal(combine(base, local, { ...remote, v: 4 }, "page").body.v, 4);
+  entries.set("test", { body: merged });
+  assert.equal(lock("test"), null);
+  entries.set("test", { body: { ...merged, v: 4 } });
+  assert.ok(lock("test"));
+  entries.delete("test");
 });

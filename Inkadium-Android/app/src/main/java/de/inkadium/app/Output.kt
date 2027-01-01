@@ -24,13 +24,16 @@ class Output(private val context: Context, private val store: Store, private val
         val doc = PdfDocument()
         val painter = Painter(media::now)
         try {
-            pages.forEachIndexed { i, id ->
-                val p = store.page(id) ?: return@forEachIndexed
-                val a = p.area
-                val sheet = doc.startPage(PdfDocument.PageInfo.Builder(ceil(a.w).toInt(), ceil(a.h).toInt(), i + 1).create())
-                sheet.canvas.translate((-a.x).toFloat(), (-a.y).toFloat())
-                painter.page(sheet.canvas, p, a, 1.0, plain = true)
-                doc.finishPage(sheet)
+            var number = 0
+            for (id in pages) {
+                val p = store.page(id) ?: continue
+                for (i in 0 until p.count) {
+                    val a = p.rect(i)
+                    val sheet = doc.startPage(PdfDocument.PageInfo.Builder(ceil(a.w).toInt(), ceil(a.h).toInt(), ++number).create())
+                    sheet.canvas.translate((-a.x).toFloat(), (-a.y).toFloat())
+                    painter.page(sheet.canvas, p, a, 1.0, plain = true)
+                    doc.finishPage(sheet)
+                }
             }
             return place(name, "pdf").also { f -> f.outputStream().use(doc::writeTo) }
         } finally {
