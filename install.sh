@@ -53,7 +53,7 @@ read -rsp "Passwort wiederholen › " repeat
 printf '\n'
 [[ "$secret" == "$repeat" && ${#secret} -ge 12 && ${#secret} -le 128 && $secret != *CHANGE_ME* ]] || fail "Passwörter prüfen."
 unset repeat
-release=https://github.com/makro5652/inkadium/releases/download/server-6d51bcabbad3
+release=https://github.com/makro5652/inkadium/releases/download/server-c5a75fc4e32e
 mkdir -p /opt
 tmp=$(mktemp -d /opt/.inkadium.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -63,7 +63,7 @@ for f in Caddyfile compose.yaml inkadium-amd64.tar.gz; do
   curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$release/$f" -o "$f"
 done
 sha256sum -c - <<'CHECK'
-955bdddd71636396c87c78b763fa9138c9400cb6a43d6317e61e6479c4fb291b  inkadium-amd64.tar.gz
+6a74eac2bf015eddda3933ed8bd35009fd8eacc1ae8d482be7c7b3f70598f66d  inkadium-amd64.tar.gz
 828867bde5d67c00b22b381333bfff87cf28b32ce83a81d6021a28c32ab939cd  Caddyfile
 53b74382260cc1db535441b244d1e777d798c17d1855cb2e062c9828d125c603  compose.yaml
 CHECK
