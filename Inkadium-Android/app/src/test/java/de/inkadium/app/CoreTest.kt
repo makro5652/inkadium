@@ -439,15 +439,36 @@ class CoreTest {
 
     @Test fun changePaperBySheet() {
         val p = Sheets.make("b", "A").with(listOf(textItem(Pt(50.0, 950.0)))).edit { put("parent", "P") }
-        val tall = p.setPaper("A4 Hoch")
+        val tall = p.setPaper("A4 Hoch")!!
         assertEquals(2, tall.count)
-        val wide = tall.setPaper("A4 Quer")
+        val wide = tall.setPaper("A4 Quer")!!
         assertEquals(tall.items.single().box.y - tall.rect(1).y, wide.items.single().box.y - wide.rect(1).y, 0.001)
-        val free = wide.setPaper("Endlos")
-        assertFalse(free.j.has("sheets"))
-        assertEquals(2, free.json().getInt("v"))
-        assertEquals(1, free.edit { remove("parent") }.json().getInt("v"))
-        assertEquals(100, free.with(listOf(textItem(Pt(0.0, 100000.0)))).setPaper("A4 Hoch").count)
+        val free = wide.setPaper("Endlos")!!
+        // Endless paper keeps the number of sheets for the way back.
+        assertEquals(2, free.j.getInt("sheets"))
+        assertEquals(3, free.json().getInt("v"))
+        assertEquals(1, free.edit { remove("parent"); remove("sheets") }.json().getInt("v"))
+        assertEquals(2, free.with(emptyList()).setPaper("A4 Hoch")!!.count)
+    }
+
+    @Test fun anotherPaperOnlyIfAllStaysOnTheSheets() {
+        fun at(paper: String, x: Double, y: Double) = Sheets.make("b", "A", paper).let { it.with(it.items + textItem(Pt(x, y))) }
+        // Beside the paper, beyond the last possible sheet, over the edge between two sheets.
+        assertNull(at("Endlos", -50.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("Endlos", 700.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("Endlos", 40.0, 100000.0).setPaper("A4 Hoch"))
+        assertNull(at("A4 Quer", 700.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("A4 Hoch", 40.0, 700.0).edit { put("sheets", 2) }.setPaper("A4 Quer"))
+        // A single sheet grows downwards, nothing is there to be covered.
+        assertEquals(2, at("A4 Hoch", 40.0, 700.0).setPaper("A4 Quer")!!.count)
+        // A frame and what it shows go the same way, or nothing changes.
+        val framed = Sheets.make("b", "A", "A4 Hoch").edit { put("sheets", 2) }
+        assertNull(framed.with(listOf(Item.make("Druckrahmen", Box(0.0, 500.0, 500.0, 400.0)), textItem(Pt(40.0, 850.0)))).setPaper("A4 Quer"))
+        // The title is narrowed instead of standing in the way, the date gets out of its way.
+        val long = Sheets.make("b", "Ein ziemlich langer Titel, der im Hochformat zwei Zeilen braucht", "A4 Quer")
+        val narrow = long.setPaper("A4 Hoch")!!
+        val (title, date) = narrow.items.first { it.role == "title" } to narrow.items.first { it.role == "date" }
+        assertTrue(narrow.onSheets && title.box.r <= 595.5 && date.box.y >= title.box.b)
     }
 
     @Test fun pdfPlacementAndText() {
