@@ -137,7 +137,7 @@ struct PaletteGrid: View {
           if !values.isEmpty {
             VStack(spacing: 0) {
               HStack(spacing: 4) { ForEach(values, id: \.self) { swatch($0, kind.rawValue + ": ") } }
-              Text(kind.short).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+              Text(kind.short).font(.caption2).lineLimit(1).fixedSize().foregroundStyle(.secondary).accessibilityHidden(true)
             }
           }
         }

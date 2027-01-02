@@ -76,6 +76,38 @@ import XCTest
       XCTAssertEqual(m.page.items.count, 1)
     }
   }
+  func testTiltedPencilWidensTheStroke() throws {
+    m.usePen(PenPreset.defaults[2].ink)
+    m.ink.tilt = 1
+    for (tilt, width) in [(CGPoint.zero, 0.9), (CGPoint(x: -0.6, y: 0.7), 3.6)] {
+      let events = (0...4).map { NSEvent(at: CGPoint(x: 100 + 40 * $0, y: 200), pressure: 0.5) }
+      events.forEach { $0.tilt = tilt }
+      canvas.mouseDown(with: events[0])
+      events.dropFirst().forEach { canvas.mouseDragged(with: $0) }
+      canvas.mouseUp(with: events[4])
+      let widths = try XCTUnwrap(m.page.items.last?.tiltWidths)
+      XCTAssertEqual(widths.count, m.page.items.last?.points.count)
+      XCTAssertTrue(widths.allSatisfy { abs($0 - width) < 0.001 }, "\(widths)")
+    }
+  }
+  func testGuidesAndHandlesLieAboveTheTiles() async throws {
+    defer { m.aid = DrawingAids() }
+    m.toggleStudio()
+    m.symmetry = "Mandala"
+    drag(CGPoint(x: 330, y: 300), CGPoint(x: 420, y: 340), pressure: 0.5)
+    XCTAssertEqual(m.page.items.count, 12)
+    try await checkTiles("Mandala")
+    m.symmetry = "Aus"
+    m.chooseGuide(.two)
+    m.aid.vanish[1].x = 700  // Beside the sheet.
+    try await checkTiles("Fluchtpunkte")
+    XCTAssertEqual(canvas.aidGrip(at: CGPoint(x: 710, y: m.aid.vanish[1].y)), .vanish(1))
+    drag(CGPoint(x: 700, y: m.aid.vanish[1].y), CGPoint(x: 720, y: 400))
+    XCTAssertEqual(m.aid.vanish[1], CGPoint(x: 720, y: 400))
+    XCTAssertEqual(m.page.items.count, 12)
+    m.privacy = true
+    try await checkTiles("Klassenansicht")
+  }
   // Waits until the background threads are done and compares with a complete drawing.
   func checkTiles(_ step: String, _ limit: Double = 0.004) async throws {
     // In the app Surface reports every change of the board to the canvas.
