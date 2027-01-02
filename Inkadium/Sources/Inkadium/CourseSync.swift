@@ -212,6 +212,7 @@ extension School {
       c.rev = rev
       c.seeded = r["editable"] as? Bool
       c.version = version
+      if c.feedbackID != r["feedbackID"] as? Int { c.shown = -1 }
       c.state = r["state"] as? String
       c.correction = r["correction"] as? Int ?? 0
       c.stale = r["stale"] as? Bool == true
@@ -332,6 +333,16 @@ extension School {
     c.bodies = data.rows("pages").map { $0.text("body") }
     if fresh || c.correcting { c.answers = data.rows("content").map { $0.text("answer") } }
     c.feedback = data.text("feedback")
+    c.feedbackID = data["feedbackID"] as? Int
+    c.responses = data.rows("returns").map { row in
+      var lines = [String]()
+      if let at = row.number("at") { lines.append(Date(timeIntervalSince1970: at).formatted(date: .abbreviated, time: .shortened)) }
+      if let score = row.number("points"), let max = row.number("maximum") {
+        lines.append("\(score.formatted()) von \(max.formatted()) Punkten")
+      }
+      lines.append(row.text("text").isEmpty ? "Zurückgegeben" : row.text("text"))
+      return lines.joined(separator: " · ")
+    }
     c.rev = info["rev"] as? Int ?? c.rev
     c.shown = c.rev
     c.state = info["state"] as? String
@@ -641,6 +652,7 @@ extension School {
     let answer = try await call("courses")
     // Servers before 0.15 describe courses differently. Leave the library alone.
     guard answer["api"] as? Int == 2 else { throw SchoolError(Self.oldServer) }
+    supportsFeedback = answer["feedback"] as? Bool == true
     sources = answer["sources"] as? Bool == true
     courses = answer.rows("courses")
     if !courses.contains(where: { $0.text("id") == cid }) { cid = courses.first?.text("id") ?? "" }
@@ -723,7 +735,17 @@ extension School {
       try await sync(board)
     }
   }
-  func review(_ board: Board, _ state: String, _ feedback: String, then: @escaping () -> Void = {}) {
+  struct Assessment {
+    let draft: Int
+    var maximum: Double?, points: Double?
+  }
+  func saveDraft(_ id: UUID, _ text: String, _ grade: Assessment) async throws -> Int {
+    let result = try await call("draftFeedback", [
+      "id": remote(id), "rev": grade.draft, "text": text, "points": grade.points as Any? ?? NSNull()])
+    guard let rev = result["rev"] as? Int else { throw SchoolError("Entwurf nicht bestätigt.") }
+    return rev
+  }
+  func review(_ board: Board, _ state: String, _ feedback: String, grade: Assessment? = nil, then: @escaping () -> Void = {}) {
     let id = board.page.id  // Now, not when its turn comes: somebody may turn the page meanwhile.
     act { [self] in
       board.finishInline()
@@ -732,8 +754,13 @@ extension School {
       guard !dirty(board, s) else {
         throw SchoolError("Die Korrektur ist noch nicht übertragen. Die Striche bleiben auf diesem Gerät, bitte noch einmal versuchen.")
       }
-      _ = try await call(
-        "review", ["id": remote(id), "rev": c.rev, "state": state, "feedback": feedback])
+      if let grade {
+        let rev = try await saveDraft(id, feedback, grade)
+        let page: JSON = ["id": remote(id), "rev": c.rev, "draft": rev, "maximum": grade.maximum as Any? ?? NSNull()]
+        _ = try await call("returnFeedback", ["state": state, "pages": [page]])
+      } else {
+        _ = try await call("review", ["id": remote(id), "rev": c.rev, "state": state, "feedback": feedback])
+      }
       if let i = spot(board, id) {
         board.lib.pages[i].course?.feedback = feedback
       }

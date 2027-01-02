@@ -851,12 +851,17 @@ extension Board {
     changed()
   }
   private func sheets(of card: UUID) -> [(page: Int, item: Int)] {
-    lib.pages.indices.flatMap { p in
+    let spots = lib.pages.indices.flatMap { p in
       lib.pages[p].items.indices.filter {
         let t = lib.pages[p].items[$0]
-        return t.kind == .pdf && t.label == Printout.mark + card.uuidString && !lib.pages[p].fixed(t)
+        return t.kind == .pdf && t.label == Printout.mark + card.uuidString
       }.map { (p, $0) }
     }
+    // PDF backgrounds are position-locked. A course or layer lock prevents refreshing the entire set.
+    return spots.allSatisfy { p, i in
+      let page = lib.pages[p], item = page.items[i]
+      return !page.courseFixed(item) && !page.locked(item.layerName)
+    } ? spots : []
   }
   func hasPrintout(_ card: UUID) -> Bool { lib.pages.contains { $0.items.contains { $0.kind == .pdf && $0.label == Printout.mark + card.uuidString } } }
   func refreshPrintout(_ card: UUID) {

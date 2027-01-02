@@ -255,7 +255,7 @@ final class FileDesk: ObservableObject {
   func obstacle(_ c: WorkingCopy) -> FileOffer.Reason? {
     guard let m, let (i, j) = place(c) else { return .gone }
     let (s, t) = (m.lib.pages[i], m.lib.pages[i].items[j])
-    if t.locked || s.fixed(t) { return .locked }
+    if s.fixed(t) || s.courseFixed(t) { return .locked }
     return c.assets.contains(t.asset) ? nil : .changed
   }
   private func adopt(_ old: WorkingCopy, _ asset: String, _ hash: String) {
@@ -301,6 +301,7 @@ final class FileDesk: ObservableObject {
       m.error = "Diese Seite ist schreibgeschützt. Öffne eine eigene Seite und füge die Datei dort ein."
       return
     }
+    if m.layerClosed() { return }
     do {
       guard let (asset, hash) = try store(c, stamp) else { return }
       _ = answer(o)
@@ -399,7 +400,7 @@ final class FileDesk: ObservableObject {
 
 extension Sheet {
   // Nothing on this page may change, or this object belongs to the teacher.
-  func fixed(_ t: Item) -> Bool { course.map { !$0.editable || $0.aside.contains(t.id) } ?? false }
+  func courseFixed(_ t: Item) -> Bool { course.map { !$0.editable || $0.aside.contains(t.id) } ?? false }
 }
 extension Board {
   // Names come from other devices too and must not lead out of the media folder.
@@ -431,8 +432,8 @@ extension Board {
   }
   func replaceAttachment(_ t: Item, by url: URL) {
     if readOnly { return refuse() }
-    if page.fixed(t) {
-      error = "Dieser Anhang gehört zum Kurs und lässt sich nicht ersetzen."
+    if page.fixed(t) || page.courseFixed(t) {
+      error = "Dieser Anhang ist gesperrt und lässt sich nicht ersetzen."
       return
     }
     do {

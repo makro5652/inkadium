@@ -50,11 +50,13 @@ private fun dynamic(t: JSONObject): Boolean = t.obj("ink")?.let { k -> listOf("s
     t.obj("marks")?.let { m -> m.keys().asSequence().any { k -> m.optJSONArray(k)?.objects().orEmpty().any(::dynamic) } } == true
 
 /** With layers, objects follow their order from bottom to top, see Layers.swift. Unknown layers lie on top. */
-fun <T> arranged(list: List<T>, layers: List<JSONObject>?, layer: (T) -> String): List<T> {
-    if (layers == null) return list
+fun JSONObject.isTape() = optString("role") == "klebeband" && optString("kind") == "Rechteck"
+
+fun <T> arranged(list: List<T>, layers: List<JSONObject>?, layer: (T) -> String?): List<T> {
+    if (layers == null && list.none { layer(it) == null }) return list
     val rank = HashMap<String, Int>()
-    layers.forEachIndexed { i, l -> rank.putIfAbsent(l.optString("name"), i) }
-    val places = list.map { rank[layer(it)] ?: layers.size }
+    layers.orEmpty().forEachIndexed { i, l -> rank.putIfAbsent(l.optString("name"), i) }
+    val places = list.map { layer(it)?.let { name -> rank[name] ?: (layers?.size ?: 0) } ?: Int.MAX_VALUE }
     return if (places.zipWithNext().all { (a, b) -> a <= b }) list else list.indices.sortedBy { places[it] }.map { list[it] }
 }
 
@@ -62,7 +64,7 @@ fun JSONObject.pageVersion(): JSONObject {
     if (optInt("v", 1) > newest) return this
     val page = getJSONObject("page")
     val items = page.optJSONArray("items")?.objects().orEmpty()
-    arranged(items, page.optJSONArray("layers")?.objects()) { it.text("layer") ?: "Notizen" }.let { if (it !== items) page.put("items", array(it)) }
+    arranged(items, page.optJSONArray("layers")?.objects()) { if (it.isTape()) null else it.text("layer") ?: "Notizen" }.let { if (it !== items) page.put("items", array(it)) }
     val n = page.optInt("sheets", 1)
     if (n <= 1) page.remove("sheets")
     return put("v", if (!page.isNull("layers") || items.any(::dynamic)) 4 else if (n > 1) 3 else if (!page.isNull("parent")) 2 else 1)

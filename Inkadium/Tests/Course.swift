@@ -228,11 +228,20 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     check(tablet.page.course?.state == "submitted" && tablet.readOnly, "Abgegeben \(anna.notice)")
     try await sync(teacher, mac)
     check(mac.page.course?.stale == true && mac.page.items.filter { !$0.locked }.count == 1, "Hinweis auf älteren Stand")
-    teacher.review(mac, "returned", "Prüfe C2")
+    check(teacher.supportsFeedback, "Rückmeldungen verfügbar")
+    _ = try await teacher.call("setMaximum", ["id": work.id.uuidString.lowercased(), "maximum": 10])
+    let grade = School.Assessment(draft: 0, maximum: 10, points: 7.5)
+    teacher.review(mac, "returned", "Prüfe C2", grade: grade)
     try await settle(teacher)
     try await sync(anna, tablet)
     check(tablet.page.course?.feedback == "Prüfe C2" && !tablet.readOnly, "Rückgabe \(teacher.notice)")
 
+    check(tablet.page.course?.responses?.first?.contains("von 10 Punkten") == true, "Punkte sichtbar")
+    let openGrade = School.Assessment(draft: 2, maximum: 10, points: nil)
+    teacher.review(mac, "reviewed", "Denk an den Index", grade: openGrade)
+    try await settle(teacher)
+    try await sync(anna, tablet)
+    check(tablet.page.course?.responses?.count == 2 && !tablet.readOnly, "Neue Rückmeldung ohne neue Abgabe")
     // Conflict: changed in the browser and on the tablet.
     let state = (try await anna.call("page", ["id": work.id.uuidString.lowercased()]))["page"] as! JSON
     _ = try await anna.call(

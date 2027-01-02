@@ -76,6 +76,16 @@ import XCTest
       XCTAssertEqual(m.page.items.count, 1)
     }
   }
+  func testTapeOnTiles() async throws {
+    m.chooseTool(.tape)
+    drag(CGPoint(x: 50, y: 60), CGPoint(x: 360, y: 160))
+    XCTAssertEqual(m.tapes.count, 1)
+    try await checkTiles("Klebeband")
+    XCTAssertTrue(m.tapTape(CGPoint(x: 100, y: 80)))
+    try await checkTiles("Aufgedeckt")
+    m.go(m.current)
+    XCTAssertTrue(m.peeled.isEmpty)
+  }
   func testTiltedPencilWidensTheStroke() throws {
     m.usePen(PenPreset.defaults[2].ink)
     m.ink.tilt = 1

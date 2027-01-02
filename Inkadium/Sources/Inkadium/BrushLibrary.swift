@@ -203,7 +203,7 @@ struct BrushFile: Codable {
   static func read(_ data: Data) throws -> BrushFile {
     guard data.count <= limit else { throw Problem.large }
     guard var file = try? JSONDecoder().decode(BrushFile.self, from: data),
-      file.format == "inkadium-pinsel", file.ink.tip != nil
+      file.format == "inkadium-pinsel", file.ink.tip != nil, file.ink.foreignTip == nil
     else { throw Problem.unreadable }
     file.name = file.name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !file.name.isEmpty, file.name.count <= 60,

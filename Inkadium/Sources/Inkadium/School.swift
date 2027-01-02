@@ -69,6 +69,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
   var unseen = Set<UUID>()  // Opened, not yet reported.
   @Published var modern: Bool?  // False for a server before 0.19.
   var rounds = 0
+  var supportsFeedback = false
   var sources = false  // The server keeps the editable course pages.
   var unseeded = [UUID: String]()  // No room on the server for these originals.
   var unreadable = [UUID: Int]()  // Revisions whose original did not open here.
@@ -159,6 +160,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     overview = [:]
     news = []
     unseen = []
+    supportsFeedback = false
     modern = nil
   }
 }

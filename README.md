@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.9.2** · Hefte kommen beim Abgleich einzeln an, mit klarem Stand. Kursseiten lassen sich auf jedem Mac und iPad mit Lehrkraftrecht bearbeiten. Vorbereitet für den App Store: Konto in der App löschen, Inhalte melden, Datenschutz. PDFs liegen als A4-Blätter untereinander in einer Seite, auch in der Web-App und auf Android.
+**1.10.0 · Build 55** enthält 22 neue Pinsel, Ebenen mit Mischmodi und Sperren, Zeichenhilfen, Klebeband und ein Standbild für das Klassenfenster. Word- und Excel-Dateien lassen sich importieren, extern bearbeiten und wieder übernehmen. Bei Kursen zeigt die Verteilvorschau die neuen Kopien pro Person. Für Rückmeldungen mit Punkten, Entwürfen und Verlauf wird der zugehörige Kursserver benötigt.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 

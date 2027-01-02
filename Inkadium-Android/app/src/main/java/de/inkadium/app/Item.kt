@@ -81,6 +81,7 @@ class Item(val j: JSONObject) {
     val index = j.optInt("index", 1)
     val locked = j.optBoolean("locked")
     val hidden = j.optBoolean("hidden")
+    val tape = j.isTape()
     val layer: String = j.text("layer") ?: "Notizen"
     val angle = j.optDouble("angle", 0.0)
     val sx = j.optDouble("sx", 1.0)
@@ -426,10 +427,10 @@ class Page(val body: JSONObject) {
     var items: List<Item> = emptyList()
         private set
 
-    init { items = arranged(j.optJSONArray("items")?.objects().orEmpty().map(::Item), layers) { it.layer } }
+    init { items = arranged(j.optJSONArray("items")?.objects().orEmpty().map(::Item), layers) { if (it.tape) null else it.layer } }
 
     private constructor(body: JSONObject, items: List<Item>) : this(body.with { put("page", (body.obj("page") ?: JSONObject()).with { remove("items") }) }) {
-        this.items = arranged(items, layers) { it.layer }
+        this.items = arranged(items, layers) { if (it.tape) null else it.layer }
     }
     fun style(layer: String) = layers?.firstOrNull { it.optString("name") == layer }
     /** Locked on its own or together with its layer. */
@@ -444,7 +445,7 @@ class Page(val body: JSONObject) {
     }
     fun stack(list: List<Item>): List<Layer> {
         if (layers == null) return listOf(Layer(list))
-        val groups = list.groupBy { it.layer }.toMutableMap()
+        val groups = list.filterNot { it.tape }.groupBy { it.layer }.toMutableMap()
         val out = mutableListOf<Layer>()
         for (l in layers) {
             val name = l.optString("name")
@@ -454,9 +455,9 @@ class Page(val body: JSONObject) {
             val layer = Layer(groups.remove(name).orEmpty(), opacity(name), if (marks) "Multiplizieren" else blend, opacity(name) < 1 || blend != "Normal")
             if (!l.optBoolean("clip") || out.isEmpty()) out += layer else if (layer.list.isNotEmpty()) out.last().above += layer
         }
-        return out.filter { it.list.isNotEmpty() } + Layer(groups.values.flatten())
+        return out.filter { it.list.isNotEmpty() } + Layer(groups.values.flatten() + list.filter { it.tape })
     }
-    fun shows(t: Item) = t.sound && t.layer !in off
+    fun shows(t: Item) = t.sound && (t.tape || t.layer !in off)
     fun with(items: List<Item>) = Page(body, items)
     fun edit(change: JSONObject.() -> Unit) = Page(body.with { put("page", this@Page.j.with(change)) }, items)
     fun json(): JSONObject = body.with { put("page", this@Page.j.with { put("items", array(items.map { it.j })) }) }.pageVersion()

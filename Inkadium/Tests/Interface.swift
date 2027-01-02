@@ -663,9 +663,11 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
         func left() -> CGFloat { m.canvas!.convert(m.canvas!.bounds, to: nil).minX }
         m.showSide = false
         try await wait()
+        for _ in 0..<80 where left() >= 1 { try await wait(100) }
         precondition(left() < 1, "\(design) \(width): ohne Leiste \(left())")
         m.showSide = true
         try await wait()
+        for _ in 0..<80 where left() <= least { try await wait(100) }
         precondition(left() > least, "\(design) \(width): Leiste liegt über dem Blatt \(left())")
         m.newPage(.portrait)
         try await wait()
@@ -740,8 +742,10 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
       t.finish()
       m.page.items.append(t)
     }
-    let picture = try m.document([m.page]).page(at: 0)!.thumbnail(
-      of: CGSize(width: 1050, height: 800), for: .mediaBox)
+    let document = try m.document([m.page])
+    let picture = withExtendedLifetime(document) {
+      document.page(at: 0)!.thumbnail(of: CGSize(width: 1050, height: 800), for: .mediaBox)
+    }
     try NSBitmapImageRep(data: picture.tiffRepresentation!)!.representation(
       using: .png, properties: [:])!.write(to: out.appendingPathComponent("Pinsel.png"))
 
@@ -786,6 +790,17 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     window.setContentSize(NSSize(width: 1280, height: 860))
     m.tool = .pen
     try await capture("Zeichnen")
+    m.tool = .tape
+    let strip = Tape.strip(from: CGPoint(x: 50, y: 90), to: CGPoint(x: 390, y: 145))
+    m.page.items.append(strip)
+    try await capture("Klebeband")
+    m.present()
+    m.toggleStill()
+    precondition(m.still != nil)
+    try await capture("Standbild")
+    m.projector?.close()
+    m.page.items.removeAll { $0.id == strip.id }
+    m.tool = .pen
     }
 
     // The layouts "Kompakt" and "macOS", light and dark, wide and at the smallest window.

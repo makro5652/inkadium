@@ -438,6 +438,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val screen = 11.0
         init { rub(start) }
         fun rub(p: Pt) {
+            if (page.items.any { it.tape && it.touches(p, 0.0) }) return
             val r = screen / (at.z / density)
             var hit = false
             val next = page.items.flatMap { t ->

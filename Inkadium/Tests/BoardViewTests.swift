@@ -126,6 +126,7 @@ func boardViewTests() throws {
   m.present()
   precondition(m.projector != nil && m.still == nil)
   m.projector!.close()
+  m.go(0)
   m.lib = lib
   m.go(0)
   precondition(m.past.count == past)
@@ -175,7 +176,7 @@ func boardViewTests() throws {
   precondition(m.peeled == [tape.id])
   tap(CGPoint(x: 110, y: 90))
   precondition(m.selection == [m.page.items[0].id], "Durch offenes Klebeband erreicht man den Inhalt")
-  tap(CGPoint(x: 50, y: 80))
+  tap(CGPoint(x: 50, y: 51))
   precondition(m.selection == [tape.id], "Der Rand wählt das Klebeband")
   m.peel(false)
   m.selection = []
@@ -232,6 +233,7 @@ func boardViewTests() throws {
     let d = PDFDocument(url: pdf)!
     return (0..<d.pageCount).map { d.page(at: $0)!.string ?? "" }
   }
+  precondition(!Exporter.text([m.page], m.assets).contains("Geheim"), "Klebeband im Textexport")
   var out = try text(m.page)
   precondition(out.count == 2 && !out[0].contains("Geheim") && out[1].contains("Offen"), "\(out)")
   precondition(PDFDocument(url: pdf)!.page(at: 0)!.annotations.isEmpty && m.courseLinks(m.page).isEmpty)

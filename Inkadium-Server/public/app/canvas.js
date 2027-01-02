@@ -492,6 +492,7 @@ function erasing(p) {
   let last = p, list = T.current().items, changed = false;
   const s = T.current(), whole = board.erase !== "Teilstück";
   const rub = (q) => {
+    if (tapeAt(q, true)) return;
     const r = T.eraserRadius() / view.z;
     let next = null;
     list.forEach((t, i) => {

@@ -107,6 +107,13 @@ class CoreTest {
         assertEquals(listOf(1, 0, 3, 2), order("A", "B"))
         assertEquals(listOf(2, 0, 3, 1), order("Notizen", "B"))
         assertEquals(four, sheet(four, null).items)
+        val tape = rect(0.0, 20.0, "FFFF00", "A").edit { put("role", "klebeband") }
+        for (styles in listOf(null, layers("A", "B"))) {
+            val covered = sheet(listOf(tape) + four, styles)
+            assertEquals(tape.id, covered.items.last().id)
+            assertEquals(tape.id, covered.stack(covered.items).last().list.last().id)
+            assertEquals(tape.id, Page(covered.json()).items.last().id)
+        }
         // Everything this app does not know stays, also in pieces of an erased stroke.
         val body = JSONObject("""{"v":4,"extra":7,"page":{"id":"A","name":"Z","layers":[{"name":"A","opacity":0.4,"blend":"Zukunft","neu":[1]}],"items":[{"id":"1","kind":"Stift","layer":"A","box":[[0,0],[100,4]],"points":[[2,2],[98,2]],"ink":{"width":4,"tip":"Kreide","nib":"studio.neu","spacing":0.2,"scatter":0.3,"hueJitter":0.1,"neu":1},"feld":1}]}}""")
         val p = Page(body)

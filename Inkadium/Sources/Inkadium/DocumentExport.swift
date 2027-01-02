@@ -31,7 +31,9 @@ enum Exporter {
 
   static func items(_ s: Sheet) -> [Item] {
     let areas = Board.printRects(s)
+    let covers = s.items.filter { $0.isTape && !$0.hidden }.map(\.bounds)
     return s.items.filter { t in
+      (t.isTape || !covers.contains { $0.intersects(t.bounds) }) &&
       s.visible(t) && !t.hidden && t.kind != .frame && t.asset != Board.linkMark && areas.contains { $0.intersects(t.bounds) }
     }
   }
@@ -95,11 +97,11 @@ enum Exporter {
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
     defer { try? FileManager.default.removeItem(at: tmp) }
     try Board.writePDF(tmp, [one], assets, grid: false)
-    guard let page = PDFDocument(url: tmp)?.page(at: 0) else { throw CocoaError(.fileReadCorruptFile) }
+    guard let doc = PDFDocument(url: tmp), let page = doc.page(at: 0) else { throw CocoaError(.fileReadCorruptFile) }
     // The export centres the frame on a sheet of paper.
     let paper = page.bounds(for: .mediaBox).size, z = min(paper.width / box.width, paper.height / box.height)
     let part = CGRect(x: (paper.width - box.width * z) / 2, y: (paper.height - box.height * z) / 2, width: box.width * z, height: box.height * z)
-    return try png(page, part, scale: min(3, 3000 / max(box.width, box.height)) / z)
+    return try withExtendedLifetime(doc) { try png(page, part, scale: min(3, 3000 / max(box.width, box.height)) / z) }
   }
   static func png(_ page: PDFPage, _ part: CGRect, scale: CGFloat) throws -> Data {
     let (w, h) = (max(1, Int((part.width * scale).rounded())), max(1, Int((part.height * scale).rounded())))

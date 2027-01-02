@@ -66,7 +66,7 @@ export function clearFeedback(user) {
 const local = (key) => {
   try {
     const v = JSON.parse(localStorage.getItem(key));
-    return v && typeof v.text === "string" ? v : null;
+    return v && typeof v.text === "string" && typeof v.points === "string" ? v : null;
   } catch { return null; }
 };
 export const points = (text) => {
@@ -124,21 +124,22 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
   }
   async function flush() {
     clearTimeout(timer);
-    if (running) await running;
+    if (running) return running;
     if (conflict) return false;
     if (!open) return true;
     running = once().finally(() => { running = null; });
     return running;
   }
   show(draft);
-  const old = localStorage.getItem(legacy);
+  let old;
+  try { old = localStorage.getItem(legacy); } catch { old = null; }
   const mine = local(key) ?? (old === null ? null : { text: old, points: "", rev: draft.rev });
   if (mine) {
     open = true;
     text.value = mine.text;
     if (score) score.value = mine.points;
     store();
-    if (old !== null) localStorage.removeItem(legacy);
+    if (old !== null && !unstored) localStorage.removeItem(legacy);
     if (mine.rev === draft.rev) timer = setTimeout(flush, 300);
     else if (mine.text === draft.text && points(mine.points) === draft.points) { open = false; drop(); rest(); }
     else collide(draft);
@@ -146,7 +147,7 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
   text.oninput = input;
   if (score) score.oninput = input;
   return {
-    pending: () => unstored,
+    pending: () => open || !!running,
     conflict: () => !!conflict,
     rev: () => rev,
     flush,
@@ -171,7 +172,7 @@ export async function sendDrafts(user, except, send) {
     if (!v || id === except || Number.isNaN(value)) continue;
     try {
       await send({ id, rev: v.rev, text: v.text, points: value });
-      localStorage.removeItem(key);
+      if (JSON.stringify(local(key)) === JSON.stringify(v)) localStorage.removeItem(key);
     } catch (e) {
       if (!e.status) return;
     }

@@ -652,7 +652,7 @@ async function bulk(source, state) {
     "Zurückgeben",
   );
   if (!sure) return;
-  const done = await api("returnFeedback", { state, pages: ready.map((n) => ({ id: n.id, rev: n.rev, draft: n.draft })) });
+  const done = await api("returnFeedback", { state, pages: ready.map((n) => ({ id: n.id, rev: n.rev, draft: n.draft, maximum: n.maximum })) });
   await home();
   msg(`An ${people(done.pages.length)} zurückgegeben.`);
 }
@@ -1278,12 +1278,12 @@ async function openPage(data) {
       select.value = job.id;
       run(async () => { if (await settle()) await go(target); });
     };
-    const progress = document.createElement("span");
-    progress.textContent = pending.length + " offen";
+    const counter = document.createElement("span");
+    counter.textContent = pending.length + " offen";
     const queue = document.createElement("div");
     queue.className = "row reviewQueue";
     $(".peers").after(queue);
-    queue.append(select, progress);
+    queue.append(select, counter);
     const next = nextPending(peers, job.id);
     if (next) queue.insertAdjacentHTML("beforeend", btn("Nächste offene", "peer", next.id));
   }
@@ -1513,7 +1513,7 @@ async function openPage(data) {
     saving: () => saving,
     save,
     id: job.id,
-    stamp: () => [job.rev, correctionRev, job.state, data.returns?.[0]?.at ?? 0].join(),
+    stamp: () => [job.rev, correctionRev, job.state, data.feedbackID ?? 0].join(),
     readOnly: !edit,
     async action(a) {
       if (drawing?.busy?.()) return;
@@ -1588,11 +1588,14 @@ async function openPage(data) {
         if (saving) throw Error("Speicherung läuft. Bitte kurz warten.");
         if (dirty) await save();
         note.readOnly = true;
+        const scoreField = $("#points");
+        if (scoreField) scoreField.readOnly = true;
         try {
           if (!(await draft.flush())) throw Error("Nicht zurückgegeben. " + $("#noteStatus").textContent);
-          await api("returnFeedback", { state: a, pages: [{ id: job.id, rev: job.rev, draft: draft.rev() }] });
+          await api("returnFeedback", { state: a, pages: [{ id: job.id, rev: job.rev, draft: draft.rev(), maximum: data.maximum }] });
         } finally {
           note.readOnly = false;
+          if (scoreField) scoreField.readOnly = false;
         }
         draft.clear();
         editor = null;
@@ -1757,7 +1760,7 @@ document.onclick = (e) => {
     if (a === "home") return home();
     if (a === "go" || a === "peer") return go(id);
     if (a === "taskTable") return saveOverview();
-    if (a === "correct") return go(handedCopies(id).find((n) => n.state === "submitted").id);
+    if (a === "correct") return go(taskCopies(id).find((n) => n.state === "submitted").id);
     if (a === "archiveList") return archiveList();
     if (a === "resetPupil") return resetPupil(users.find((u) => u.id === id));
     if (a === "deleteCourse") {
@@ -1923,7 +1926,7 @@ setInterval(async () => {
       await run(home);
       return msg("Diese Seite ist nicht mehr verfügbar.");
     }
-    if ([n.rev, n.correction ?? 0, n.state, n.returned ?? 0].join() === stamp) return;
+    if ([n.rev, n.correction ?? 0, n.state, n.feedbackID ?? 0].join() === stamp) return;
     if (current.readOnly && !typing) await run(show);
     else msg(n.rev === Number(stamp.split(",")[0]) && !staff ? "Es gibt eine neue Rückmeldung zu dieser Seite. Zum Anzeigen neu öffnen." : "Es gibt einen neueren Stand dieser Seite. Zum Anzeigen neu öffnen.");
   } catch (e) {

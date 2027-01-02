@@ -658,6 +658,7 @@ test("Rückmeldung: Entwurf, Punkte, Rückgabe und was Lernende davon sehen", as
   // Many at once: all or nothing.
   await anna("save", { id: a, rev: 0, content, submit: true });
   const both = [{ id: a, rev: 1, draft: 1 }, { id: b, rev: 1, draft: 2 }];
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ ...both[0], maximum: 20 }] }, 409);
   await teacher("returnFeedback", { state: "reviewed", pages: [both[0], { ...both[1], rev: 0 }] }, 409);
   await teacher("returnFeedback", { state: "reviewed", pages: [{ ...both[0], draft: 0 }, both[1]] }, 409);
   for (const pages of [[], null, [both[0], both[0]], [null]]) assert.ok(await teacher("returnFeedback", { state: "reviewed", pages }, pages?.[0] === null ? 403 : 400));

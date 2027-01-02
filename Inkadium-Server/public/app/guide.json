@@ -92,7 +92,7 @@
   {
     "group": "Einfügen",
     "title": "PDF, Bilder, Dateien und Sticker",
-    "body": "Füge ein PDF als blätterbares Objekt ein oder verteile die Blätter auf Seiten. Wähle ein Bild zum Zuschneiden oder Beschriften. Dateien werden als Anhänge abgelegt. Im Stickermenü kannst du häufig verwendete Auswahlen auf dem Gerät speichern."
+    "body": "Füge ein PDF als blätterbares Objekt ein oder verteile die Blätter auf Seiten. Wähle ein Bild zum Zuschneiden oder Beschriften. Dateien werden als Anhänge abgelegt: Ein Doppelklick öffnet sie in ihrem Programm, und was du dort sicherst, übernimmt Inkadium. Bei Word-, Excel- und PowerPoint-Dateien kannst du zusätzlich einen Ausdruck zum Beschriften einfügen, Texte und Tabellen auch zum Bearbeiten. Im Stickermenü kannst du häufig verwendete Auswahlen auf dem Gerät speichern."
   },
   {
     "group": "Einfügen",
@@ -137,7 +137,7 @@
   {
     "group": "Korrektur",
     "title": "Abgaben und Rückmeldungen",
-    "body": "Öffne Korrigieren bei einer Aufgabe. Markiere auf der Korrekturebene, schreibe eine Rückmeldung und füge bei Bedarf Textbausteine ein. Entwürfe sind lokal und privat. „Überarbeiten lassen“ gibt die Aufgabe zur Bearbeitung zurück. „Korrektur abschließen“ beendet sie. Danach öffnet sich die nächste wartende Abgabe."
+    "body": "Öffne Korrigieren bei einer Aufgabe. Markiere auf der Korrekturebene, schreibe eine Rückmeldung und füge bei Bedarf Textbausteine ein. Auf dem aktuellen Kursserver können Lehrkräfte des Kurses Entwürfe sehen. Lernende sehen nur zurückgegebene Rückmeldungen. „Überarbeiten lassen“ oder „Zur Überarbeitung zurückgeben“ gibt die Aufgabe zur Bearbeitung zurück. „Korrektur abschließen“ oder „Zurückgeben“ beendet die Korrektur einer Abgabe. Danach öffnet sich die nächste wartende Abgabe."
   },
   {
     "group": "Korrektur",
@@ -162,7 +162,7 @@
   {
     "group": "Sichern",
     "title": "Drucken, PDF und Export",
-    "body": "Wähle die Seite oder das Heft beim Export. Auf einer freien Tafel begrenzen A4-Druckrahmen den Ausschnitt. Prüfe in der Vorschau, ob alles sichtbar ist. Ein PDF eignet sich zum Weitergeben. Verwende für späteres Bearbeiten zusätzlich eine Inkadium-Sicherung."
+    "body": "Wähle die Seite oder das Heft beim Export. Auf einer freien Tafel begrenzen A4-Druckrahmen den Ausschnitt. Prüfe in der Vorschau, ob alles sichtbar ist. Ein PDF eignet sich zum Weitergeben. Unter „Exportieren …“ gibt es außerdem Word, Markdown, Text, PNG, Tabellen für Excel und die Anhänge. Verwende für späteres Bearbeiten zusätzlich eine Inkadium-Sicherung."
   },
   {
     "group": "Verwaltung",
@@ -278,5 +278,30 @@
     "group": "Kürzel",
     "title": "Mac · Seiten und Objekte",
     "body": "⌘N erstellt eine neue Seite, ⌘O lädt ein PDF und ⇧⌘I ein Bild. ⇧⌘E öffnet die PDF-Ausgabe. Mit ⌥⌘ und den Pfeiltasten wechselst du die Seite. ⌘D dupliziert die Auswahl. Mit ⌘C, ⌘X und ⌘V kopierst, verschiebst und platzierst du Objekte. ⇧⌘Z wiederholt den letzten rückgängig gemachten Schritt."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Standbild für Zuschauer",
+    "body": "Wähle im Präsentationsfenster auf dem Mac „Standbild für Zuschauer“. Die Klasse sieht den aktuellen Ausschnitt, während du auf einer anderen Seite arbeitest. Mit „Live fortsetzen“ zeigst du den aktuellen Stand. Abdunkeln hat Vorrang. Teile nur das Klassenfenster."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Klebeband aufdecken",
+    "body": "Ziehe auf Mac oder iPad mit Klebeband über eine Lösung. Tippe mit der Hand oder dem Klebeband darauf. Mit der Auswahl geht es per Doppelklick. Alle aufdecken und Alle zudecken wirken nur auf deinem Gerät. Beim erneuten Öffnen und im PDF sind die Stellen abgedeckt. Beim Textexport entfallen auch teilweise abgedeckte Objekte. Klebeband ist kein Datenschutz. Wer die bearbeitbare Seite hat, kann es entfernen."
+  },
+  {
+    "group": "Kurse",
+    "title": "Neue Kopien und offene Aufgaben je Person",
+    "body": "Die Verteilvorschau zählt neue Kopien je Person. Wer bereits alles hat, steht separat. Unter Aufgaben → Personen siehst du offene und überfällige Aufgaben und Arbeiten zur Überarbeitung. Über die Liste öffnest du die jeweilige Seite. Erst „Liste kopieren“ legt den Text in die Zwischenablage."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Entwürfe, Punkte und frühere Rückmeldungen",
+    "body": "Öffne eine Schülerseite und wähle Rückmeldung. Auch vor der Abgabe kannst du einen Hinweis geben. Lege bei Bedarf die Höchstpunktzahl für die ganze Aufgabe fest. Gib Punkte und einen Kommentar ein und speichere den Entwurf. Im Browser wird er automatisch gespeichert. Dort kannst du unter Namen mehrere Arbeiten auswählen und zusammen zurückgeben. Frühere Rückmeldungen und damalige Punktzahlen bleiben erhalten."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Pinselvarianten und Ebenen",
+    "body": "Wähle im Pinselstudio eine Variante und ändere je nach Spitze Streuung, Größe, Winkel oder Farbton. In den Ebenen kannst du Deckkraft und Mischmodus ändern, eine Ebene auf die darunterliegende begrenzen und sie sperren. Auf Geräten mit älteren Versionen lassen sich neue Ebenenstile eventuell nur ansehen."
   }
 ]

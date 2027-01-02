@@ -173,23 +173,23 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await teacher.until("!document.querySelector('.snippet')");
   const key = "nwSnippets:" + id("lehrer");
   await teacher.js(`localStorage.setItem('${key}','{kaputt')`);
-  await teacher.press("Nächste Abgabe ›");
+  await teacher.press("Nächste Person ›");
   await teacher.see("2 von 3", ".peers");
   assert.equal(await teacher.js("document.querySelectorAll('.snippet').length"), 0);
   await teacher.js(`localStorage.setItem('${key}',JSON.stringify([7,null,"Sauber begründet, weiter so."]))`);
-  await teacher.press("‹ Vorige Abgabe");
+  await teacher.press("‹ Vorige Person");
   await teacher.see("1 von 3", ".peers");
   assert.equal(await teacher.js("document.querySelectorAll('.snippet').length"), 1);
   await shots(teacher, "korrigieren");
   assert.ok(await teacher.js("document.querySelector('aside').scrollWidth<=document.querySelector('aside').clientWidth"), "Seitenleiste scrollt nicht quer");
-  await teacher.press("Korrektur abschließen");
+  await teacher.press("Zurückgeben");
   await teacher.see("2 von 3", ".peers");
   await teacher.see("Ben Muster", "#view h2");
   await set(teacher, "#feedback", "Bitte nenne ein Beispiel.");
-  await teacher.press("Überarbeiten lassen");
+  await teacher.press("Zur Überarbeitung zurückgeben");
   await teacher.see("3 von 3", ".peers");
   await teacher.press("Sauber begründet, weiter so.", ".snippets");
-  await teacher.press("Korrektur abschließen");
+  await teacher.press("Zurückgeben");
   await teacher.see("Alle Abgaben dieser Aufgabe sind korrigiert.", "#notice");
   await teacher.see("Nichts zu korrigieren.");
 
@@ -320,8 +320,9 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   assert.ok(!(await second.text("[data-key=verwalten]")).includes("Kurs archivieren"));
   assert.ok(!(await second.text("[data-key=verwalten]")).includes("Umbenennen …"));
   await second.press("Korrigieren", "#view");
-  await second.see("1 von 1", ".peers");
-  await second.press("Korrektur abschließen");
+  await second.see("1 von 3", ".peers")
+  await second.see("1 offen", ".reviewQueue");
+  await second.press("Zurückgeben");
   await second.see("Alle Abgaben dieser Aufgabe sind korrigiert.", "#notice");
 
   // Forgotten password.

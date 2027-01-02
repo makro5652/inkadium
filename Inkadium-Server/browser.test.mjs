@@ -86,9 +86,9 @@ test("Kursnotizbuch im Browser", { skip: missing }, async (t) => {
   assert.equal(await teacher.js("document.querySelector('#answers').value"), "C2H6");
   await teacher.line();
   await teacher.see("Gesichert", "#status");
-  await teacher.js("document.querySelector('#feedback').value='Gut!'");
+  await teacher.js("document.querySelector('#feedback').value='Gut!';document.querySelector('#feedback').dispatchEvent(new Event('input'))");
   await teacher.shot("korrektur");
-  await teacher.press("Korrektur abschließen");
+  await teacher.press("Zurückgeben");
   await teacher.see("Alle Abgaben dieser Aufgabe sind korrigiert.", "#notice");
   await anna.press("Chemie 9b", "aside");
   await anna.press("Aktualisieren", "#view");

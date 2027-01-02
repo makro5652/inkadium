@@ -174,6 +174,9 @@ enum AttachmentTests {
     m.files.check(settled: true)
     try check(text() == "elf" && m.files.offers.map(\.reason) == [.locked])
     m.lib.pages[k].items[l].locked = false
+    m.lib.pages[k].layers = [LayerStyle(name: m.lib.pages[k].items[l].layerName, locked: true)]
+    check(m.files.obstacle(c) == .locked)
+    m.lib.pages[k].layers = nil
     m.files.later(m.files.offers[0])
     // Old copies nobody changed disappear, but not if another file lies beside them.
     m = Board(root: root)
@@ -418,6 +421,9 @@ enum AttachmentTests {
     // As many sheets as before: new pictures, one step, the notes stay.
     let same = box.appendingPathComponent("neu.pdf")
     try pdf(same, ["eta", "theta"])
+    m.page.layers = [LayerStyle(name: m.page.items.first { $0.kind == .pdf }!.layerName, locked: true)]
+    fails("Gesperrter Ausdruck") { try m.refresh(card.id, by: same) }
+    m.page.layers = nil
     try m.refresh(card.id, by: same)
     check(m.past.count == steps + 2 && m.page.items.filter { $0.kind != .pdf } == notes && m.page.pdfText == "eta\ntheta", m.page.pdfText ?? "")
     check(Set(m.page.items.filter { $0.kind == .pdf }.map(\.asset)).count == 1 && m.question == nil)

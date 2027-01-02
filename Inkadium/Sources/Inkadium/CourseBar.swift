@@ -12,6 +12,11 @@ struct CourseBar: View {
     feedback = value
     UserDefaults.standard.set(value, forKey: draftKey)
   }
+  @State private var grade: School.Assessment?
+  @State private var score = ""
+  @State private var maximum = ""
+  @State private var history = false
+  @State private var reviewing: UUID?
   @State var copies = false
   @State var submitting = false
   @State var reporting = false
@@ -60,12 +65,9 @@ struct CourseBar: View {
             if !c.answers.joined().isEmpty || (!c.tag.staff && c.editable) {
               Button("Antwort") { answering.toggle() }.popover(isPresented: $answering) { answers(c) }
             }
-            if c.tag.staff && c.state == "submitted" && online {
-              Button("Rückmeldung …") {
-                draftKey = "Inkadium.feedback|\(c.tag.account)|\(m.page.id)|\(c.version)"
-                feedback = UserDefaults.standard.string(forKey: draftKey) ?? c.feedback
-                copies = true
-              }.buttonStyle(.borderedProminent).popover(isPresented: $copies) { review }
+            if c.tag.staff && online && (c.state == "submitted" || school.supportsFeedback) {
+              Button("Rückmeldung …") { openReview(c) }
+                .buttonStyle(.borderedProminent).popover(isPresented: $copies) { review }
             }
             if !c.tag.staff && c.state == "submitted" && online && school.modern == true {
               Button("Abgabe zurückziehen …") { withdrawing = true }
@@ -105,7 +107,21 @@ struct CourseBar: View {
         }
         let body = c.bodies.filter { !$0.isEmpty }.joined(separator: "\n")
         if !body.isEmpty { Text(body).font(.callout).lineLimit(3).help(body).textSelection(.enabled) }
-        if !c.feedback.isEmpty && !c.tag.staff {
+        if let list = c.responses, let last = list.first {
+          HStack {
+            Text(last).lineLimit(2).textSelection(.enabled)
+            Button("Rückmeldungen (\(list.count))") { history = true }.popover(isPresented: $history) {
+              ScrollView {
+                VStack(alignment: .leading) {
+                  ForEach(list.indices, id: \.self) { i in
+                    Text(list[i]).textSelection(.enabled)
+                    Divider()
+                  }
+                }.padding()
+              }.frame(width: 340, height: 260)
+            }
+          }.font(.callout).foregroundStyle(teal)
+        } else if !c.feedback.isEmpty && !c.tag.staff {
           Text("Rückmeldung: " + c.feedback).font(.callout).foregroundStyle(teal).textSelection(.enabled)
         }
       }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.09))
@@ -193,13 +209,76 @@ struct CourseBar: View {
         m.changed()
       })
   }
+  private func openReview(_ c: CoursePage) {
+    let id = m.page.id
+    school.act {
+      let data = school.supportsFeedback ? try await school.call("page", ["id": id.uuidString.lowercased()]) : [:]
+      guard m.page.id == id, school.account == c.tag.account else { return }
+      reviewing = id
+      let key = "Inkadium.feedback|\(c.tag.account)|\(id)|\(c.version)"
+      let draft = data["draft"] as? JSON
+      grade = (draft?["rev"] as? Int).map { School.Assessment(draft: $0, maximum: data.number("maximum")) }
+      maximum = grade?.maximum?.formatted(.number.grouping(.never)) ?? ""
+      draftKey = key + (grade.map { "|Entwurf-\($0.draft)" } ?? "")
+      let local = UserDefaults.standard
+      score = local.string(forKey: draftKey + "|Punkte") ?? draft?.number("points")?.formatted(.number.grouping(.never)) ?? ""
+      let previous = grade?.draft == 0 ? local.string(forKey: key) : nil
+      feedback = local.string(forKey: draftKey) ?? previous ?? draft?.text("text") ?? c.feedback
+      copies = true
+    }
+  }
+  private func amount(_ value: String) -> Double? {
+    let text = value.replacingOccurrences(of: ",", with: ".")
+    guard text.range(of: #"^[0-9]+(\.[0-9]{1,2})?$"#, options: .regularExpression) != nil else { return nil }
+    return Double(text)
+  }
+  private var valid: Bool {
+    guard let grade else { return true }
+    return maximum == (grade.maximum?.formatted(.number.grouping(.never)) ?? "")
+      && (score.isEmpty || (amount(score) ?? .infinity) <= (grade.maximum ?? -1))
+  }
   var review: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack { Text("Rückmeldung").font(.headline); Spacer(); GuideButton(topic: "Korrektur") }
       TextField("Text für die Schülerin oder den Schüler", text: Binding(get: { feedback }, set: editFeedback), axis: .vertical)
         .lineLimit(4...10).textFieldStyle(.roundedBorder)
-      Text("Privater Entwurf auf diesem Gerät · Versand erst beim Abschließen oder Zurückgeben")
-        .font(.caption).foregroundStyle(.secondary)
+      if let grade, let id = reviewing {
+        HStack {
+          TextField("Punkte", text: Binding(get: { score }, set: {
+            score = $0
+            UserDefaults.standard.set($0, forKey: draftKey + "|Punkte")
+          })).disabled(grade.maximum == nil)
+          Text("von")
+          TextField("Höchstpunktzahl", text: $maximum)
+          Button("Für Aufgabe setzen") {
+            let value = amount(maximum)
+            school.act {
+              _ = try await school.call("setMaximum", ["id": id.uuidString.lowercased(),
+                "maximum": value as Any? ?? NSNull(), "before": grade.maximum as Any? ?? NSNull()])
+              self.grade?.maximum = value
+              if value == nil {
+                score = ""
+                UserDefaults.standard.removeObject(forKey: draftKey + "|Punkte")
+              }
+              maximum = value?.formatted(.number.grouping(.never)) ?? ""
+            }
+          }.disabled(!maximum.isEmpty && !(1...1000).contains(amount(maximum) ?? 0))
+        }.textFieldStyle(.roundedBorder)
+        Text("Die Höchstpunktzahl gilt für alle Kopien. Entwürfe sehen nur Lehrkräfte des Kurses.").font(.caption)
+        Button("Entwurf speichern") {
+          var value = grade
+          value.points = amount(score)
+          let text = feedback, key = draftKey
+          school.act {
+            _ = try await school.saveDraft(id, text, value)
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: key + "|Punkte")
+            copies = false
+          }
+        }.disabled(!valid)
+      } else {
+        Text("Privater Entwurf auf diesem Gerät · Versand erst beim Abschließen oder Zurückgeben").font(.caption)
+      }
       Menu("Textbausteine") {
         ForEach(school.snippets, id: \.self) { s in
           Button(String(s.prefix(60))) { editFeedback(feedback + (feedback.isEmpty ? "" : " ") + s) }
@@ -219,16 +298,18 @@ struct CourseBar: View {
       }.fixedSize()
       HStack {
         Button("Überarbeiten lassen") { close("returned") }
-        Button("Korrektur abschließen") { close("reviewed") }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-      }
-    }.padding().frame(width: 400)
+        Button(m.page.course?.state == "submitted" ? "Korrektur abschließen" : "Rückmeldung senden") { close("reviewed") }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
+      }.disabled(!valid)
+    }.padding().frame(width: 400).disabled(school.busy || reviewing != m.page.id)
   }
   func close(_ state: String) {
     copies = false
     let id = m.page.id
     let key = draftKey, sent = feedback
-    school.review(m, state, sent) {
+    grade?.points = amount(score)
+    school.review(m, state, sent, grade: grade) {
       if UserDefaults.standard.string(forKey: key) == sent { UserDefaults.standard.removeObject(forKey: key) }
+      UserDefaults.standard.removeObject(forKey: key + "|Punkte")
       // On to the next one that waits.
       if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
     }

@@ -48,7 +48,7 @@ export function feedback({ get, all, run, atomic }) {
     copyMaximum: (from, to) => run("insert into task_points select ?,maximum from task_points where node=?", to, from),
     // For one page. Pupils only get what was given back.
     page: (p, staff) => ({
-      returns: returns(p),
+      returns: returns(p), feedbackID: get("select max(id) as last from feedback_returns where node=?", p.id).last,
       ...(staff && {
         draft: draft(p.id), maximum: maximum(p),
         viewed: get("select at from node_seen where user=? and node=?", p.owner, p.id)?.at ?? null,
@@ -58,15 +58,15 @@ export function feedback({ get, all, run, atomic }) {
     course(id, staff) {
       const by = (query, ...v) => new Map(all(query, ...v).map((x) => [x.node, x]));
       const last = by(
-        "select r.node,r.at,r.points,r.maximum from feedback_returns r where r.id in (select max(x.id) from feedback_returns x join nodes n on n.id=x.node where n.course=? group by x.node)", id);
-      if (!staff) return (n) => ({ ...(last.has(n.id) && { returned: last.get(n.id).at }) });
+        "select r.id,r.node,r.at,r.points,r.maximum from feedback_returns r where r.id in (select max(x.id) from feedback_returns x join nodes n on n.id=x.node where n.course=? group by x.node)", id);
+      if (!staff) return (n) => ({ ...(last.has(n.id) && { returned: last.get(n.id).at, feedbackID: last.get(n.id).id }) });
       const drafts = by("select d.node,d.text,d.points,d.rev from feedback_drafts d join nodes n on n.id=d.node where n.course=?", id);
       const most = by("select t.node,t.maximum from task_points t join nodes n on n.id=t.node where n.course=?", id);
       const seen = by("select s.node,s.at from node_seen s join nodes n on n.id=s.node and n.owner=s.user where n.course=?", id);
       return (n) => {
         const r = last.get(n.id), d = drafts.get(n.id);
         return {
-          viewed: seen.get(n.id)?.at ?? null, returned: r?.at ?? null, points: r?.points ?? null, pointsOf: r?.maximum ?? null,
+          feedbackID: r?.id ?? null, viewed: seen.get(n.id)?.at ?? null, returned: r?.at ?? null, points: r?.points ?? null, pointsOf: r?.maximum ?? null,
           maximum: (most.get(n.source) ?? most.get(n.id))?.maximum ?? null, draft: d?.rev ?? 0, drafted: filled(d),
         };
       };
@@ -99,6 +99,7 @@ export function feedback({ get, all, run, atomic }) {
               requireValue(p.rev === x.rev && d.rev === x.draft, changed, 409);
               // An empty draft must not wipe what was given back before.
               requireValue(filled(d) || p.state === "submitted", "Ohne Abgabe braucht es eine Rückmeldung oder Punkte.", 400);
+              if (d.points !== null && "maximum" in x) requireValue(maximum(p) === x.maximum, changed, 409);
               const done = give(p, a.state, d.text, d.points);
               if (d.rev) run("update feedback_drafts set text='',points=null,rev=rev+1,updated=? where node=?", now(), p.id);
               return { ...done, draft: d.rev + Number(d.rev > 0) };

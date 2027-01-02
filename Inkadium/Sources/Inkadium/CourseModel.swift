@@ -27,6 +27,8 @@ struct CoursePage: Codable, Equatable {
   var shown = -1  // Revision whose state and feedback are known.
   var bodies = [String](), answers = [String]()
   var feedback = "", stale = false
+  var feedbackID: Int?
+  var responses: [String]?
   var correcting: Bool { tag.staff && tag.area == "student" }
   var editable: Bool {
     if correcting { return loaded != nil }
