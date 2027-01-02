@@ -270,10 +270,10 @@ extension Board {
   func startPresenting(on w: UIWindow, showing picture: CGImage? = nil) {
     let controller = UIViewController()
     controller.view = Audience(self)
-    w.rootViewController = controller
     blackout = false
-    projector = w
     startStill(showing: picture)
+    w.rootViewController = controller
+    projector = w
   }
   func stopPresenting() {
     guard let w = projector else { return }

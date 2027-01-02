@@ -267,6 +267,8 @@ extension Board {
     w.title = "Inkadium · Klasse"
     w.collectionBehavior = [.fullScreenPrimary]
     let view = Audience(self)
+    // Before the view is in the window: it must not be able to draw the live page first.
+    startStill(showing: picture)
     w.contentView = view
     if let screen, screen != canvas?.window?.screen {
       w.setFrame(screen.visibleFrame, display: true)
@@ -274,7 +276,6 @@ extension Board {
       w.center()
     }
     projector = w
-    startStill(showing: picture)
     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self, weak w] _ in
       guard let self, projector === w else { return }
       projector = nil

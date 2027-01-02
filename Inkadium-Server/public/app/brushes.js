@@ -671,6 +671,7 @@ function render(t, geo, [x, y, w, h], density) {
 const known = new WeakMap(), pictures = new Set();
 let held = 0;
 const limit = 160e6;
+export const forgetBrushes = () => pictures.forEach(drop);
 export const signature = (t) => {
   const p = t.points, w = t.tiltWidths;
   return JSON.stringify([t.ink, t.kind, p.length, p[0], p[p.length >> 1], p.at(-1), w?.length, w?.at(-1), t.strokeStart, t.strokeLength, t.grain, t.box[1]]);

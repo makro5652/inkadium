@@ -55,6 +55,13 @@ export const media = {
     }
     return e.value;
   },
+  // Nothing of what was shown stays in memory. The next `get` loads again.
+  clear() {
+    for (const { value } of known.values()) if (value?.image) URL.revokeObjectURL(value.image.src);
+    for (const doc of documents.values()) doc.then((d) => d.destroy(), () => {});
+    known.clear();
+    documents.clear();
+  },
   // Waits until everything on a page is there. For output and small pictures.
   async all(page, area) {
     const list = page.items.filter((t) => {
