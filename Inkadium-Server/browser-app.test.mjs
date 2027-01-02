@@ -332,6 +332,19 @@ test("Webapp · Ebenen", { skip: missing && "Firefox fehlt", timeout: 120000 }, 
   near(await look(sheet(both, [A, { name: "B", clip: true }]), ...spots), [R, B, W, W]);
   near(await look(sheet(both, [A, { name: "B", clip: true }], { off: ["A"] }), ...spots), [W, W, W, W]);
   near(await look(sheet(both, [{ ...A, clip: true }, { name: "B" }]), ...spots), [R, B, B, W]);
+  // What is limited belongs to the picture of the layer below, as in the app.
+  near(await look(sheet(both, [{ ...A, opacity: 0.5 }, { name: "B", clip: true }]), ...spots), [[255, 127, 127], [127, 127, 255], W, W]);
+  const green = rect("C", [0, 0, 300, 100], "00FF00"), three = [green, low, high];
+  near(await look(sheet(three, [{ name: "C" }, { ...A, blend: "Multiplizieren" }, { name: "B", clip: true }]), ...spots), [[0, 0, 0], [0, 0, 0], [0, 255, 0], [0, 255, 0]]);
+  // A faded layer of highlighters still leaves black black.
+  const black = rect("A", [0, 0, 100, 100], "000000"), mark = { ...rect("B", [0, 30, 300, 40]), kind: "Textmarker", points: [[0, 20], [300, 20]], ink: { ...ink, color: "FFFF00", width: 30 } };
+  delete mark.fill;
+  near(await look(sheet([black, mark], [A, { name: "B", opacity: 0.5 }]), [25, 50], [200, 50]), [[0, 0, 0], [255, 255, 197]]);
+
+  // The first style writes the list down, and a locked worksheet gets a layer of its own, as in the app.
+  const work = { ...rect(null, [0, 0, 500, 700], "FFFFFF"), kind: "PDF", locked: true }, note = rect(null, [0, 0, 9, 9], "FF0000"), mine = rect("Skizze", [0, 0, 9, 9], "FF0000");
+  const began = JSON.parse(await p.js(`import('/app/tools.js').then(T=>JSON.stringify(T.started(${JSON.stringify(sheet([work, note, mine], null, { off: ["Notizen"] }))})))`));
+  assert.deepEqual([began.layers.map((l) => l.name).slice(0, 5), began.items, began.off], [["Hintergrund", "Material", "Notizen", "Skizze", "Lösungen"], [{ ...work, layer: "Hintergrund" }, note, mine], ["Notizen", "Hintergrund"]]);
 
   // A page of the app with everything that is new, and fields nobody here knows.
   const book = crypto.randomUUID(), page = crypto.randomUUID();

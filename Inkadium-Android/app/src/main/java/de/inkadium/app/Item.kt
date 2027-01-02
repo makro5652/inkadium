@@ -45,6 +45,7 @@ class Turn(val a: Double, val b: Double, val c: Double, val d: Double, val e: Do
 }
 
 val papers = mapOf("A4 Hoch" to Pt(595.2755905511812, 841.8897637795276), "A4 Quer" to Pt(841.8897637795276, 595.2755905511812))
+val blends = setOf("Multiplizieren", "Negativ multiplizieren", "Ineinanderkopieren", "Abdunkeln", "Aufhellen", "Farbe")
 val strokeKinds = setOf("Stift", "Textmarker", "Marker")
 val lineKinds = strokeKinds + setOf("Linie", "Pfeil", "Rechteck", "Ellipse")
 
@@ -432,19 +433,24 @@ class Page(val body: JSONObject) {
     fun closed(layer: String) = style(layer)?.optBoolean("locked") == true
     fun opacity(layer: String) = style(layer)?.optDouble("opacity", 1.0)?.coerceIn(0.0, 1.0) ?: 1.0
 
-    /** Objects of one layer. "mask" is what they show through: the next layer below that is not masked itself. */
-    class Layer(val list: List<Item>, val opacity: Double = 1.0, val blend: String = "Normal", val mask: Layer? = null) {
-        val plain get() = opacity == 1.0 && blend == "Normal" && mask == null
+    /** Objects of one layer. "above" are the layers that show only where this one has colour, they are part of its picture. */
+    class Layer(val list: List<Item>, val opacity: Double = 1.0, val blend: String = "Normal", val fades: Boolean = false) {
+        val above = mutableListOf<Layer>()
+        val plain get() = !fades && above.isEmpty()
     }
     fun stack(list: List<Item>): List<Layer> {
         if (layers == null) return listOf(Layer(list))
         val groups = list.groupBy { it.layer }.toMutableMap()
-        var base: Layer? = null
-        val known = layers.map { l ->
+        val out = mutableListOf<Layer>()
+        for (l in layers) {
             val name = l.optString("name")
-            Layer(groups.remove(name).orEmpty(), opacity(name), l.text("blend") ?: "Normal", base.takeIf { l.optBoolean("clip") }).also { if (it.mask == null) base = it }
+            val blend = l.text("blend")?.takeIf { it in blends } ?: "Normal"
+            // On its own a highlighter has nothing below it. A layer of highlighters darkens as a whole.
+            val marks = blend == "Normal" && items.all { it.layer != name || it.kind == "Textmarker" }
+            val layer = Layer(groups.remove(name).orEmpty(), opacity(name), if (marks) "Multiplizieren" else blend, opacity(name) < 1 || blend != "Normal")
+            if (!l.optBoolean("clip") || out.isEmpty()) out += layer else if (layer.list.isNotEmpty()) out.last().above += layer
         }
-        return known.filter { it.list.isNotEmpty() } + Layer(groups.values.flatten())
+        return out.filter { it.list.isNotEmpty() } + Layer(groups.values.flatten())
     }
     fun shows(t: Item) = t.sound && t.layer !in off
     fun with(items: List<Item>) = Page(body, items)

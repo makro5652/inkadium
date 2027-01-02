@@ -1,7 +1,7 @@
 // Tools, selection and everything that changes the objects of the open page.
 import { change, editPage, entries, learn, page, lock, names, rename, state, tree, uid, undo as step } from "./store.js";
 import { around, hull, isStroke, isText, make, middle, molecule, shape, shifted, sizes, visible } from "./geo.js";
-import { blends, fixed, layerOf, style } from "./format.js";
+import { blends, fixed, isMedia, layerOf, style } from "./format.js";
 import { toast } from "./dom.js";
 
 export const pens = {
@@ -251,32 +251,53 @@ export function layers() {
   return p?.layers ? stack(p).map((l) => l.name).reverse() : [...all].sort((a, b) => a.localeCompare(b, "de"));
 }
 export const styleOf = (name) => style(current(), name) ?? { name };
-// All layers from bottom to top. Those without a place yet lie on top, as they are drawn.
+// All layers from bottom to top, see layerOrder in Layers.swift.
 function stack(p) {
-  // The sheet of a PDF is a note too. Material must not disappear behind it.
-  const sheet = p.items.some((t) => t.kind === "PDF" && t.locked && layerOf(t) === "Notizen");
-  const list = p.layers ?? (sheet ? ["Notizen", "Material", "Lösungen"] : standard).map((name) => ({ name })), known = new Set(list.map((l) => l.name));
-  const more = [...new Set([...p.items.map(layerOf), ...standard, board.layer])].filter((n) => !known.has(n));
-  return [...list, ...more.map((name) => ({ name }))];
+  const names = [...new Set(p.items.map(layerOf))], missing = (n) => !names.includes(n);
+  if (!p.layers) {
+    if (missing("Material")) names.splice(names[0] === background ? 1 : 0, 0, "Material");
+    names.push(...["Notizen", "Lösungen"].filter(missing));
+  }
+  const known = new Set(p.layers?.map((l) => l.name));
+  return [...(p.layers ?? []), ...[...new Set([...names, board.layer])].filter((n) => !known.has(n)).map((name) => ({ name }))];
+}
+const background = "Hintergrund";
+// Before the list is written for the first time, as startLayers in Layers.swift: worksheets lie in "Notizen"
+// like the notes on them. They must not fade or go with the notes.
+export function started(p) {
+  let under = true, moved = false;
+  const items = p.items.map((t) => {
+    const sheet = t.kind === "PDF" && !isMedia(t);
+    if (t.locked && ((sheet && !p.layers) || (t.layer == null && (sheet || (under && t.kind === "Bild"))))) {
+      moved = true;
+      return { ...t, layer: background };
+    }
+    if (t.role == null && t.kind !== "Druckrahmen" && !sheet) under = false;
+    return t;
+  });
+  if (!moved) return { ...p, layers: stack(p) };
+  const off = p.off?.includes("Notizen") && !p.off.includes(background) ? { off: [...p.off, background] } : {};
+  const next = { ...p, ...off, items }, list = stack(next);
+  return { ...next, layers: p.layers?.some((l) => l.name === background) ? list : [{ name: background }, ...list.filter((l) => l.name !== background)] };
 }
 // Only what differs from a usual layer is written, like in the app.
 export const restyle = (name, values) => {
   if (values.locked) selection.clear();
-  return edit((p) => ({ ...p, layers: stack(p).map((l) => {
+  return edit((q, p = started(q)) => ({ ...p, layers: p.layers.map((l) => {
     if (l.name !== name) return l;
     const { opacity, blend, locked, clip, ...rest } = { ...l, ...values };
     return { ...rest, ...(opacity != null && opacity !== 1 ? { opacity } : {}), ...(blend && blend !== "Normal" ? { blend } : {}), ...(locked ? { locked } : {}), ...(clip ? { clip } : {}) };
   }) }));
 };
-export const moveLayer = (name, by) => edit((p) => {
-  const list = stack(p), i = list.findIndex((l) => l.name === name), j = i + by;
-  if (i < 0 || !list[j]) return p;
+export const moveLayer = (name, by) => edit((q) => {
+  const p = started(q), list = [...p.layers], i = list.findIndex((l) => l.name === name), j = i + by;
+  if (i < 0 || !list[j]) return q;
   [list[i], list[j]] = [list[j], list[i]];
   return { ...p, layers: list };
 });
 export const newLayer = (name) => {
   set({ layer: name });
-  if (current()?.layers && !style(current(), name)) edit((p) => ({ ...p, layers: stack(p) }));
+  if (current()?.layers && !style(current(), name)) edit(started);
 };
 export const toLayer = (name) => !styleOf(name).locked && changeItems(selected(), (t) => ({ ...t, layer: name }));
 export const fixedName = (name) => standard.includes(name);

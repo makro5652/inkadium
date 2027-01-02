@@ -181,6 +181,12 @@ class CoreTest {
         check(listOf(r, b, w, w), layers("A", """{"name":"B","clip":true}"""))
         check(listOf(w, w, w, w), layers("A", """{"name":"B","clip":true}"""), off = "A")
         check(listOf(r, listOf(0, 0, 0), w, w), layers("A", """{"name":"B","clip":true,"blend":"Multiplizieren"}"""))
+        // What is limited belongs to the picture of the layer below, as in the app.
+        check(listOf(listOf(255, 127, 127), listOf(127, 127, 255), w, w), layers("""{"name":"A","opacity":0.5}""", """{"name":"B","clip":true}"""))
+        // A faded layer of highlighters is seen and still leaves black black.
+        val mark = stroke(Pt(0.0, 50.0), Pt(300.0, 50.0)).edit { put("kind", "Textmarker"); put("layer", "B"); getJSONObject("ink").put("color", "FFFF00").put("width", 30) }
+        val (dark, light) = look(sheet(listOf(rect(0.0, 100.0, "000000", "A"), mark), layers("A", """{"name":"B","opacity":0.5}""")), 25, 200)
+        assertTrue("$dark $light", dark.all { it <= 2 } && light[0] >= 253 && light[1] >= 253 && light[2] in 190..204)
     }
     @Test fun layersAreDrawn() = layersLook()
     @Test @Config(sdk = [28]) fun layersAreDrawnBeforeAndroid10() = layersLook()

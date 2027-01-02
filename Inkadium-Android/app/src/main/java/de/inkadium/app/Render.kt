@@ -154,23 +154,40 @@ class Painter(private val pictures: (String, Int) -> Picture) {
             for (l in page.stack(list)) {
                 if (stop()) return
                 if (l.plain) for (t in l.list) { if (stop()) return; item(c, t); private(t) }
-                else { layer(c, l); l.list.forEach(::private) }
+                else {
+                    layer(c, l)
+                    // Frames and marks are no content and do not fade.
+                    for (t in l.list + l.above.flatMap { it.list }) { if (t.kind == "Druckrahmen") item(c, t); private(t) }
+                }
             }
         }
     }
+    // Before Android 10, multiplying also multiplies what is transparent: a highlighter would vanish in a layer.
+    private var apart = false
     /** A layer with a look of its own, drawn apart and then laid on the page. */
-    private fun layer(c: Canvas, l: Page.Layer) = c.keep {
-        fun paint(mode: PorterDuff.Mode?, alpha: Double) = Paint().apply { this.alpha = (255 * alpha).roundToInt(); mode?.let { xfermode = PorterDuffXfermode(it) } }
-        val modern = android.os.Build.VERSION.SDK_INT >= 29
-        // Before Android 10, multiplying also multiplies what is transparent. White below leaves the page there as it is.
-        val white = !modern && l.blend == "Multiplizieren"
-        c.saveLayer(null, if (white) paint(PorterDuff.Mode.MULTIPLY, 1.0) else paint(if (modern) null else old[l.blend], l.opacity).apply { if (modern) blendMode = blend(l.blend) })
-        l.list.forEach { item(c, it) }
-        l.mask?.let { m ->
-            c.saveLayer(null, paint(PorterDuff.Mode.DST_IN, m.opacity))
-            m.list.forEach { item(c, it) }
-            c.restore()
+    private fun layer(c: Canvas, l: Page.Layer) {
+        fun all(list: List<Item>) = list.forEach { if (it.kind != "Druckrahmen") item(c, it) }
+        fun draw() {
+            all(l.list)
+            for (a in l.above) group(c, a) {
+                all(a.list)
+                c.saveLayer(null, paint(PorterDuff.Mode.DST_IN, 1.0))
+                all(l.list)
+                c.restore()
+            }
         }
+        if (l.fades) group(c, l, ::draw) else draw()
+    }
+    private fun paint(mode: PorterDuff.Mode?, alpha: Double) = Paint().apply { this.alpha = (255 * alpha).roundToInt(); mode?.let { xfermode = PorterDuffXfermode(it) } }
+    private fun group(c: Canvas, l: Page.Layer, draw: () -> Unit) = c.keep {
+        val modern = android.os.Build.VERSION.SDK_INT >= 29
+        // White below leaves the page as it is where the layer is transparent.
+        val white = !modern && l.blend == "Multiplizieren"
+        val outer = apart
+        c.saveLayer(null, if (white) paint(PorterDuff.Mode.MULTIPLY, 1.0) else paint(if (modern) null else old[l.blend], l.opacity).apply { if (modern) blendMode = blend(l.blend) })
+        apart = true
+        draw()
+        apart = outer
         if (white) {
             c.drawPaint(paint(PorterDuff.Mode.DST_IN, l.opacity))
             c.drawColor(-1, PorterDuff.Mode.DST_OVER)
@@ -327,7 +344,7 @@ class Painter(private val pictures: (String, Int) -> Picture) {
             shader = shade(t)
             if (t.kind == "Textmarker") {
                 alpha = 115
-                if (android.os.Build.VERSION.SDK_INT >= 29) blendMode = BlendMode.MULTIPLY else xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+                if (android.os.Build.VERSION.SDK_INT >= 29) blendMode = BlendMode.MULTIPLY else if (!apart) xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
             }
         })
     }

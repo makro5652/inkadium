@@ -259,20 +259,24 @@ function shown(c) {
   const p = [[0, 0], [width, 0], [0, height], [width, height]].map((q) => apply(back, q)), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
-// Objects by layer from bottom to top. Only layers with `style` need a picture of their own,
-// `mask` is what the layer shows through: the next one below that is not masked itself.
+// Objects by layer from bottom to top. Only layers with `style` need a picture of their own. `above` are
+// the layers that show only where this one has colour, they are part of its picture.
 export function stacked(page, list) {
   if (!page.layers) return [{ list }];
   const groups = Map.groupBy(list, ({ t }) => layerOf(t)), out = [];
   let base = null;
-  for (const style of page.layers) {
-    const list = groups.get(style.name) ?? [], { opacity = 1, blend = "Normal", clip } = style;
-    groups.delete(style.name);
-    const mask = clip ? base : null;
-    if (!mask) base = { list, opacity };
-    if (list.length) out.push(mask || opacity !== 1 || blend !== "Normal" ? { style, mask, list } : { list });
+  for (const { name, opacity = 1, blend, clip } of page.layers) {
+    const list = groups.get(name) ?? [], alpha = Math.min(1, Math.max(0, opacity));
+    groups.delete(name);
+    let mode = blends[blend] ?? "source-over";
+    const fades = alpha < 1 || mode !== "source-over";
+    // On its own a highlighter has nothing below it. A layer of highlighters darkens as a whole.
+    if (mode === "source-over" && page.items.every((t) => layerOf(t) !== name || t.kind === "Textmarker")) mode = "multiply";
+    const layer = { list, style: { alpha, mode }, above: [], fades };
+    if (!clip || !base) out.push((base = layer));
+    else if (list.length) base.above.push(layer);
   }
-  return [...out, { list: [...groups.values()].flat() }];
+  return [...out.filter((l) => l.list.length).map((l) => (l.fades || l.above.length ? l : { list: l.list })), { list: [...groups.values()].flat() }];
 }
 // Empty canvases like the given one, for layers.
 const spare = [];
@@ -310,30 +314,38 @@ function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
           label(c, "Privat", u, v - 16 / scale, 12 / scale, orange, true);
         });
     };
-    for (const { style, mask, list } of stacked(page, seen)) {
-      if (!style)
+    const all = (c, list) => list.forEach(({ t }) => t.kind !== "Druckrahmen" && item(c, t));
+    const group = (c, i, { alpha, mode }, draw) => {
+      const own = sheetFor(c, i);
+      draw(own.getContext("2d"));
+      within(c, () => {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalAlpha = alpha;
+        c.globalCompositeOperation = mode;
+        c.drawImage(own, 0, 0);
+      });
+    };
+    for (const { style, list, above, fades } of stacked(page, seen)) {
+      if (!style) {
         for (const entry of list) {
           item(c, entry.t);
           marks(entry);
         }
-      else {
-        const own = sheetFor(c, 0), on = own.getContext("2d"), { opacity = 1 } = style;
-        for (const { t } of list) item(on, t);
-        within(c, () => {
-          if (mask) {
-            const under = sheetFor(c, 1), to = under.getContext("2d");
-            to.globalAlpha = mask.opacity;
-            for (const { t } of mask.list) item(to, t);
-            on.setTransform(1, 0, 0, 1, 0, 0);
-            on.globalCompositeOperation = "destination-in";
-            on.drawImage(under, 0, 0);
-          }
-          c.setTransform(1, 0, 0, 1, 0, 0);
-          c.globalAlpha = Math.min(1, Math.max(0, opacity));
-          c.globalCompositeOperation = blends[style.blend] ?? "source-over";
-          c.drawImage(own, 0, 0);
-        });
-        list.forEach(marks);
+        continue;
+      }
+      const draw = (c) => {
+        all(c, list);
+        for (const l of above)
+          group(c, 1, l.style, (on) => {
+            all(on, l.list);
+            group(on, 2, { alpha: 1, mode: "destination-in" }, (to) => all(to, list));
+          });
+      };
+      fades ? group(c, 0, style, draw) : draw(c);
+      // Frames and marks are no content and do not fade.
+      for (const entry of [list, ...above.map((l) => l.list)].flat()) {
+        if (entry.t.kind === "Druckrahmen") item(c, entry.t);
+        marks(entry);
       }
     }
   });
