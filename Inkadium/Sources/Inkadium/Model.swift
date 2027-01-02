@@ -502,7 +502,8 @@ final class Inking: ObservableObject {
 }
 final class Board: ObservableObject {
   @Published var equation: EquationDraft?
-  @Published var lib = Library()
+  @Published var lib = Library() { didSet { cachedOutline = nil } }
+  var cachedOutline: Outline?  // Lists ask for it in every row, see `outline`.
   @Published var collapsed = Set<String>()
   @Published var pinnedBooks = [String]()
   @Published var recentBooks = [String]()
