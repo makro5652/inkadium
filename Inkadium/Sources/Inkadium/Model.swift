@@ -502,7 +502,7 @@ final class Inking: ObservableObject {
 }
 final class Board: ObservableObject {
   @Published var equation: EquationDraft?
-  @Published var lib = Library() { didSet { extentCache = nil } }
+  @Published var lib = Library() { didSet { extentCache = nil; cachedOutline = nil } }
   private var extentCache: (page: UUID, rect: CGRect)?
   // The extent of the open page, computed again only after a change.
   var contentExtent: CGRect {
@@ -511,6 +511,7 @@ final class Board: ObservableObject {
     extentCache = (page.id, rect)
     return rect
   }
+  var cachedOutline: Outline?  // Lists ask for it in every row, see `outline`.
   @Published var collapsed = Set<String>()
   @Published var pinnedBooks = [String]()
   @Published var recentBooks = [String]()

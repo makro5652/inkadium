@@ -144,7 +144,7 @@ class Painter(private val pictures: (String, Int) -> Picture) {
     }
 
     /** The visible part of a page. "plain" leaves out private objects, for printing and sharing. */
-    fun page(c: Canvas, page: Page, area: Box, zoom: Double, skip: Set<String> = emptySet(), plain: Boolean = false, stop: () -> Boolean = { false }) {
+    fun page(c: Canvas, page: Page, area: Box, zoom: Double, skip: Set<String> = emptySet(), plain: Boolean = false, peeled: Set<String> = emptySet(), stop: () -> Boolean = { false }) {
         val s = page.size
         val seen = if (s == null) area else Box(max(0.0, area.x), max(0.0, area.y), min(s.x, area.r) - max(0.0, area.x), min(s.y, area.b) - max(0.0, area.y))
         if (seen.w <= 0 || seen.h <= 0) return
@@ -159,7 +159,7 @@ class Painter(private val pictures: (String, Int) -> Picture) {
             val list = page.items.filter { page.shows(it) && it.id !in skip && !(plain && (it.hidden || it.kind == "Druckrahmen")) && it.bounds.grown(24.0).touches(seen) }
             for (l in page.stack(list)) {
                 if (stop()) return
-                if (l.plain) for (t in l.list) { if (stop()) return; item(c, t); private(t) }
+                if (l.plain) for (t in l.list) { if (stop()) return; if (t.tape && t.id in peeled) uncovered(c, t) else item(c, t); private(t) }
                 else {
                     layer(c, l)
                     // Frames and marks are no content and do not fade.
@@ -167,6 +167,12 @@ class Painter(private val pictures: (String, Int) -> Picture) {
                 }
             }
         }
+    }
+    // Open tape keeps a dashed frame, dark below the colour, so that it can be found and closed again.
+    private fun uncovered(c: Canvas, t: Item) = c.keep {
+        if (t.turned) c.concat(t.turn.matrix())
+        for ((color, width) in listOf(0x4D000000 to 1.6, rgb(t.fill ?: t.ink.color) to 0.9))
+            c.drawRect(t.box.f(), pen(Paint.Style.STROKE, color, width).apply { pathEffect = DashPathEffect(floatArrayOf(6f, 4f), 0f) })
     }
     // Before Android 10, multiplying also multiplies what is transparent: a highlighter would vanish in a layer.
     private var apart = false

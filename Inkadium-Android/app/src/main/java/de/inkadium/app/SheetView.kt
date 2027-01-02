@@ -61,6 +61,17 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     /** What an unfinished action shows instead of the page, and what it leaves out. */
     private var preview: Page? = null
     private var skip: Set<String> = emptySet()
+    /** Tape that is open right now. Only this view knows it: never saved or exported, closed again on another page. */
+    var peeled = emptySet<String>()
+        private set
+    private fun tape(p: Pt) = editor.page.items.lastOrNull { it.tape && editor.page.shows(it) && !(guest && it.hidden) && it.touches(p, 0.0) }
+    /** A tap opens or closes the tape at this place. */
+    fun tap(p: Pt): Boolean {
+        val t = tape(p) ?: return false
+        peeled = if (t.id in peeled) peeled - t.id else peeled + t.id
+        draw()
+        return true
+    }
 
     private fun shown(p: Page) = if (!guest) p else p.with(p.items.filter { !it.hidden && it.kind != "Druckrahmen" })
     private fun draw() {
@@ -71,6 +82,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val page = shown(preview ?: editor.page)
         val v = at
         val left = skip
+        val open = peeled
         val b = spare?.takeIf { it.width == width && it.height == height } ?: createBitmap(width, height)
         spare = null
         worker.execute {
@@ -78,7 +90,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             b.eraseColor(0)
             c.translate(v.x.toFloat(), v.y.toFloat())
             c.scale(v.z.toFloat(), v.z.toFloat())
-            below.page(c, page, Box(-v.x / v.z, -v.y / v.z, b.width / v.z, b.height / v.z), v.z / density, left)
+            below.page(c, page, Box(-v.x / v.z, -v.y / v.z, b.width / v.z, b.height / v.z), v.z / density, left, peeled = open)
             post {
                 spare = shot?.bitmap
                 shot = Shot(b, v, page, left)
@@ -243,6 +255,8 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         override fun onDoubleTap(e: MotionEvent): Boolean {
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
+            // Two quick taps on tape open and close it, the view stays.
+            if (tape(p) != null) return true
             val t = editor.page.hit(p, 8 / (at.z / density)) { it.kind in opens && !(guest && (it.hidden || it.kind == "Text" || it.kind == "Tabelle")) }
             if (t != null) open(t, p) else fit()
             return true
@@ -250,6 +264,8 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
+            // What lies below tape is not opened, and the tap belonged to the tape.
+            if (tape(p) != null) return true
             // Links and sounds answer to one tap, also below other objects.
             editor.page.hit(p, 0.0) { it.kind in setOf("Link", "Audio", "Datei") && !(guest && it.hidden) }?.let { open(it, p) }
             return true
@@ -347,7 +363,13 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         invalidate()
     }
     private inner class Panning(id: Int, private var x: Float, private var y: Float) : Act(id) {
-        override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) { pan((x - this.x).toDouble(), (y - this.y).toDouble()); this.x = x; this.y = y }
+        private val from = x to y
+        private var far = false
+        override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) {
+            if (hypot(x - from.first, y - from.second) > 12 * density) far = true
+            pan((x - this.x).toDouble(), (y - this.y).toDouble()); this.x = x; this.y = y
+        }
+        override fun end() { if (!far) tap(toPage(from.first, from.second)) }
     }
     private inner class Pointing(id: Int, var p: Pt) : Act(id) {
         override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) { this.p = p }
@@ -498,7 +520,9 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             val last = tapped
             tapped = t.id to SystemClock.uptimeMillis()
             // A second tap opens, a tap on a title too.
-            if (last?.first == t.id && SystemClock.uptimeMillis() - last.second < 450 || t.role == "title") { tapped = null; open(t, a) } else editor.refresh()
+            val twice = last?.first == t.id && SystemClock.uptimeMillis() - last.second < 450
+            if (t.tape) { if (twice) { tapped = null; tap(a) }; editor.refresh() }
+            else if (twice || t.role == "title") { tapped = null; open(t, a) } else editor.refresh()
         }
     }
     private inner class Framing(id: Int, val a: Pt) : Act(id) {

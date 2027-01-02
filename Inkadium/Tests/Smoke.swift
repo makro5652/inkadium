@@ -1327,7 +1327,8 @@ import PDFKit
     try layerTests()
     try penInputTests()
     try boardViewTests()
-      paperTests(tmp)
+    paperTests(tmp)
+    timerTests()
     try AttachmentTests.run(tmp.appendingPathComponent("Dateien"))
     print("OK", tmp.path)
   }

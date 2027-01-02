@@ -15,12 +15,16 @@ import java.util.zip.GZIPOutputStream
 import kotlin.math.ceil
 import kotlin.math.min
 
+/** A file of a course page is there but cannot be read. It may hold work that was never sent. */
+class Unreadable(message: String) : java.io.IOException(message)
+
 /** One course page on this device: what the server sent and the own objects above it. */
 class Work(val base: JSONObject, val items: List<Item>, val answers: List<String>, val mark: String, val dirty: Boolean)
 
 /** Courses are always read from the server. Work that was not sent yet waits in a file. */
 class Courses(context: Context, private val api: Api) {
     private val dir = File(context.filesDir, "kurse")
+    private val aside = File(context.filesDir, "kurse-beiseite")
     val staff get() = api.role != null && api.role != "student"
     val me get() = api.user ?: ""
 
@@ -30,10 +34,15 @@ class Courses(context: Context, private val api: Api) {
     // MARK: Pages
 
     private fun file(id: String) = File(dir, "$me-$id.json.gz".also { require(Regex("[A-Za-z0-9.-]+").matches(it)) })
-    fun kept(id: String): Work? = runCatching {
-        val j = JSONObject(GZIPInputStream(file(id).inputStream()).use { String(it.readBytes()) })
-        Work(j.getJSONObject("base"), j.getJSONArray("items").objects().map(::Item), j.getJSONArray("answers").strings(), j.getString("mark"), j.getBoolean("dirty"))
-    }.getOrNull()
+    /** Null only if there is no file. */
+    fun kept(id: String): Work? {
+        val f = file(id)
+        if (!f.exists()) return null
+        return try {
+            val j = JSONObject(GZIPInputStream(f.inputStream()).use { String(it.readBytes()) })
+            Work(j.getJSONObject("base"), j.getJSONArray("items").objects().map(::Item), j.getJSONArray("answers").strings(), j.getString("mark"), j.getBoolean("dirty"))
+        } catch (e: Exception) { throw Unreadable("Die auf diesem Gerät gespeicherte Arbeit zu dieser Seite lässt sich nicht lesen.") }
+    }
     @Synchronized fun keep(id: String, w: Work) {
         dir.mkdirs()
         val part = File(dir, "teil")
@@ -41,20 +50,40 @@ class Courses(context: Context, private val api: Api) {
         if (!part.renameTo(file(id))) throw java.io.IOException("Der Speicher ist voll.")
     }
     fun forget(id: String) { file(id).delete() }
-    fun unsent(): Boolean = dir.listFiles { f -> f.name.startsWith("$me-") }.orEmpty().any { f -> kept(f.name.removePrefix("$me-").removeSuffix(".json.gz"))?.dirty == true }
+    private fun stored(): List<String> {
+        val files = dir.listFiles() ?: if (dir.exists()) throw java.io.IOException("Der Speicher der Kursseiten lässt sich nicht lesen.") else emptyArray()
+        return files.filter { it.name.startsWith("$me-") }.map { it.name.removePrefix("$me-").removeSuffix(".json.gz") }
+    }
+    fun unsent(): Boolean = stored().any { runCatching { kept(it) }.getOrNull()?.dirty == true }
+    fun unreadable(): List<String> = stored().filter { runCatching { kept(it) }.isFailure }
+    /** Moves a file out of the way of signing out and of new work. Nothing is deleted. */
+    fun setAside(id: String) {
+        aside.mkdirs()
+        if (!file(id).renameTo(File(aside, "${file(id).name}.${System.currentTimeMillis()}"))) throw java.io.IOException("Die unlesbare Datei ließ sich nicht beiseitelegen.")
+    }
+    /** Stops signing out as long as work of this device would be lost. */
+    fun mayLeave() {
+        if (unsent()) throw java.io.IOException("Eine Kursseite ist noch nicht gesendet. Bitte öffne sie und sichere sie zuerst.")
+        val n = unreadable().size
+        if (n > 0) throw Unreadable((if (n == 1) "Die Arbeit zu einer Kursseite" else "Die Arbeit zu $n Kursseiten") + " auf diesem Gerät lässt sich nicht lesen. Vielleicht wurde sie noch nicht gesendet. Du kannst die Seite mit Verbindung öffnen oder dich trotzdem abmelden. Die unlesbare Datei wird dann beiseitegelegt und nicht gelöscht.")
+    }
     fun clear() { dir.deleteRecursively() }
 
     /** What the server holds, and what of this device still differs from it. */
-    class Opened(val work: Work, val other: Work?)
+    class Opened(val work: Work, val other: Work?, val damaged: Boolean = false)
     fun open(id: String): Opened {
-        val kept = kept(id)
+        var broken: Unreadable? = null
+        val kept = try { kept(id) } catch (e: Unreadable) { broken = e; null }
         val now = try { api.call("page") { put("id", id) } } catch (e: java.io.IOException) {
             // Without a connection the last state of this device goes on.
+            broken?.let { throw it }
             if (e is ServerError || kept == null) throw e
             return Opened(kept, null)
         }
         val fresh = fresh(now, mark(now))
-        if (kept == null) return Opened(fresh, null)
+        // New work must not overwrite what cannot be read.
+        if (broken != null) setAside(id)
+        if (kept == null) return Opened(fresh, null, broken != null)
         // Same version: the own strokes stay strokes, also after they were sent as a picture.
         if (kept.mark == fresh.mark) {
             val base = kept.base.with { put("page", now.getJSONObject("page")).put("feedback", now.opt("feedback")); if (!correcting(now)) put("correction", now.opt("correction") ?: JSONObject.NULL) }

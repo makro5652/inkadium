@@ -38,10 +38,24 @@ final class LibraryWriter {
       }
       slots.append((range, group.key, group.sheets))
     }
+    // Sheets not yet encoded are encoded on all cores: after a start that is every one of them.
+    // In the order of the file, which is not the order of the lists.
+    let ordered = slots.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    let missing = ordered.flatMap(\.sheets).filter { cache[$0.id]?.sheet != $0 }
+    var done = [Result<Data, Error>?](repeating: nil, count: missing.count)
+    done.withUnsafeMutableBufferPointer { out in
+      let out = out
+      DispatchQueue.concurrentPerform(iterations: missing.count) { i in
+        out[i] = Result { try JSONEncoder().encode(missing[i]) }
+      }
+    }
+    encodedSheets = missing.count
+    var fresh = zip(missing, done).makeIterator()
+    var pending = fresh.next()
     var next = [UUID: (sheet: Sheet, data: Data)]()
     var result = Data()
     var position = frame.startIndex
-    for slot in slots.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+    for slot in ordered {
       result.append(frame[position..<slot.range.lowerBound])
       result.append(Data("\"\(slot.key)\":[".utf8))
       for (i, sheet) in slot.sheets.enumerated() {
@@ -50,8 +64,8 @@ final class LibraryWriter {
         if let old = cache[sheet.id], old.sheet == sheet {
           data = old.data
         } else {
-          data = try JSONEncoder().encode(sheet)
-          encodedSheets += 1
+          data = try pending!.1!.get()
+          pending = fresh.next()
         }
         next[sheet.id] = (sheet, data)
         result.append(data)
@@ -154,7 +168,7 @@ final class LibraryWriter {
         library = next
         steps += 1
       }
-      if steps > 0 { data = try JSONEncoder().encode(library) }
+      if steps > 0 { data = try LibraryWriter().encode(library) }
     } else {
       clean = false
     }

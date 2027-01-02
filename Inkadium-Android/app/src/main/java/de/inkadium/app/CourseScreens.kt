@@ -192,7 +192,8 @@ fun WorkScreen(core: Core, bar: SnackbarHostState, course: String, id: String) {
     LaunchedEffect(round) {
         trouble = ""
         current = null
-        runCatching { withContext(Dispatchers.IO) { core.courses.open(id).let { o -> ready(o.work) to o.other } } }.onSuccess { (r, other) ->
+        runCatching { withContext(Dispatchers.IO) { core.courses.open(id).let { o -> Triple(ready(o.work), o.other, o.damaged) } } }.onSuccess { (r, other, damaged) ->
+            if (damaged) core.say("Die gespeicherte Arbeit auf diesem Gerät war unlesbar. Sie wurde beiseitegelegt, hier steht der Stand vom Server.")
             core.media.pinned.clear()
             core.media.pinned.putAll(r.pictures)
             asked = other

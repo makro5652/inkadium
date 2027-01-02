@@ -257,7 +257,12 @@ enum NodeLink {
 }
 
 extension Board {
-  var outline: Outline { Outline(lib) }
+  var outline: Outline {
+    if let cachedOutline { return cachedOutline }
+    let o = Outline(lib)
+    cachedOutline = o
+    return o
+  }
   func bookNode(_ tag: String) -> Node? { lib.nodes?.first { $0.tag == tag } }
   func bookTitle(_ tag: String) -> String { bookNode(tag)?.title ?? tag }
   func treePages(_ tag: String) -> [Int] {

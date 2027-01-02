@@ -382,6 +382,20 @@ class CoreTest {
         assertEquals("Neu", s.title(l.id))
         assertTrue(s.unsaved())
     }
+    @Test fun unreadableCourseWorkStopsSigningOut() {
+        val c = Core(app, Plain)
+        val dir = File(app.filesDir, "kurse").apply { mkdirs() }
+        val broken = File(dir, "-a1.json.gz").apply { writeText("kein gzip") }
+        assertNull(c.courses.kept("fehlt"))
+        assertThrows(Unreadable::class.java) { c.courses.kept("a1") }
+        assertFalse(c.courses.unsent())
+        assertThrows(Unreadable::class.java) { c.sync.leaves() }
+        assertTrue(broken.exists())
+        c.courses.unreadable().forEach(c.courses::setAside)
+        c.sync.leaves().invoke()
+        assertFalse(dir.exists())
+        assertEquals("kein gzip", File(app.filesDir, "kurse-beiseite").listFiles()!!.single().readText())
+    }
     @Test fun severalSheetsStayEditable() {
         val s = Store(app)
         val b = s.addBook("A")
@@ -459,6 +473,30 @@ class CoreTest {
         view.draw(Canvas(bitmap))
         val y = (v.y + v.z * p.rect(1).y).toInt()
         assertTrue((y - 1..y + 1).any { bitmap.getPixel(300, it) != -1 })
+    }
+
+    @Test fun tapeOpensAndClosesWithoutChangingThePage() {
+        val tape = Item.make("Rechteck", Box(100.0, 100.0, 200.0, 40.0), Ink.base().put("color", "F2C14E").put("width", 1)) { put("fill", "F2C14E").put("role", "klebeband").put("layer", "Klebeband") }
+        val page = Sheets.make("X", "Lösung", "A4 Hoch", "Blanko").with(listOf(tape))
+        fun centre(peeled: Set<String>) = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888).let { b ->
+            Painter { _, _ -> Picture.Missing }.page(Canvas(b), page, Box(0.0, 0.0, 400.0, 200.0), 1.0, peeled = peeled)
+            b.getPixel(200, 120)
+        }
+        assertEquals(0xFFF2C14E.toInt(), centre(emptySet()))
+        assertEquals(-1, centre(setOf(tape.id)))
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        val id = c.store.addSheets(b, c.store.tree(b).all().single(), listOf(page))
+        val editor = Editor(c.store, c.store.open(id)!!) {}
+        val view = SheetView(app, editor, c.media, mutableMapOf())
+        val before = editor.page
+        val middle = editor.page.items.single().box.middle
+        assertFalse(view.tap(Pt(1.0, 1.0)))
+        assertTrue(view.tap(middle))
+        assertEquals(1, view.peeled.size)
+        assertTrue(view.tap(middle))
+        assertTrue(view.peeled.isEmpty())
+        assertSame(before, editor.page)
     }
 
     @Test fun firstSheetAndOutput() {
