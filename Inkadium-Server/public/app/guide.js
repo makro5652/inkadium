@@ -1,3 +1,4 @@
+import { resizable } from "./resize.js";
 const one = (q) => document.querySelector(q);
 const context = () => {
   if (one("#feedback")) return "Korrektur";
@@ -15,6 +16,7 @@ guide.innerHTML = `<div class="guideHead"><h2 id="guideTitle">Inkadium-Hilfe</h2
   <select aria-label="Themenbereich"></select><div class="guideResults" tabindex="0"></div>`;
 const search = guide.querySelector("input"), groups = guide.querySelector("select"), results = guide.querySelector(".guideResults");
 guide.querySelector("button").onclick = () => guide.close();
+resizable(guide, "Hilfe", { both: true, center: true });
 const fold = (s) => s.toLocaleLowerCase("de").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ß","ss");
 let topics;
 function render() {

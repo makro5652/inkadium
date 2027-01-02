@@ -107,9 +107,9 @@ export async function start(user, license) {
     for (const n of await rows("names")) names.set(n.name, n.hash);
     for (const t of await rows("trash"))
       if (t.kind === "Heft" && t.at < Date.now() - 30 * 864e5) await drop("trash", t.id);
-  } catch {
+  } catch (e) {
     db = null;
-    state.warning = "Dieser Browser speichert keine Entwürfe. Bitte das Fenster erst schließen, wenn alles gesichert ist.";
+    state.warning = `Dieser Browser speichert keine Entwürfe. Bitte das Fenster erst schließen, wenn alles gesichert ist. Ursache: ${e?.message || e?.name || "Speicher gesperrt"}`;
   }
   // Without their book nothing of it can be shown.
   for (const e of entries.values()) if (!books.has(e.book) && !e.changed) entries.delete(e.id);

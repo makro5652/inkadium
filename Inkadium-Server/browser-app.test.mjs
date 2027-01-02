@@ -58,9 +58,11 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await p.js("document.querySelector('dialog.workspace').close()");
   await p.js("document.querySelector('.topright [title=Startseite]').click()");
   await p.press("Anpassen", "dialog");
-  await p.js("(()=>{const s=document.querySelectorAll('dialog.workspace select')[1];s.value='unten';s.dispatchEvent(new Event('change'))})()");
+  await p.press("Leisten anpassen …", "dialog");
+  await p.until("document.querySelector('dialog.barsWindow')");
+  await p.js("(()=>{const s=document.querySelector('.bars [aria-label=\\\"Lage der Werkzeugzeile\\\"]');s.value='unten';s.dispatchEvent(new Event('change'))})()");
   await p.until("document.body.dataset.edge==='unten'");
-  await p.js("document.querySelector('dialog.workspace').close()");
+  await p.js("document.querySelector('dialog.barsWindow').close()");
   await shortcut("F1");
   await p.see("Radierer", "#inkGuide");
   await p.js("document.querySelector('#inkGuide input').value='Rückmeldungen';document.querySelector('#inkGuide input').oninput()");
@@ -89,14 +91,56 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await shortcut("Escape");
   await p.until("!document.body.classList.contains('class')");
   await p.until("!document.querySelector('.reference')");
-  await p.press("Mehr", ".topright");
-  await p.press("Werkzeugleiste anpassen", ".menu");
-  await p.press("Laser", ".menu");
+  // Bars of one's own: hide, reach what is hidden, reorder, size, reset.
+  const bars = async () => {
+    await p.press("Mehr", ".topright");
+    await p.press("Leisten anpassen …", ".menu");
+    await p.until("document.querySelector('dialog.barsWindow')");
+  };
+  const tick = (name) => p.js(`document.querySelector('.bars li[data-name="${name}"] input').click()`);
+  const row = (start) => p.until(`[...document.querySelectorAll('.tools>button')].map(b=>b.title).join().startsWith('${start}')`);
+  await bars();
+  assert.ok(await p.js("document.querySelector('.bars li[data-name=Hand] input').disabled"), "Unverzichtbares bleibt");
+  await tick("Laser");
   await p.until("!document.querySelector('.tools [title=Laser]')");
+  await tick("Formen");
+  await p.until("!document.querySelector('.tools [title=Formen]')");
+  await p.js("document.querySelector('.bars li[data-name=Lasso] button[data-way=\"0\"]').click()");
+  await row("Lasso,Auswahl,Hand");
+  assert.equal(await p.js("document.activeElement.closest('li')?.dataset.name"), "Lasso", "Tastatur bleibt beim Eintrag");
+  // Dragging does the same.
+  await p.js("(()=>{const r=n=>document.querySelector(`.bars li[data-name=${n}]`),d=new DataTransfer(),go=(e,t)=>e.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:d}));go(r('Hand'),'dragstart');go(r('Lasso'),'drop')})()");
+  await row("Hand,Lasso,Auswahl");
+  await p.js("(()=>{const s=document.querySelector('.bars [aria-label=Symbole]');s.value='Groß';s.dispatchEvent(new Event('change'))})()");
+  await p.until("document.body.dataset.tools==='Groß' && document.querySelector('.topright button').offsetHeight>=52");
+  // The window grows with its handle and remembers it, a double click sets it back.
+  const width = () => p.js("document.querySelector('dialog.barsWindow').offsetWidth");
+  const before = await width();
+  await p.js("document.querySelector('dialog.barsWindow>.grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
+  assert.equal(await width(), before + 20);
+  await p.shot("leisten");
+  await p.js("document.querySelector('dialog.barsWindow').close()");
+  await bars();
+  assert.equal(await width(), before + 20);
+  await p.js("document.querySelector('dialog.barsWindow>.grip').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+  assert.equal(await width(), before);
+  await p.js("document.querySelector('dialog.barsWindow').close()");
+  // Hidden entries stay reachable, their menus too.
   await p.press("Mehr", ".topright");
-  await p.press("Werkzeugleiste anpassen", ".menu");
-  await p.press("Zurücksetzen", ".menu");
-  await p.until("document.querySelector('.tools [title=Laser]')");
+  await p.press("Ausgeblendete Einträge", ".menu");
+  await p.press("Formen · Werkzeugzeile Zeichnen", ".menu");
+  await p.until("document.querySelector('.menu')?.innerText.includes('Koordinatensystem')");
+  assert.ok(await p.js("document.querySelector('.menu').getBoundingClientRect().left>100"), "Menü öffnet bei Mehr");
+  await p.js("document.querySelector('.menu button').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+  await bars();
+  await p.press("Alles zurücksetzen", ".bars");
+  await p.js("document.querySelector('dialog.barsWindow').close()");
+  await p.until("document.querySelector('.tools [title=Laser]') && document.body.dataset.tools==='Normal' && document.body.dataset.edge==='oben'");
+  await row("Auswahl,Lasso,Hand");
+  // For the rest of the test the tool row stays below.
+  await bars();
+  await p.js("(()=>{const s=document.querySelector('.bars [aria-label=\"Lage der Werkzeugzeile\"]');s.value='unten';s.dispatchEvent(new Event('change'))})()");
+  await p.js("document.querySelector('dialog.barsWindow').close()");
 
   await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
   await draw([300, 500], [380, 540], [460, 500]);

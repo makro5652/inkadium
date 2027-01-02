@@ -2,7 +2,8 @@
 import { change, editPage, entries, learn, page, lock, names, rename, state, tree, uid, undo as step } from "./store.js";
 import { around, hull, isStroke, isText, make, middle, molecule, shape, shifted, sizes, visible } from "./geo.js";
 import { blends, fixed, isMedia, isTape, layerOf, style } from "./format.js";
-import { toast } from "./dom.js";
+import { stored, toast } from "./dom.js";
+import { newPaper } from "./paper.js";
 
 export const pens = {
   Füller: ["Stift", { color: "000000", width: 2.5, smooth: 35, pressure: true, nib: "fountain" }, "pen"],
@@ -16,19 +17,24 @@ export const pens = {
 export const penInk = (name) => ({ end: "00A991", gradient: false, enabled: true, presetTool: pens[name][0], ...pens[name][1] });
 export const slot = (tool) => (tool === "Marker" || tool === "Textmarker" ? tool : "Stift");
 
-const saved = JSON.parse(globalThis.window?.localStorage.getItem("notizwerk-app") ?? "{}");
+const saved = stored("notizwerk-app", {});
 export const board = {
   tool: "Auswahl", tab: "Zeichnen", layer: "Notizen", erase: "Teilstück", eraserSize: "Mittel", mirror: "Aus", snap: false, recognize: false, warp: 44, side: true, previews: true, theme: "",
-  paper: "Endlos", grid: "Punkte", headings: true, penOnly: false, open: {}, pins: [], recent: [], last: {},
+  grid: "Punkte", headings: true, penOnly: false, open: {}, pins: [], recent: [], last: {},
   text: { size: 22, face: "System", color: "000000", bold: false, italic: false, underline: false },
-  ...saved, erase: "Teilstück",
+  ...saved, erase: "Teilstück", ...newPaper(saved),
   hiddenTools: Array.isArray(saved.hiddenTools) ? saved.hiddenTools : [],
   inks: { Stift: penInk("Füller"), Marker: penInk("Filzstift"), Textmarker: penInk("Textmarker"), ...saved.inks },
   dark: false, privacy: false, focus: false, recording: null, editor: null, playing: null,
 };
 if (["Laser", "Pipette", "Fläche füllen", "Verformen", "Druckrahmen", "Platz einfügen"].includes(board.tool)) board.tool = "Auswahl";
 const temporary = ["dark", "erase", "privacy", "focus", "recording", "editor", "playing"];
-export const keepPrefs = () => localStorage.setItem("notizwerk-app", JSON.stringify(Object.fromEntries(Object.entries(board).filter(([k]) => !temporary.includes(k)))));
+export const keepPrefs = () => {
+  // A full or locked storage must not stop the work.
+  try {
+    localStorage.setItem("notizwerk-app", JSON.stringify(Object.fromEntries(Object.entries(board).filter(([k]) => !temporary.includes(k)))));
+  } catch {}
+};
 
 let hear = () => {}, planned;
 export const onRefresh = (f) => (hear = f);
@@ -358,10 +364,10 @@ export const dateText = (now = new Date()) => {
   const f = (o) => now.toLocaleDateString("de-DE", o);
   return `${f({ weekday: "long" })}, ${now.getDate()}. ${f({ month: "long" })} ${now.getFullYear()}`;
 };
-export function sheetFor(node, { name, paper = board.paper, grid = board.grid, tint } = {}) {
-  const width = paper === "Endlos" ? 700 : sizes[paper][0] - 80, date = dateText();
+export function sheetFor(node, { name, paper = board.paper, sheets = board.sheets, grid = board.grid, tint } = {}) {
+  const width = sizes[paper === "Endlos" ? "A4 Hoch" : paper][0] - 80, date = dateText();
   return {
-    id: uid(), book: "", name: name || date, node: node?.toUpperCase(), paper, grid, ...(tint ? { tint } : {}),
+    id: uid(), book: "", name: name || date, node: node?.toUpperCase(), paper, grid, ...(paper !== "Endlos" && sheets > 1 ? { sheets } : {}), ...(tint ? { tint } : {}),
     items: !board.headings ? [] : [
       make("Text", [[40, 30], [width, 17]], { ink: { width: 12 }, role: "title", bold: true, textWidth: width, value: name ?? "" }),
       make("Text", [[40, 55], [Math.min(width, 240), 11]], { ink: { width: 9, color: "5F6875" }, role: "date", value: date }),

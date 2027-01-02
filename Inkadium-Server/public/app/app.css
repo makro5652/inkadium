@@ -289,3 +289,38 @@ body:not([data-edge=links],[data-edge=rechts]) .tools>:last-child{margin-right:a
 .penbar .stroke::before{content:"";width:20px;height:2px;border-radius:3px;background:currentColor}
 .penbar .s1::before{height:4px}.penbar .s2::before{height:7px}
 .drawing .penbar{opacity:.15;pointer-events:none}
+
+/* Bars of one's own. */
+.off { display: none !important; }
+.ghost { position: fixed; visibility: hidden; }
+.pop.tool { display: flex; align-items: center; gap: 8px; padding: 10px; }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bars .look { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
+.bars .look label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.bars select { width: auto; flex: 1; min-width: 0; }
+.bars ul { list-style: none; margin: 0; padding: 0; }
+.bars li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); cursor: grab; }
+.bars li label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.bars li button { min-width: 44px; min-height: 44px; }
+.bars footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+body:is([data-tools=Klein], [data-tools=Groß]) :is(.topright, .penbar, .chip, .leave, .float.top, .tabsrow) button { min-height: var(--target); }
+body[data-tools=Klein] { --target: 32px; }
+body[data-tools=Klein] :is(.topright, .penbar, .chip, .leave, .float.top, .tabsrow) button { min-width: 32px; height: var(--target); }
+body[data-tools=Groß] { --target: 52px; }
+body[data-tools=Groß] :is(.topright, .penbar, .chip, .leave, .float.top) button { min-width: var(--target); }
+body[data-tools=Klein] :is(.tools, .topright, .penbar, .chip, .leave, .float.top, .tabsrow) svg { width: 18px; height: 18px; }
+body[data-tools=Groß] :is(.tools, .topright, .penbar, .chip, .leave, .float.top, .tabsrow) svg { width: 28px; height: 28px; }
+.tools .range { display: flex; align-items: center; gap: 2px; }
+body.noRail .rail { display: none; }
+.locked button { margin-left: 10px; }
+
+/* Handles of the side panels. */
+.edge { flex: none; width: 9px; align-self: stretch; cursor: ew-resize; z-index: 5; margin: 0 -4px; position: relative; }
+.edge:hover, .edge:focus-visible { background: var(--blue); opacity: .5; }
+.side[hidden] + .edge, .edge:has(+ .studio[hidden]) { display: none; }
+.side { max-width: 70vw; }
+.studio, .reference { max-width: 70vw; }
+.reference { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.refbody { overflow: auto; min-height: 0; }
+.reference > .edge { position: absolute; left: 4px; top: 0; bottom: 0; }
+@media (max-width: 859px) { .edge { display: none; } .side { max-width: 86vw; } }
