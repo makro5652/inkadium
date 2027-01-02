@@ -59,6 +59,7 @@ class Ink(val j: JSONObject) {
     val tip = j.text("tip")
     val nib = j.text("nib")
     val texture = j.optDouble("texture", 0.58)
+    val tilt = j.optDouble("tilt", 0.0)
     val opacity = j.optDouble("opacity", 1.0).coerceIn(0.0, 1.0)
 
     companion object {
@@ -137,6 +138,8 @@ class Item(val j: JSONObject) {
         get() = kind == "Rechteck" || kind == "Ellipse" ||
             (isStroke || kind == "Linie") && points.size >= 4 && dist(points.first(), points.last()) <= max(4.0, ink.width * 0.6)
 
+    /** Strokes of a tilted pencil are wider than their pen. 1 for every other stroke. */
+    fun breadth(i: Int) = if (ink.tilt > 0) max(1.0, widths?.get(i) ?: 1.0) else 1.0
     fun touches(point: Pt, radius: Double): Boolean {
         val p = turn.back()(point)
         val (x, y) = p.x - box.x to p.y - box.y
@@ -152,7 +155,7 @@ class Item(val j: JSONObject) {
             val q = pts[i]
             val (dx, dy) = q.x - a.x to q.y - a.y
             val f = (((x - a.x) * dx + (y - a.y) * dy) / max(0.00001, dx * dx + dy * dy)).coerceIn(0.0, 1.0)
-            hypot(x - a.x - f * dx, y - a.y - f * dy) < near + ink.width / 2
+            hypot(x - a.x - f * dx, y - a.y - f * dy) < near + ink.width / 2 * breadth(i)
         }
     }
     private fun inside(x: Double, y: Double): Boolean {
@@ -186,7 +189,8 @@ class Item(val j: JSONObject) {
         )
         /** Points of the sheet become the box and points relative to it. */
         fun path(kind: String, points: List<Pt>, ink: JSONObject, widths: List<Double>? = null, from: JSONObject? = null): Item {
-            val pad = ink.optDouble("width", 2.5) * if (ink.isNull("tip")) 0.5 else 0.85
+            val reach = if (ink.optDouble("tilt", 0.0) > 0) max(1.0, widths?.maxOrNull() ?: 1.0) else 1.0
+            val pad = ink.optDouble("width", 2.5) * (if (ink.isNull("tip") && reach == 1.0) 0.5 else 0.85) * reach
             val a = Box.around(points)
             val list = array(points.map { pair(it.x - a.x + pad, it.y - a.y + pad) })
             val b = a.grown(pad)
@@ -266,7 +270,6 @@ fun fragments(whole: Item, point: Pt, radius: Double): List<Item> {
     val pieces = mutableListOf<Piece>()
     var piece: Piece? = null
     var way = 0.0
-    val r = radius + t.ink.width / 2 * max(abs(t.sx), abs(t.sy))
     fun close() { piece?.let { if (it.points.size > 1) pieces += it }; piece = null }
     for (i in 1 until samples.size) {
         val (a, b) = samples[i - 1] to samples[i]
@@ -275,6 +278,7 @@ fun fragments(whole: Item, point: Pt, radius: Double): List<Item> {
         val (x, y) = p.x - point.x to p.y - point.y
         val l = dx * dx + dy * dy
         if (l < 1e-12) continue
+        val r = radius + t.ink.width / 2 * t.breadth(i) * max(abs(t.sx), abs(t.sy))
         val length = dist(a, b)
         val begin = way
         way += length
