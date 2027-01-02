@@ -102,7 +102,8 @@ struct FileHost: View {
   }
   private func note<C: View>(@ViewBuilder _ content: () -> C) -> some View {
     HStack(spacing: 10) { content() }.padding(.horizontal, 14).padding(.vertical, 8)
-      .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(.secondary.opacity(0.3))).padding(.top, 110)
+      .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(.secondary.opacity(0.3)))
+      .padding(.top, 156)  // Below the bar of a selection, in every design.
   }
   // The dialog also closes after a button did its work. Then the offer is gone already.
   private func later(_ o: FileOffer) { DispatchQueue.main.async { if desk.offers.first == o { desk.later(o) } } }
