@@ -311,6 +311,7 @@ fun AccountScreen(core: Core, bar: SnackbarHostState) {
     var busy by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf("") }
     var leaving by remember { mutableStateOf(false) }
+    var unreadable by remember { mutableStateOf<String?>(null) }
     var signedIn by remember { mutableStateOf(core.api.signedIn) }
     Scaffold(topBar = { Bar(core, "Konto") }, snackbarHost = { SnackbarHost(bar) }) { inside ->
         Column(Modifier.fillMaxSize().padding(inside).imePadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp)) {
@@ -341,8 +342,12 @@ fun AccountScreen(core: Core, bar: SnackbarHostState) {
     }
     if (leaving) Confirm("Abmelden?", "Die abgeglichenen Hefte verschwinden von diesem Gerät. Auf dem Server bleiben sie erhalten.", "Abmelden", { leaving = false }) {
         busy = true
-        core.sync.run(core.sync::signOut) { r -> busy = false; r.onSuccess { signedIn = false; trouble = "" }.onFailure { trouble = it.message ?: "Abmelden hat nicht geklappt." } }
+        core.sync.run(core.sync::signOut) { r -> busy = false; r.onSuccess { signedIn = false; trouble = "" }.onFailure { if (it is Unreadable) unreadable = it.message else trouble = it.message ?: "Abmelden hat nicht geklappt." } }
     }
+    unreadable?.let { text -> Confirm("Unlesbare Kursseite", text, "Trotzdem abmelden", { unreadable = null }) {
+        busy = true
+        core.sync.run({ core.courses.unreadable().forEach(core.courses::setAside); core.sync.signOut() }) { r -> busy = false; r.onSuccess { signedIn = false; trouble = "" }.onFailure { trouble = it.message ?: "Abmelden hat nicht geklappt." } }
+    } }
 }
 
 @Composable
