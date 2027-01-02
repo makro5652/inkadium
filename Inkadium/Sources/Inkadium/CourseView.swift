@@ -38,7 +38,7 @@ struct CopiesButton: View {
               }
             }
           }.frame(height: min(320, CGFloat(all.count) * 28 + 10))
-        }.padding().frame(width: 420)
+        }.padding().frame(width: 420).unscaled()
       }
     }
   }

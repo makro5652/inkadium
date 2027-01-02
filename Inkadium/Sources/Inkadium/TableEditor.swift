@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GridTools: View {
   @ObservedObject var s: GridSession
+  @Environment(\.barScale) private var scale
   func paint(_ key: WritableKeyPath<CellStyle, String>) -> Binding<String> {
     Binding(get: { s.current[keyPath: key] }, set: { c in s.modify { $0[keyPath: key] = c } })
   }
@@ -12,7 +13,7 @@ struct GridTools: View {
       let b = !s.current[keyPath: key]
       s.modify { $0[keyPath: key] = b }
     } label: {
-      Image(systemName: symbol).frame(width: 28, height: 28).background(
+      Image(systemName: symbol).frame(width: BarSize.target(28, scale), height: BarSize.target(28, scale)).background(
         s.current[keyPath: key] ? teal.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 4)
       ).overlay { if s.current[keyPath: key] { RoundedRectangle(cornerRadius: 4).strokeBorder(teal) } }
         .contentShape(Rectangle())
@@ -20,9 +21,9 @@ struct GridTools: View {
       .accessibilityAddTraits(s.current[keyPath: key] ? .isSelected : [])
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 6 * scale) {
       HStack {
-        Text("Tabelle").font(.title2.bold())
+        Text("Tabelle").font(.bar(.title2, scale, .bold))
         Text(s.columnName(s.column) + String(s.row + 1)).bold().foregroundStyle(teal)
         Picker("Tab am Ende", selection: $s.extend) {
           Text("Zeile").tag(false)
@@ -61,7 +62,7 @@ struct GridTools: View {
           ForEach(typefaces, id: \.self) { family in
             Button(family) { s.modify { $0.face = family } }
           }
-        }.frame(width: 132)
+        }.frame(width: 132 * scale)
         Stepper(
           "\(Int(s.current.size)) pt",
           value: Binding(get: { s.current.size }, set: { v in s.modify { $0.size = v } }),
@@ -70,7 +71,7 @@ struct GridTools: View {
         toggle("bold", "Fett", \.bold)
         toggle("italic", "Kursiv", \.italic)
         toggle("underline", "Unterstreichen", \.underline)
-        Divider().frame(height: 22)
+        Divider().frame(height: 22 * scale)
         ForEach(0..<3, id: \.self) { n in
           Button {
             s.modify { $0.align = n }
@@ -84,6 +85,6 @@ struct GridTools: View {
         PaletteButton(title: "Füllfarbe", hex: paint(\.bg), size: 22)
       }
 
-    }.padding(.vertical, 6).padding(.horizontal, 12).frame(minWidth: 720)
+    }.padding(.vertical, 6 * scale).padding(.horizontal, 12 * scale).frame(minWidth: 720 * scale)
   }
 }

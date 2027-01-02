@@ -12,6 +12,7 @@ struct FormatButton: View {
   let symbol: String, help: String
   var active = false
   let action: () -> Void
+  @Environment(\.barScale) private var scale
   init(_ symbol: String, _ help: String, _ active: Bool = false, _ action: @escaping () -> Void) {
     self.symbol = symbol
     self.help = help
@@ -20,7 +21,7 @@ struct FormatButton: View {
   }
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol).frame(width: target, height: target)
+      Image(systemName: symbol).frame(width: BarSize.target(target, scale), height: BarSize.target(target, scale))
         .background(active ? teal.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
     }.buttonStyle(.plain).help(help).accessibilityLabel(help).accessibilityAddTraits(active ? .isSelected : [])
@@ -33,6 +34,7 @@ struct SizeControl: View {
   @ObservedObject var session: WordSession
   @State private var text = ""
   @FocusState private var typing: Bool
+  @Environment(\.barScale) private var scale
   private var shown: String {
     session.mixedSize ? "" : session.size.formatted(.number.precision(.fractionLength(0...1)))
   }
@@ -45,7 +47,7 @@ struct SizeControl: View {
   var body: some View {
     HStack(spacing: 1) {
       TextField("–", text: $text).multilineTextAlignment(.center).textFieldStyle(.roundedBorder)
-        .frame(width: 46).focused($typing).onSubmit { apply() }
+        .frame(width: 46 * scale).focused($typing).onSubmit { apply() }
         .accessibilityLabel("Schriftgröße").accessibilityValue(session.mixedSize ? "gemischt" : shown)
         #if !os(macOS)
           .keyboardType(.decimalPad)
@@ -54,7 +56,7 @@ struct SizeControl: View {
       Menu {
         ForEach(TextRules.sizes, id: \.self) { v in Button("\(Int(v)) pt") { m.formatText { $0.resize(v) } } }
       } label: {
-        Image(systemName: "chevron.down").font(.caption2).frame(width: 16, height: target).contentShape(Rectangle())
+        Image(systemName: "chevron.down").font(.bar(.caption2, scale)).frame(width: 16 * scale, height: BarSize.target(target, scale)).contentShape(Rectangle())
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Schriftgrößen")
       FormatButton("textformat.size.smaller", "Schrift verkleinern (⇧⌘,)") { m.formatText { $0.larger(false) } }
       FormatButton("textformat.size.larger", "Schrift vergrößern (⇧⌘.)") { m.formatText { $0.larger(true) } }
@@ -80,6 +82,7 @@ struct MarkButtons: View {
 struct ColorButtons: View {
   let m: Board
   @ObservedObject var session: WordSession
+  @Environment(\.barScale) private var scale
   var body: some View {
     PaletteButton(
       title: session.mixedColor ? "Schriftfarbe (gemischt)" : "Schriftfarbe",
@@ -93,7 +96,7 @@ struct ColorButtons: View {
       }
       Button("Entfernen") { m.formatText { $0.property(.backgroundColor, nil) } }
     } label: {
-      Image(systemName: "highlighter").frame(width: target, height: target).contentShape(Rectangle())
+      Image(systemName: "highlighter").frame(width: BarSize.target(target, scale), height: BarSize.target(target, scale)).contentShape(Rectangle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Textmarker").accessibilityLabel("Textmarker")
   }
 }
@@ -129,7 +132,7 @@ struct LinkButton: View {
           Spacer()
           Button("Setzen") { apply(address) }.buttonStyle(.borderedProminent)
         }
-      }.padding(14)
+      }.padding(14).unscaled()
     }
   }
 }
@@ -138,6 +141,7 @@ struct LinkButton: View {
 struct MoreMenu: View {
   let m: Board
   @ObservedObject var session: WordSession
+  @Environment(\.barScale) private var scale
   var body: some View {
     Menu {
       Menu("Absatzstil") {
@@ -159,7 +163,7 @@ struct MoreMenu: View {
         Button("Block hier teilen") { m.splitText() }
       }
     } label: {
-      Image(systemName: "ellipsis.circle").frame(width: target, height: target).contentShape(Rectangle())
+      Image(systemName: "ellipsis.circle").frame(width: BarSize.target(target, scale), height: BarSize.target(target, scale)).contentShape(Rectangle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Weitere Formate").accessibilityLabel("Weitere Formate")
   }
 }
@@ -179,6 +183,7 @@ struct TextBar: View {
   let m: Board
   @ObservedObject var session: WordSession
   let narrow: Bool
+  @Environment(\.barScale) private var scale
   private var size: some View { HStack(spacing: 2) { SizeControl(m: m, session: session); MarkButtons(m: m, session: session) } }
   private var rest: some View {
     HStack(spacing: 2) {
@@ -201,9 +206,9 @@ struct TextBar: View {
       if narrow {
         VStack(spacing: 2) { size; rest }
       } else {
-        HStack(spacing: 2) { size; Divider().frame(height: 20); rest }
+        HStack(spacing: 2) { size; Divider().frame(height: 20 * scale); rest }
       }
-    }.padding(4).background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+    }.padding(4 * scale).background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
       .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.18)))
       .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
       .fixedSize()
@@ -218,6 +223,7 @@ struct TextBarLayer: View {
   let m: Board
   @ObservedObject var state: TextBarState
   @State private var size = CGSize.zero
+  @Environment(\.barScale) private var scale
   var body: some View {
     GeometryReader { g in
       if let anchor = state.anchor, let session = state.session {
@@ -232,7 +238,7 @@ struct TextBarLayer: View {
             let below = true
           #endif
           let p = TextBarState.place(anchor, size, in: area, below: below)
-          TextBar(m: m, session: session, narrow: g.size.width < (target > 30 ? 640 : 520))
+          TextBar(m: m, session: session, narrow: g.size.width < (target > 30 ? 640 : 520) * scale)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .opacity(size == .zero ? 0 : 1)
             .offset(x: p.x, y: p.y)

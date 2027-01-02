@@ -18,7 +18,7 @@ extension Desk {
         if compactSide && sidePinned && !narrow { side.frame(width: previews ? 270 : 222) }
         VStack(spacing: 0) {
           // The course bar is the one bar that may take room from the sheet.
-          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
+          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school).barSized(barScale) }
           compactCanvas
         }
         if !collapsedTools && toolEdge == "rechts" { compactTools(.vertical) }
@@ -92,7 +92,7 @@ extension Desk {
 
   var compactCanvas: some View {
     Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-      .overlay { TextBarLayer(m: m, state: m.textBar) }
+      .overlay { TextBarLayer(m: m, state: m.textBar).barSized(barScale) }
       .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : mac && toolEdge == "unten" ? target(44) + 14 : 0) }
       .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) {
         compactHUD.padding(.bottom, mac && toolEdge == "unten" ? target(44) + 14 : 0)
@@ -553,7 +553,7 @@ extension Desk {
     return ViewThatFits(in: .vertical) {
       inner
       ScrollView { inner }
-    }.presentationCompactAdaptation(.popover).environment(\.barScale, 1).environment(\.font, nil)
+    }.presentationCompactAdaptation(.popover).unscaled()
   }
   func row(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
@@ -844,13 +844,13 @@ extension Desk {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
           .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight).panel()
       } else if let grid = m.spreadsheet {
-        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }
-          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight + 5).panel()
+        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize().barSized(barScale) }
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: (editorHeight + 5) * min(barScale, 1)).panel()
       } else {
         if let item = m.annotated {
           HStack {
             mediaBar(item)
-          }.padding(.horizontal, 12).frame(height: 46).panel()
+          }.padding(.horizontal, 12 * barScale).frame(height: target(46)).barSized(barScale).panel()
         }
         if !m.selection.isEmpty && m.tool == .select { selectionBar.panel() }
         if showsPenBar { penBarView.panel().arrangeable(self, .pen).modifier(FadeWhileInking(state: m.inking)) }

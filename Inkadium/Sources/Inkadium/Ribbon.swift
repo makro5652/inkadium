@@ -24,8 +24,8 @@ extension Desk {
         ScrollView(.horizontal, showsIndicators: false) { WordTools(session: word).fixedSize() }
           .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight)
       } else if let grid = m.spreadsheet {
-        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize() }
-          .fixedSize(horizontal: false, vertical: true).frame(minHeight: editorHeight + 5)
+        ScrollView(.horizontal, showsIndicators: false) { GridTools(s: grid).fixedSize().barSized(barScale) }
+          .fixedSize(horizontal: false, vertical: true).frame(minHeight: (editorHeight + 5) * min(barScale, 1))
       } else {
         if m.studio && m.ribbon == "Zeichnen" {
           studioToolbar
@@ -49,7 +49,7 @@ extension Desk {
           HStack {
             mediaBar(item)
             Spacer()
-          }.padding(.horizontal, 12).frame(height: 46)
+          }.padding(.horizontal, 12 * barScale).frame(height: target(46)).barSized(barScale)
         }
         if !m.selection.isEmpty && m.tool == .select {
           selectionBar
@@ -293,8 +293,8 @@ extension Desk {
   }
   var objectBar: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 10) {
-        Text("\(m.selection.count) ausgewählt").font(.callout.bold())
+      HStack(spacing: 10 * barScale) {
+        Text("\(m.selection.count) ausgewählt").font(.bar(.callout, barScale, .bold))
         icon("scope", "Auswahl einpassen · ⌘2") { m.focusSelection() }
         if !m.handwriting.isEmpty {
           Button(m.scanning ? "Erkenne …" : "In Text umwandeln") { m.transcribe() }
@@ -413,10 +413,10 @@ extension Desk {
           }
         }
         icon("trash", "Löschen") { m.delete() }.foregroundStyle(.red)
-        Text("Ecke · Größe   Seite · Strecken   Kreis · Drehen").font(.caption).foregroundStyle(
+        Text("Ecke · Größe   Seite · Strecken   Kreis · Drehen").font(.bar(.caption1, barScale)).foregroundStyle(
           .secondary)
-      }.fixedSize().padding(.horizontal, 14).frame(height: 46)
-    }.frame(height: 46)
+      }.fixedSize().padding(.horizontal, 14 * barScale).frame(height: target(46))
+    }.frame(height: target(46)).barSized(barScale)
   }
   // For new tape, and for the chosen one.
   var tapeColor: some View {
@@ -433,16 +433,15 @@ extension Desk {
         }))
   }
   var tapeBar: some View {
-    HStack(spacing: 12) {
+    oneLine {
       Button("Alle aufdecken") { m.peel(true) }.disabled(m.tapes.isEmpty)
       Button("Alle zudecken") { m.peel(false) }.disabled(m.tapes.isEmpty)
       tapeColor
-      Text("Ziehen klebt ab, Antippen deckt auf und wieder zu").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-      Spacer()
-    }.padding(.horizontal, 15).frame(height: 46)
+      Text("Ziehen klebt ab, Antippen deckt auf und wieder zu").font(.bar(.caption1, barScale)).foregroundStyle(.secondary).lineLimit(1)
+    }
   }
   var eraserBar: some View {
-    HStack {
+    oneLine {
       Picker("Radieren", selection: $m.eraseMode) {
         ForEach(["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"], id: \.self) { s in
           Text(s).tag(s)
@@ -464,7 +463,11 @@ extension Desk {
           }
         }.fixedSize()
       }
-      Spacer()
-    }.padding(.horizontal, 15).frame(height: 46)
+    }
+  }
+  private func oneLine<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 12 * barScale, content: content).fixedSize().padding(.horizontal, 15 * barScale).frame(height: target(46))
+    }.frame(height: target(46)).barSized(barScale)
   }
 }

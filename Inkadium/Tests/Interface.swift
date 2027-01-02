@@ -248,6 +248,32 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     try await picture("Schuelersuche", CGSize(width: 720, height: 520), false, PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding())
   }
   // "Leisten anpassen": the window itself, arranged bars in every design, and enlarged windows.
+  // The picture of the window server. Only it shows glass as the screen does.
+  @MainActor static func onScreen(_ w: NSWindow, _ file: URL) -> NSBitmapImageRep? {
+    try? FileManager.default.removeItem(at: file)
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    p.arguments = ["-x", "-o", "-l\(w.windowNumber)", file.path]
+    guard (try? p.run()) != nil else { return nil }
+    p.waitUntilExit()
+    return (try? Data(contentsOf: file)).flatMap { NSBitmapImageRep(data: $0) }
+  }
+
+  // Share of the points that differ clearly.
+  static func differing(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Double {
+    guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh else { return 1 }
+    var all = 0, other = 0
+    for y in stride(from: 0, to: a.pixelsHigh, by: 2) {
+      for x in stride(from: 0, to: a.pixelsWide, by: 2) {
+        all += 1
+        if let c = a.colorAt(x: x, y: y), let d = b.colorAt(x: x, y: y), abs(c.brightnessComponent - d.brightnessComponent) > 0.25 {
+          other += 1
+        }
+      }
+    }
+    return Double(other) / Double(all)
+  }
+
   @MainActor static func barWindows(_ out: URL) async throws {
     let m = Board(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     m.page = Sheet(name: "Leisten", paper: .portrait, grid: .dots)
@@ -331,13 +357,71 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
           try await Task.sleep(nanoseconds: 300_000_000)
           host.displayIfNeeded()
           precondition(host.bounds.width <= width + 0.5, "\(design) \(percent) % zu breit: \(host.bounds.width)")
-          let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-          host.cacheDisplay(in: host.bounds, to: rep)
-          try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Groesse-\(design)-\(Int(percent))-\(Int(width)).png"))
+          let file = out.appendingPathComponent("Groesse-\(design)-\(Int(percent))-\(Int(width)).png")
+          w.orderFrontRegardless()
+          try await Task.sleep(nanoseconds: 500_000_000)
+          if let light = onScreen(w, file) {
+            // "Hell" must look the same on a dark system.
+            if !dark {
+              NSApp.appearance = NSAppearance(named: .darkAqua)
+              try await Task.sleep(nanoseconds: 700_000_000)
+              let other = out.appendingPathComponent("Groesse-Systemdunkel-\(design)-\(Int(percent))-\(Int(width)).png")
+              let shade = onScreen(w, other)
+              NSApp.appearance = nil
+              precondition(shade.map { differing(light, $0) < 0.005 } == true, "\(design) \(percent) % sieht bei dunklem System anders aus")
+              try? FileManager.default.removeItem(at: other)
+            }
+          } else {
+            // Without the right to record the screen. Glass shows some symbols white in this picture.
+            print("Leisten: keine Fensteraufnahme für " + file.lastPathComponent)
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])!.write(to: file)
+          }
+          w.orderOut(nil)
           w.contentView = nil
         }
       }
     }
+    // The bars that come with a tool or a selection.
+    let text = Item(kind: .text, box: CGRect(x: 60, y: 160, width: 220, height: 40), ink: Ink(color: "253853", width: 18), value: "Aufgabe 1")
+    m.page.items = [text]
+    for design in ["Kompakt", "Revu"] {
+      defaults.set(design, forKey: "NWDesign")
+      let dark = design == "Revu"
+      for (state, tool) in [("Auswahl", Tool.select), ("Radierer", .erase), ("Klebeband", .tape), ("Tabelle", .select)] {
+        // Only Revu has bars for eraser and tape, the others keep them in popovers.
+        if design == "Kompakt" && (tool == .erase || tool == .tape) { continue }
+        for percent in [60.0, 100, 140] {
+          defaults.set(percent, forKey: BarSize.key)
+          m.tool = tool
+          m.selection = state == "Auswahl" ? [text.id] : []
+          let host = NSHostingView(rootView: Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light))
+          let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
+          w.isReleasedWhenClosed = false
+          w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+          w.contentView = host
+          try await Task.sleep(nanoseconds: 900_000_000)
+          m.fit()
+          m.tool = tool  // The window may take up another tool when it opens.
+          if state == "Tabelle" { m.table() }
+          try await Task.sleep(nanoseconds: 600_000_000)
+          host.displayIfNeeded()
+          precondition(host.bounds.width <= 960.5, "\(design) \(state) \(percent) % zu breit: \(host.bounds.width)")
+          let file = out.appendingPathComponent("Groesse-Kontext-\(design)-\(state)-\(Int(percent)).png")
+          w.orderFrontRegardless()
+          try await Task.sleep(nanoseconds: 500_000_000)
+          if onScreen(w, file) == nil { print("Leisten: keine Fensteraufnahme für " + file.lastPathComponent) }
+          w.orderOut(nil)
+          w.contentView = nil
+          m.spreadsheet = nil
+          m.page.items = [text]
+        }
+      }
+    }
+    m.page.items = []
+    m.selection = []
+    m.tool = .pen
     defaults.set(0.0, forKey: BarSize.key)
     defaults.set("Kompakt", forKey: "NWDesign")
     try await picture("Groesse-Regler", CGSize(width: 340, height: 100), false, BarSizeSlider(old: 56).padding(8))
