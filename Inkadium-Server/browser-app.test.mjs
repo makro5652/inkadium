@@ -267,7 +267,11 @@ trailer<</Root 1 0 R>>
   await p.press("Als eine Seite · 2 Blätter", "dialog");
   await p.js("window.imported");
   await saved();
-  const plan = (await load(list)).find((e) => e.body.page.name === "Plan").body;
+  let plan;
+  for (let i = 0; i < 100 && !plan; i++) {
+    plan = (await load(list)).find((e) => e.body.page.name === "Plan")?.body;
+    if (!plan) await new Promise((ok) => setTimeout(ok, 50));
+  }
   assert.deepEqual([plan.v, plan.page.paper, plan.page.sheets], [3, "A4 Quer", 2]);
   assert.deepEqual(plan.page.items.map((t) => [t.index, t.locked]), [[1, true], [2, true]]);
   assert.ok(plan.page.items[1].box[0][1] >= 595);

@@ -48,6 +48,45 @@ test("Abgleich · Blattzahl hat Vorrang vor Unterseite", () => {
   entries.delete("test");
 });
 
+test("Abgleich · Verborgenes bleibt verborgen, Umbenennen gegen Ändern gibt eine Kopie", () => {
+  const off = (...x) => combine(...x.map((off) => ({ v: 1, page: { id: "s", items: [], off } })), "page").body.page.off ?? [];
+  assert.deepEqual([off([], ["A"], ["B"]), off(["A", "B"], ["B"], ["A"]), off(undefined, ["A"], ["B"])], [["B", "A"], [], ["B", "A"]]);
+  const page = (style, off = []) => ({ v: 4, page: { id: "s", items: [{ id: "1", layer: style.name }], off, layers: [style] } });
+  const clash = (...x) => combine(...x, "page").clash, a = page({ name: "A" }), c = page({ name: "C" });
+  assert.deepEqual([clash(a, c, page({ name: "A", opacity: 0 })), clash(a, page({ name: "A" }, ["A"]), c), clash(a, c, a)], [true, true, false]);
+});
+
+test("Rückmeldung · zwei Fassungen und zwei Fenster", async () => {
+  const keep = globalThis.localStorage, data = {};
+  globalThis.localStorage = Object.assign(Object.create({
+    getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; globalThis.localStorage[k] = v; },
+    removeItem: (k) => { delete data[k]; delete globalThis.localStorage[k]; },
+  }));
+  try {
+    const { feedbackDraft, sendDrafts, unsent } = await import("./public/app/course-tools.js");
+    const key = "inkadium:feedback:u:1", put = (text, rev) => localStorage.setItem(key, JSON.stringify({ text, points: "", rev }));
+    const open = (rev, send) => {
+      const text = { value: "" }, p = {};
+      return { text, draft: feedbackDraft({ user: "u", job: { id: "1" }, draft: { text: "Server", points: null, rev }, legacy: "x", text, status: {}, clash: { querySelector: () => p }, send, fetch: async () => null }) };
+    };
+    // Left without choosing: the old number stays, so the server refuses it.
+    put("Meine", 1);
+    const first = open(2, async () => assert.fail("nicht senden"));
+    assert.ok(first.draft.conflict());
+    let sent;
+    await sendDrafts("u", null, async (d) => { sent = d.rev; throw Object.assign(Error(), { status: 409 }); });
+    assert.deepEqual([sent, unsent("u", "1")], [1, true]);
+    first.draft.choose(false);
+    first.draft.clear();
+    // Another window writes while this one sends.
+    const second = open(2, async () => { put("Fenster B", 2); return { rev: 3, updated: 1 }; });
+    second.text.value = "Fenster A";
+    second.text.oninput();
+    assert.ok(await second.draft.flush());
+    assert.equal(JSON.parse(data[key]).text, "Fenster B");
+  } finally { globalThis.localStorage = keep; }
+});
+
 test("Abgleich · Ebenen: Reihenfolge, Stile von beiden Seiten, neuere Fassungen", async () => {
   const t = (id, layer) => ({ id, ...(layer ? { layer } : {}) }), ids = (b) => b.page.items.map((x) => x.id).join("");
   const page = (items, layers) => ({ v: layers ? 4 : 1, page: { id: "s", items, ...(layers ? { layers } : {}) } });

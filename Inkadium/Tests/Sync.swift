@@ -744,6 +744,22 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     check(try layers(two, #"[{"name":"B"}]"#, #"[{"name":"A"},{"name":"B"},{"name":"C"}]"#) == #"[{"name":"B"},{"name":"C"}]"#, "Hier gelöscht, dort ergänzt")
     check(try layers(two, #"[{"name":"B"}]"#, #"[{"name":"A","neu":1},{"name":"B"}]"#) == #"[{"name":"B"},{"name":"A","neu":1}]"#, "Gelöscht, aber dort geändert: bleibt")
     check(try layers(nil, #"[{"name":"A","neu":1}]"#, #"[{"name":"A","opacity":0.5}]"#) == #"[{"name":"A","neu":1,"opacity":0.5}]"#, "Ohne Ausgangsstand")
+    // Hidden here and there: both stay hidden, in any order. The same cases in handbook.test.mjs and CoreTest.kt.
+    func off(_ b: String, _ m: String, _ t: String) throws -> [String] {
+      func page(_ l: String) -> Data { Data(#"{"v":1,"page":{"items":[],"off":\#(l)}}"#.utf8) }
+      let d = try SyncScan.merge(page(b), page(m), page(t), kind: "page").0
+      return ((try JSONSerialization.jsonObject(with: d) as! JSON)["page"] as! JSON)["off"] as? [String] ?? []
+    }
+    check(try off("[]", #"["A"]"#, #"["B"]"#) == ["B", "A"], "Beide Ebenen bleiben verborgen")
+    check(try off(#"["A","B"]"#, #"["B"]"#, #"["A"]"#) == [], "Beide wieder sichtbar")
+    // Renamed here, made invisible there: a copy instead of silently showing it.
+    func torn(_ l: String, _ name: String, _ off: String = "[]") -> Data {
+      Data(#"{"v":4,"page":{"items":[{"id":"1","layer":"\#(name)"}],"off":\#(off),"layers":[\#(l)]}}"#.utf8)
+    }
+    let (start, renamed) = (torn(#"{"name":"A"}"#, "A"), torn(#"{"name":"C"}"#, "C"))
+    check(try SyncScan.merge(start, renamed, torn(#"{"name":"A","opacity":0}"#, "A"), kind: "page").1, "Umbenannt und durchsichtig")
+    check(try SyncScan.merge(start, torn(#"{"name":"A"}"#, "A", #"["A"]"#), renamed, kind: "page").1, "Ausgeblendet und umbenannt")
+    check(try !SyncScan.merge(start, renamed, start, kind: "page").1, "Nur umbenannt")
     print("Abgleich in Ordnung")
   }
 }

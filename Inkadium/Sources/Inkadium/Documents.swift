@@ -255,7 +255,7 @@ enum TableFile {
         out[cell.0, default: [:]][cell.1] = value
       }
       try w.run(zip.read(paths[index]))
-      guard let last = out.keys.max() else { return [] }
+      guard let last = out.keys.max() else { return more ? [[]] : [] }
       let width = (out.values.compactMap { $0.keys.max() }.max() ?? 0) + 1
       var rows = (0...last).map { r in (0..<width).map { out[r]?[$0] ?? "" } }
       if more && rows.count <= TableFile.rows { rows.append([]) }

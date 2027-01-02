@@ -212,6 +212,25 @@ final class SyncScan {
         func table(_ d: [String: NSObject]?) -> [NSObject: [String: NSObject]] {
           Dictionary(list(d).compactMap { i in i["id"].map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
         }
+        // Hidden in one place stays hidden, whatever the other place hid or showed besides.
+        func off(_ d: [String: NSObject]?) -> [String] { d?["off"] as? [String] ?? [] }
+        let (bo, mo, to) = (off(bi), off(mi), off(ti))
+        if mi["off"] != bi?["off"], ti["off"] != bi?["off"] {
+          let names = to.filter { !bo.contains($0) || mo.contains($0) } + mo.filter { !bo.contains($0) && !to.contains($0) }
+          inner["off"] = names.isEmpty ? nil : names as NSArray
+        }
+        // A layer with objects was renamed or deleted in one place and changed in the other: nobody can tell where that belongs.
+        func on(_ d: [String: NSObject]?) -> Set<String> { Set(list(d).map { $0["layer"] as? String ?? "Notizen" }) }
+        func style(_ d: [String: NSObject]?, _ n: String) -> [String: NSObject]? {
+          (d?["layers"] as? [[String: NSObject]])?.first { $0["name"] as? String == n }
+        }
+        let (mn, tn) = (on(mi), on(ti))
+        clash = on(bi).contains { n in
+          let own = mn.contains(n) || style(mi, n) != nil
+          if own == (tn.contains(n) || style(ti, n) != nil) { return false }
+          let kept = own ? mi : ti
+          return style(kept, n) != style(bi, n) || off(kept).contains(n) != bo.contains(n)
+        }
         let (bt, mt, tt) = (table(bi), table(mi), table(ti))
         var items = [[String: NSObject]]()
         for theirs in list(ti) {

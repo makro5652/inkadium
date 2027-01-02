@@ -137,6 +137,16 @@ class CoreTest {
         val s = combine(old, page("ab", layers("B", "A", "Alt")), page("ab", layers("""{"name":"A","opacity":0.5}""", "B", "Neu")), "page").body
         assertTrue(same(layers("""{"name":"A","opacity":0.5}""", "B", "Neu"), got(s)))
     }
+    @Test fun hiddenStaysHiddenOnTwoDevices() {
+        fun page(off: String, style: String = """{"name":"A"}""", on: String = "A") = JSONObject("""{"v":4,"page":{"items":[{"id":"1","layer":"$on"}],"off":$off,"layers":[$style]}}""")
+        fun off(b: String, m: String, t: String) = combine(page(b), page(m), page(t), "page").body.getJSONObject("page").optJSONArray("off")?.strings().orEmpty()
+        assertEquals(listOf("B", "A"), off("[]", """["A"]""", """["B"]"""))
+        assertEquals(emptyList<String>(), off("""["A","B"]""", """["B"]""", """["A"]"""))
+        val c = page("[]", """{"name":"C"}""", "C")
+        assertTrue(combine(page("[]"), c, page("[]", """{"name":"A","opacity":0}"""), "page").clash)
+        assertTrue(combine(page("[]"), page("""["A"]"""), c, "page").clash)
+        assertFalse(combine(page("[]"), c, page("[]"), "page").clash)
+    }
     @Test fun lockedLayersStayAsTheyAre() {
         val core = Core(app, Plain)
         val b = core.store.addBook("Ebenen")

@@ -118,7 +118,9 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
     }
     if (text.value !== sent.text || (score?.value ?? "") !== sent.points) { store(); return once(); }
     open = unstored = false;
-    drop();
+    // Another window may have written on meanwhile. Its version stays and asks later.
+    const kept = local(key);
+    if (kept?.text === sent.text && kept.points === sent.points) drop();
     rest();
     return true;
   }
@@ -138,10 +140,12 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
     open = true;
     text.value = mine.text;
     if (score) score.value = mine.points;
+    // Until somebody chose, the old number keeps the server from taking this version.
+    rev = mine.rev;
     store();
     if (old !== null && !unstored) localStorage.removeItem(legacy);
     if (mine.rev === draft.rev) timer = setTimeout(flush, 300);
-    else if (mine.text === draft.text && points(mine.points) === draft.points) { open = false; drop(); rest(); }
+    else if (mine.text === draft.text && points(mine.points) === draft.points) { rev = draft.rev; open = false; drop(); rest(); }
     else collide(draft);
   } else rest();
   text.oninput = input;
@@ -164,6 +168,7 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
   };
 }
 // Drafts of other pages that were written without a connection. A newer one on the server stays, the page asks then.
+export const unsent = (user, id) => !!local(prefix(user) + id);
 export async function sendDrafts(user, except, send) {
   let keys = [];
   try { keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix(user))); } catch {}

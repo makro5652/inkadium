@@ -380,6 +380,8 @@ final class Canvas: NSView {
           paint.draw(item)
         }
       }
+      // The stroke ends up below the tape, so it is never seen above it.
+      for tape in m.coveringTapes where s.visible(tape) && !(forClass && tape.hidden) { paint.tape(tape) }
     }
     if !forClass, shift, snapped == nil {
       var angle: CGFloat?

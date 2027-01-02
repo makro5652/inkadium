@@ -1,6 +1,6 @@
 import { majorityLandscape } from "./app/format.js";
 import { courseDrawing } from "./app/course-drawing.js";
-import { recipients, hasFeedback, clearFeedback, feedbackDraft, sendDrafts, points, number } from "./app/course-tools.js";
+import { recipients, hasFeedback, clearFeedback, feedbackDraft, sendDrafts, unsent, points, number } from "./app/course-tools.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -601,17 +601,18 @@ function tasks() {
     if (n.kind !== "page" || !n.source || !rank.has(n.owner)) continue;
     if (!found.has(n.source)) found.set(n.source, new Map());
     const copies = found.get(n.source);
-    // After a new version was distributed, the submitted copy counts.
-    if (copies.get(n.owner)?.state !== "submitted" || n.state === "submitted") copies.set(n.owner, n);
+    // After a new version was distributed, the submitted copy counts, and every one of them waits for an answer.
+    const before = copies.get(n.owner) ?? [], waits = before[0]?.state === "submitted";
+    if (!waits || n.state === "submitted") copies.set(n.owner, waits ? [...before, n] : [n]);
   }
   return [...found].map(([source, copies]) => {
-    const list = [...copies.values()].sort((a, b) => rank.get(a.owner) - rank.get(b.owner));
+    const list = [...copies.values()].flat().sort((a, b) => rank.get(a.owner) - rank.get(b.owner));
     const dues = [...new Set(list.map((n) => n.due ?? null))];
-    const count = (f) => list.filter(f).length;
-    const pending = count((n) => n.state === "submitted");
+    const count = (f) => new Set(list.filter(f).map((n) => n.owner)).size;
+    const pending = list.filter((n) => n.state === "submitted").length;
     const last = Math.max(0, ...dues);
     return {
-      source, list, dues, pending,
+      source, list, dues, pending, people: copies.size,
       title: node(source)?.title ?? list[0].title,
       due: Math.min(...dues.filter(Boolean), Infinity),
       handed: count((n) => !unfinished(n)),
@@ -638,6 +639,8 @@ async function bulk(source, state) {
   if (!ids.length) throw Error("Zuerst Personen auswählen.");
   // What this browser still holds belongs to it.
   await sendDrafts(user.id, null, (d) => api("draftFeedback", d));
+  const stuck = ids.filter((id) => unsent(user.id, id)).map(node).filter(Boolean);
+  if (stuck.length) throw Error("Zuerst den Entwurf öffnen und klären: " + stuck.map((n) => person(n.owner)).join(", "));
   await load();
   const chosen = ids.map(node).filter(Boolean), ready = chosen.filter(returnable), rest = chosen.filter((n) => !returnable(n));
   const names = (list) => esc(list.map((n) => person(n.owner)).join(", "));
@@ -671,7 +674,7 @@ async function changeMaximum(n) {
 function taskHTML(t) {
   const due = t.dues.length > 1 ? "Verschiedene Fristen" : t.dues[0] ? "Frist " + when(t.dues[0]) : "Ohne Frist";
   const open = openTasks.has(t.source);
-  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.list.length} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}${btn("Punkte …", "maximum", t.list[0].id)}</div>
+  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.people} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}${btn("Punkte …", "maximum", t.list[0].id)}</div>
     <details data-key="task:${t.source}" data-task="${t.source}" ${open ? "open" : ""}><summary>Namen<span class="sr"> zu ${esc(t.title)}</span></summary><div>${open ? nameRows(t) : ""}</div></details></div>`;
 }
 // Name lists are only built when somebody opens them.

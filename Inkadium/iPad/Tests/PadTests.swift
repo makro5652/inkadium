@@ -105,6 +105,19 @@ import XCTest
     XCTAssertNil(m.projector)
     XCTAssertNil(external.contentView)
   }
+  // Needs a simulator or iPad with a second display. Otherwise the whole iPad would be mirrored.
+  func testExternalDisplayIsOurs() async throws {
+    for _ in 0..<50 where ClassDisplay.connected == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+    try XCTSkipIf(ClassDisplay.connected == nil, "Kein externer Bildschirm")
+    let w = try XCTUnwrap(ClassDisplay.connected?.window)
+    XCTAssertFalse(w.screen === UIScreen.main)
+    XCTAssertFalse(w.contentView is Audience, "Nichts vor dem Start")
+    m.present()
+    XCTAssertTrue(m.projector === w && w.contentView is Audience)
+    m.stopPresenting()
+    XCTAssertFalse(w.contentView is Audience)
+    XCTAssertEqual(UIApplication.shared.connectedScenes.filter { $0.session.role == .windowApplication }.count, 1)
+  }
   func testTapeOnTiles() async throws {
     m.chooseTool(.tape)
     drag(CGPoint(x: 50, y: 60), CGPoint(x: 360, y: 160))

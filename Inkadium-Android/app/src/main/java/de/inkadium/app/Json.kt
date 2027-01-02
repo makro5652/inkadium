@@ -81,6 +81,23 @@ private fun joined(b: List<JSONObject>, m: List<JSONObject>, t: List<JSONObject>
     }
 }
 
+/** Hidden in one place stays hidden, whatever the other place hid or showed besides. */
+private fun hidden(b: List<String>, m: List<String>, t: List<String>) = t.filter { it !in b || it in m } + m.filter { it !in b && it !in t }
+
+/** A layer with objects was renamed or deleted in one place and changed in the other: nobody can tell where that belongs. */
+private fun torn(b: JSONObject?, m: JSONObject, t: JSONObject): Boolean {
+    fun on(p: JSONObject?) = p?.optJSONArray("items")?.objects().orEmpty().map { it.text("layer") ?: "Notizen" }.toSet()
+    fun style(p: JSONObject?, n: String) = p?.optJSONArray("layers")?.objects().orEmpty().firstOrNull { it.optString("name") == n }
+    fun off(p: JSONObject?, n: String) = n in p?.optJSONArray("off")?.strings().orEmpty()
+    val (mine, theirs) = on(m) to on(t)
+    return on(b).any { n ->
+        val own = n in mine || style(m, n) != null
+        if (own == (n in theirs || style(t, n) != null)) return@any false
+        val kept = if (own) m else t
+        !same(style(kept, n), style(b, n)) || off(kept, n) != off(b, n)
+    }
+}
+
 class Combined(val body: JSONObject, val clash: Boolean)
 
 /** Two versions of one entry with a common origin, by the same rules as SyncScan.merge of the Mac app. */
@@ -123,7 +140,12 @@ fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: Strin
         inner.put("items", array(items))
         val (bl, ml, tl) = Triple(b?.optJSONArray("layers"), m.optJSONArray("layers"), t.optJSONArray("layers"))
         if (ml != null && tl != null && !same(ml, bl) && !same(tl, bl)) inner.put("layers", array(joined(bl?.objects().orEmpty(), ml.objects(), tl.objects())))
-        return Combined(body.put("page", inner).pageVersion(), clash)
+        val (bo, mo, to) = Triple(b?.optJSONArray("off"), m.optJSONArray("off"), t.optJSONArray("off"))
+        if (!same(mo, bo) && !same(to, bo)) {
+            val off = hidden(bo?.strings().orEmpty(), mo?.strings().orEmpty(), to?.strings().orEmpty())
+            if (off.isEmpty()) inner.remove("off") else inner.put("off", array(off))
+        }
+        return Combined(body.put("page", inner).pageVersion(), clash || torn(b, m, t))
     }
     return Combined(body.with { put(kind, inner) }, clash)
 }

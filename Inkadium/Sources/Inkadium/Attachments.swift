@@ -100,6 +100,7 @@ struct FileOffer: Identifiable, Equatable {
     case gone = "Der Anhang liegt nicht mehr auf seiner Seite."
     case changed = "Der Anhang wurde inzwischen an anderer Stelle geändert."
     case locked = "Die Seite oder der Anhang ist schreibgeschützt."
+    case failed = "Die Änderung konnte nicht übernommen werden."
   }
   var id: UUID, name: String, reason: Reason
 }
@@ -217,8 +218,12 @@ final class FileDesk: ObservableObject {
   }
   private func take(_ c: WorkingCopy, _ stamp: Attachment.Stamp) {
     guard let m else { return }
+    guard stamp.size <= Attachment.limit else {
+      handled[c.id] = stamp
+      m.error = "„\(c.name)“ ist zu groß und wurde nicht übernommen."
+      return
+    }
     do {
-      guard stamp.size <= Attachment.limit else { throw SchoolError("„\(c.name)“ ist zu groß und wurde nicht übernommen.") }
       guard let (asset, hash) = try store(c, stamp) else { return }
       handled[c.id] = stamp
       let new = m.assets.appendingPathComponent(asset)
@@ -227,9 +232,9 @@ final class FileDesk: ObservableObject {
         try FileManager.default.removeItem(at: new)
         return offer(c, reason)
       }
-      adopt(c, asset, hash)
+      try adopt(c, asset, hash)
     } catch {
-      handled[c.id] = stamp
+      offer(c, .failed)  // Asks instead of trying again every second.
       m.error = error.localizedDescription
     }
   }
@@ -258,15 +263,21 @@ final class FileDesk: ObservableObject {
     if s.fixed(t) || s.courseFixed(t) { return .locked }
     return c.assets.contains(t.asset) ? nil : .changed
   }
-  private func adopt(_ old: WorkingCopy, _ asset: String, _ hash: String) {
+  private func adopt(_ old: WorkingCopy, _ asset: String, _ hash: String) throws {
     guard let m, let (i, j) = place(old) else { return }
     var c = old
+    let before = m.lib.pages[i].items[j].asset
     m.checkpoint()
     m.lib.pages[i].items[j].asset = asset
     m.changed()
     // First the page, then the note: after a crash in between the copy still counts as changed.
     m.save(whole: false)
-    guard m.status == "Gesichert" else { return }
+    guard m.status == "Gesichert" else {
+      m.lib.pages[i].items[j].asset = before
+      m.past.removeLast()
+      m.changed()
+      throw SchoolError("„\(c.name)“ wurde nicht übernommen. Die geänderte Datei ist noch da.")
+    }
     (c.hash, c.item) = (hash, m.lib.pages[i].items[j])
     c.assets.append(asset)
     do { try keep(c) } catch { m.error = error.localizedDescription }

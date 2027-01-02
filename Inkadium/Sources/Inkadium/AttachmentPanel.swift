@@ -85,7 +85,7 @@ struct FileHost: View {
           set: { if !$0, let o = desk.offers.first { later(o) } }),
         titleVisibility: .visible, presenting: desk.offers.first
       ) { o in
-        if o.reason == .restart { Button("Änderungen übernehmen") { desk.accept(o) } }
+        if o.reason == .restart || o.reason == .failed { Button("Änderungen übernehmen") { desk.accept(o) } }
         Button("Als Kopie auf dieser Seite einfügen") { desk.insertCopy(o) }
         Button("Sichern …") { desk.export(o) }
         Button("Änderungen verwerfen", role: .destructive) { desk.discard(o) }

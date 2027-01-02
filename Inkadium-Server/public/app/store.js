@@ -554,6 +554,20 @@ function joined(b = [], m, t) {
     return old && same(old, own ?? other) ? [] : [own ?? other];
   });
 }
+// Hidden in one place stays hidden, whatever the other place hid or showed besides.
+function hidden(b = [], m = [], t = []) {
+  return [...t.filter((x) => !b.includes(x) || m.includes(x)), ...m.filter((x) => !b.includes(x) && !t.includes(x))];
+}
+// A layer with objects was renamed or deleted in one place and changed in the other: nobody can tell where that belongs.
+function torn(b, m, t) {
+  const on = (x) => x.layer ?? "Notizen", style = (p, n) => (p.layers ?? []).find((l) => l.name === n);
+  const has = (p, n) => !!style(p, n) || p.items.some((x) => on(x) === n), off = (p, n) => (p.off ?? []).includes(n);
+  return [...new Set((b?.items ?? []).map(on))].some((n) => {
+    if (has(m, n) === has(t, n)) return false;
+    const kept = has(m, n) ? m : t;
+    return !same(style(kept, n), style(b, n)) || off(kept, n) !== off(b, n);
+  });
+}
 // Two versions of one entry with a common origin, like SyncScan.merge of the app.
 export function combine(base, mine, theirs, kind) {
   if (kind === "order") {
@@ -570,6 +584,11 @@ export function combine(base, mine, theirs, kind) {
   let clash = false;
   if (kind === "page") {
     if (m.layers && t.layers && !same(m.layers, b?.layers) && !same(t.layers, b?.layers)) inner.layers = joined(b?.layers ?? undefined, m.layers, t.layers);
+    if (!same(m.off, b?.off) && !same(t.off, b?.off)) {
+      inner.off = hidden(b?.off ?? undefined, m.off ?? undefined, t.off ?? undefined);
+      if (!inner.off.length) delete inner.off;
+    }
+    clash = torn(b, m, t);
     const table = (p) => new Map((p?.items ?? []).map((x) => [x.id, x]));
     const [bt, mt, tt] = [table(b), table(m), table(t)];
     inner.items = [];

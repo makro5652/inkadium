@@ -34,8 +34,13 @@ enum Exporter {
     let covers = s.items.filter { $0.isTape && !$0.hidden }.map(\.bounds)
     return s.items.filter { t in
       (t.isTape || !covers.contains { $0.intersects(t.bounds) }) &&
-      s.visible(t) && !t.hidden && t.kind != .frame && t.asset != Board.linkMark && areas.contains { $0.intersects(t.bounds) }
+      s.visible(t) && s.style(t.layerName)?.opacity != 0 && !t.hidden && t.kind != .frame && t.asset != Board.linkMark && areas.contains { $0.intersects(t.bounds) }
     }
+  }
+  // False if a frame or the layer below cuts something off. The words alone would give it away.
+  private static func whole(_ s: Sheet, _ t: Item) -> Bool {
+    s.base(of: t.layerName) == nil && (!s.items.contains { s.visible($0) && $0.kind == .frame && !$0.hidden }
+      || Board.printRects(s).contains { $0.insetBy(dx: -1, dy: -1).contains(t.bounds) })
   }
   private static func overlap(_ a: CGRect, _ b: CGRect) -> Double {
     let r = a.intersection(b)
@@ -49,7 +54,7 @@ enum Exporter {
     for t in all where t.kind == .text { if let g = t.group, let c = all.first(where: { $0.group == g && $0.kind == .rect && $0.fill != nil }) { shades[g] = c.fill } }
     func drawn(_ t: Item) -> Bool {
       ![.text, .table, .link, .audio, .file].contains(t.kind) || t.formula == true
-        || [.text, .table].contains(t.kind) && backs.contains { overlap(t.bounds, $0) > 0.5 }
+        || [.text, .table].contains(t.kind) && (!whole(s, t) || backs.contains { overlap(t.bounds, $0) > 0.5 })
     }
     var out = [(y: CGFloat, x: CGFloat, part: Part)]()
     var bands = [(sheet: Int, box: CGRect, items: [Item])]()
@@ -71,7 +76,7 @@ enum Exporter {
       guard !box.isNull, box.width >= 1, box.height >= 1 else { continue }
       // In the order of the page, so that nothing covers what it did not cover before.
       let ids = Set(band.items.map(\.id)), list = s.items.filter { ids.contains($0.id) }
-      let words = list.filter { [.image, .text].contains($0.kind) }.map(\.value).filter { !$0.isEmpty }.joined(separator: ", ")
+      let words = list.filter { [.image, .text].contains($0.kind) && whole(s, $0) }.map(\.value).filter { !$0.isEmpty }.joined(separator: ", ")
       out.append((box.minY, box.minX, .picture(try picture(s, list, box, assets), box.size, words.isEmpty ? "Zeichnung" : String(words.prefix(300)))))
     }
     for t in all where !drawn(t) {
@@ -146,7 +151,7 @@ enum Exporter {
     }
   }
   private static func on(_ a: [NSAttributedString.Key: Any], _ key: NSAttributedString.Key) -> Int { (a[key] as? NSNumber)?.intValue ?? 0 }
-  private static func heading(_ s: Sheet) -> String? { items(s).contains { $0.role == Heading.title && !$0.value.isEmpty } ? nil : s.name }
+  private static func heading(_ s: Sheet) -> String? { s.items.contains { $0.role == Heading.title && !$0.value.isEmpty } ? nil : s.name }
 
   // MARK: Markdown and text
 
@@ -210,7 +215,7 @@ enum Exporter {
   }
   static func text(_ pages: [Sheet], _ assets: URL) -> String {
     pages.map { s in
-      let list = items(s).sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }.compactMap { t -> String? in
+      let list = items(s).filter { whole(s, $0) }.sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }.compactMap { t -> String? in
         switch t.kind {
         case .text, .link: return t.kind == .link && t.label != nil ? t.label : t.value
         case .table: return (t.cells ?? CellGrid(t)).data.map { $0.map { $0.value.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\t") }.joined(separator: "\n")
@@ -331,7 +336,7 @@ enum Exporter {
 
   static func tables(_ pages: [Sheet]) -> [(name: String, grid: CellGrid)] {
     pages.flatMap { s -> [(name: String, grid: CellGrid)] in
-      let list = items(s).filter { $0.kind == .table }.sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }
+      let list = items(s).filter { $0.kind == .table && whole(s, $0) }.sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }
       return list.enumerated().map { (list.count > 1 ? "\(s.name) \($0 + 1)" : s.name, $1.cells ?? CellGrid($1)) }
     }
   }

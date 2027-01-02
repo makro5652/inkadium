@@ -162,6 +162,12 @@ func boardViewTests() throws {
   // Anything added later lies below, in every app that draws the objects in their order.
   m.edit { $0.items.append(block(CGRect(x: 70, y: 70, width: 20, height: 20), "FF0000")) }
   precondition(m.page.items.last!.id == tape.id && red(shown()) == 0)
+  // A stroke that is still being drawn lies below as well.
+  var wet = Item(kind: .pen, ink: Ink(color: "FF0000", width: 12), points: [CGPoint(x: 60, y: 80), CGPoint(x: 140, y: 80)])
+  wet.ink.smooth = 0
+  canvas.draft = wet
+  precondition(red(shown()) == 0 && red(own()) == 0, "Strich über dem Klebeband")
+  canvas.draft = nil
   let before = m.lib, steps = m.past.count
   tap(inside)
   precondition(m.peeled == [tape.id] && red(shown()) > 2000 && red(own()) > 2000)

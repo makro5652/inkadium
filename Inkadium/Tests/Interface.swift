@@ -283,7 +283,8 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     // The way a user takes: the button "Ansicht", then the row with the layers. Found by their words.
     func find(_ w: NSWindow, _ word: String) throws -> CGPoint? {
       let view = w.contentView!.superview ?? w.contentView!
-      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      // A popover that is just opening has no size yet.
+      guard view.bounds.width > 1, view.bounds.height > 1, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
       view.cacheDisplay(in: view.bounds, to: rep)
       let request = VNRecognizeTextRequest()
       request.recognitionLanguages = ["de-DE"]
@@ -323,7 +324,10 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
         func there() throws -> Bool { try pops().count == 1 && find(pops()[0], word) != nil }
         for _ in 0..<100 { if try there() { break }; try await Task.sleep(nanoseconds: 100_000_000) }
         let shown = try there()
-        if !shown { print("\(name): \(what) geht nicht auf") }
+        if !shown {
+          FileHandle.standardError.write(Data("\(name): \(what) geht nicht auf, \(pops().count) offen\n".utf8))
+          for (n, w) in pops().enumerated() { try shot(w.contentView!, "fehler-\(n)") }
+        }
         precondition(shown)
         try await Task.sleep(nanoseconds: 1_000_000_000)
         return pops()[0]

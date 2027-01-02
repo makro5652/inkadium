@@ -70,6 +70,19 @@ enum AttachmentTests {
     check(m.past.count == steps, "erst wenn die Datei ruht")
     m.files.check()
     try check(text() == "zwei" && m.past.count == steps + 1 && m.notice == "„Plan.txt“ übernommen")
+    // Media cannot be written: nothing is lost, and nothing is tried every second.
+    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: m.assets.path)
+    try swap(work, "voll")
+    for _ in 0..<3 { m.files.check() }
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: m.assets.path)
+    try check(text() == "zwei" && m.files.offers.map(\.reason) == [.failed] && m.error != nil)
+    m.error = nil
+    m.files.accept(m.files.offers[0])
+    try check(text() == "voll" && m.files.offers.isEmpty)
+    m.undo()
+    try swap(work, "zwei")
+    for _ in 0..<2 { m.files.check() }
+    while m.past.count > steps + 1 { m.past.removeLast() }
     let handle = try FileHandle(forWritingTo: work)
     try handle.seekToEnd()
     try handle.write(contentsOf: Data(" drei".utf8))
@@ -597,6 +610,25 @@ enum AttachmentTests {
     m.undo()
     try check(!out(.png).folder)
     check(m.page == before, "der Export ändert nichts")
+    // A covered title does not come back as the name of the page. Cut off or invisible words stay out.
+    do {
+      var s = Sheet(name: "GEHEIM")
+      s.paper = .free
+      var title = try words(TextFile.plain("GEHEIM"))
+      (title.role, title.hidden, title.box) = (Heading.title, true, CGRect(x: 0, y: 0, width: 200, height: 40))
+      var half = try words(TextFile.plain("LOESUNG"))
+      half.box = CGRect(x: 150, y: 100, width: 200, height: 40)
+      var clear = half
+      (clear.id, clear.layer, clear.box) = (UUID(), "Klar", CGRect(x: 10, y: 50, width: 90, height: 40))
+      var open = try words(TextFile.plain("sichtbar"))
+      open.box = CGRect(x: 10, y: 150, width: 90, height: 40)
+      s.items = [title, half, clear, open, Item(kind: .frame, box: CGRect(x: 0, y: 0, width: 200, height: 300))]
+      s.layers = [LayerStyle(name: "Notizen"), LayerStyle(name: "Klar", opacity: 0)]
+      for text in [Exporter.text([s], m.assets), try Exporter.markdown([s], m.assets) { _ in "bild.png" }] {
+        clean(text, "Ausschnitt")
+        check(text.contains("sichtbar"), text)
+      }
+    }
     // Only what lies within the print frames.
     m.page.paper = .free
     m.page.items.append(Item(kind: .frame, box: CGRect(x: 0, y: 60, width: 500, height: 190)))
