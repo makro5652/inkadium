@@ -37,6 +37,49 @@ extension CourseTest {
     let mine: JSON = ["nodes": [row(1, "a", "open", nil), row(2, "a", "submitted", now - 60), row(3, "a", "open", now + 600), row(4, "a", "returned", now - 60)]]
     let pupil = Overview(mine, me: "a", staff: false) { _ in UUID() }
     check(pupil.mine.map(\.title) == ["T4", "T3", "T1", "T2"] && pupil.badge == 3, "Überfällig, nach Frist, ohne, erledigt \(pupil.mine.map(\.title))")
+
+    // By person: equal names stay apart, every work counts once, a task may be there twice.
+    let clock = Date(timeIntervalSince1970: now)
+    let class9: JSON = [
+      "members": [
+        ["id": "a", "name": "Anna", "login": "anna", "role": "student"], ["id": "b", "name": "Ben", "login": "ben", "role": "student"],
+        ["id": "c", "name": "Anna", "login": "anna2", "role": "student"], ["id": "d", "name": "Dora", "login": "dora", "role": "student"],
+        ["id": "l", "name": "Ben", "login": "lehrer", "role": "teacher"],
+      ],
+      "nodes": [
+        row(1, "a", "submitted", now - 60, now - 90), row(2, "a", "reviewed", nil), row(3, "b", "open", nil), row(4, "b", "returned", now + 600),
+        row(5, "c", "open", now - 60), row(6, "c", "open", now + 600), row(7, "c", "open", now - 120), row(8, "d", "returned", now - 60),
+        row(9, "gone", "open", now - 60),
+      ],
+    ]
+    let people = Overview(class9, me: "l", staff: true) { _ in UUID() }.people(clock)
+    check(people.map(\.id) == ["c", "d", "a", "b"], "Überfällige zuerst, dann nach Namen \(people.map(\.id))")
+    check(people.map(\.login) == ["anna2", nil, "anna", nil], "Nur Gleichnamige mit Benutzernamen")
+    check(people.map { [$0.overdue(clock), $0.open(clock), $0.returned] } == [[2, 1, 0], [0, 0, 1], [0, 0, 0], [0, 1, 1]], "Jede Arbeit zählt einmal")
+    check(
+      people.map { $0.summary(clock) } == ["2 überfällig, 1 offen", "1 zur Überarbeitung (Frist abgelaufen)", "Alles erledigt", "1 offen, 1 zur Überarbeitung"],
+      "\(people.map { $0.summary(clock) })")
+    check(people.filter(\.busy).map(\.id) == ["c", "d", "b"], "Nur mit offenen Aufgaben")
+    check(people[0].works.map(\.title) == ["T7", "T5", "T6"] && people[2].works.count == 2, "Aufgaben einer Person")
+    let sent = people[3].list("Chemie", clock).components(separatedBy: "\n")
+    check(
+      sent.count == 4 && sent[0] == "Ben · Chemie" && sent[2] == "– T4: zur Überarbeitung, fällig \(ShortDate.text(now + 600))"
+        && sent[3] == "– T3: ohne Frist", "\(sent)")
+    check(people[0].list("Chemie", clock).contains("– T7: überfällig, war fällig ") && !people[2].list("Chemie", clock).contains("T1"), "Liste nur mit Offenem")
+    check(Overview(class9, me: "a", staff: false) { _ in UUID() }.people(clock).isEmpty, "Lernende haben keine Personenliste")
+
+    // Preview of a distribution, also from a server without numbers per person.
+    func plan(_ count: Int, _ new: [Int?]) -> HandoutPreview {
+      HandoutPreview(["count": count, "recipients": new.enumerated().map { n, c in
+        (["id": "\(n)", "name": "P\(n)"] as JSON).merging(c.map { ["newCount": $0] } ?? [:]) { $1 }
+      }])
+    }
+    let few = plan(3, [2, 0, 1] + Array(repeating: 0, count: 25))
+    check(few.title == "3 neue Kopien für 2 von 28 Personen" && few.lines == "P0 · 2 Seiten\nP2 · 1 Seite", few.title)
+    check(few.ready.count == 26 && few.rest == "26 Personen haben bereits alle ausgewählten Seiten", few.rest)
+    check(plan(1, [1]).title == "1 neue Kopie für 1 von 1 Person" && plan(0, [0, 0]).title == "Alle haben diese Seiten schon.", "Einzahl und nichts Neues")
+    let before = plan(1, [nil, nil])
+    check(before.title == "1 neue Kopie, 2 Personen ausgewählt" && before.lines == "P0, P1" && before.ready.isEmpty, before.title)
     let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 59))!
     check(ShortDate.text(day.timeIntervalSince1970) == "Do., 31.12., 23:59", ShortDate.text(day.timeIntervalSince1970))
     check(Calendar.current.component(.hour, from: ShortDate.suggestion()) == 23, "Vorschlag 23:59")
@@ -178,6 +221,16 @@ extension CourseTest {
     let fresh = try await carl.call("course", ["course": c]).rows("nodes")
     check(fresh.first { $0.text("id") == id(aufbau) }?["fresh"] == nil && fresh.first { $0.text("id") == id(teilung) }?["fresh"] as? Bool == true, "Server weiß es")
 
+    // The list by person marks nothing as seen and is not for pupils.
+    let unread = (teacher.news, teacher.unseen)
+    check(teacher.overview[c]!.people().map(\.name) == ["Carl", "Dora", "Emil"], "Personen")
+    check(teacher.news == unread.0 && teacher.unseen == unread.1 && carl.overview[c]!.people().isEmpty, "Ansehen der Liste ist kein Lesen")
+    let more = HandoutPreview(try await teacher.call("distribute", ["id": id(template), "all": true, "fresh": true, "check": true]))
+    check(more.exact && more.title == "6 neue Kopien für 3 von 3 Personen", more.title)
+    let none = HandoutPreview(try await teacher.call("distribute", ["id": id(template), "all": true, "check": true]))
+    check(none.exact && none.count == 0 && none.ready.count == 3, "Alle haben alles")
+    check((try? await carl.call("distribute", ["id": id(template), "all": true, "check": true])) == nil, "Vorschau nur für Lehrkräfte")
+
     // Submit, withdraw, submit again.
     for login in ["carl", "dora", "emil"] {
       let (m, s) = (boards[login]!, schools[login]!)
@@ -318,6 +371,8 @@ extension CourseTest {
     let template = try await teacher.template(mac, part.section)
     let made = try await teacher.call("setCode", ["id": id(template), "expires": Int(Date.now.timeIntervalSince1970) + 600])
     check(try await teacher.call("code", ["id": id(template)]).text("code") == made.text("code"), "Code")
+    let total = HandoutPreview(try await teacher.call("distribute", ["id": id(template), "all": true, "check": true]))
+    check(!total.exact && total.title == "2 neue Kopien, 1 Person ausgewählt", total.title)
     check(try await teacher.call("distribute", ["id": id(template), "all": true])["count"] as? Int == 2, "Verteilen")
     try await sync(teacher, mac)
     check(teacher.details[c]!.rows("nodes").contains { $0["shown"] != nil }, "Aktive Codes")

@@ -516,3 +516,55 @@ test("Archivierten Kurs endgültig löschen", async (t) => {
   const left = (await nodes(teacher, copy)).find((n) => n.kind === "page").id;
   assert.equal((await teacher("page", { id: left })).pages.length, 1, "Kopie des Kurses bleibt vollständig");
 });
+
+test("Vorschau beim Verteilen nennt neue Kopien je Person", async (t) => {
+  const s = await school(t);
+  const teacher = await s.person("lehrer", "teacher"), co = await s.person("zweit", "teacher"), foreign = await s.person("fremd", "teacher");
+  const pupils = [];
+  for (let i = 0; i < 4; i++) pupils.push(await s.person("kind" + i, "student"));
+  const [anna, ben, cem, twin] = pupils;
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  for (const p of pupils) await teacher("member", { course, user: p.id, add: true });
+  await teacher("coTeacher", { course, user: co.id, add: true });
+  const folder = await make(teacher, course, "Ordner", { kind: "folder" });
+  const pages = [];
+  for (let i = 0; i < 5; i++) pages.push(await make(teacher, course, "Blatt " + i, { parent: folder }));
+  const look = async (more, who = teacher) => {
+    const plan = await who("distribute", { id: folder, all: true, ...more, check: true });
+    assert.equal(plan.count, plan.recipients.reduce((sum, r) => sum + r.newCount, 0), "Summe");
+    return Object.fromEntries(plan.recipients.map((r) => [r.id, r.newCount]));
+  };
+  const all = (...counts) => Object.fromEntries(pupils.map((p, i) => [p.id, counts[i]]));
+
+  assert.deepEqual(await look({}), all(5, 5, 5, 5));
+  // Parts of the folder are there already.
+  await teacher("distribute", { id: folder, users: [anna.id, twin.id] });
+  await teacher("distribute", { id: pages[0], users: [ben.id] });
+  await teacher("distribute", { id: pages[3], users: [ben.id, cem.id] });
+  const before = s.sql("select count(*) as n from nodes")[0].n;
+  assert.deepEqual(await look({}), all(0, 3, 4, 0));
+  assert.deepEqual(await look({ fresh: true }), all(5, 5, 5, 5), "Neue Fassung für alle");
+  // Overlapping groups and single people.
+  const one = (await teacher("saveGroup", { course, title: "Eins", members: [anna.id, ben.id] })).id;
+  const two = (await teacher("saveGroup", { course, title: "Zwei", members: [ben.id] })).id;
+  assert.deepEqual(await look({ all: false, groups: [one, two], users: [ben.id] }), { [anna.id]: 0, [ben.id]: 3 });
+  assert.equal(s.sql("select count(*) as n from nodes")[0].n, before, "Prüfen legt nichts an");
+
+  // Nobody else learns who has what.
+  for (const c of [anna, foreign]) {
+    const answer = await c("distribute", { id: folder, all: true, check: true }, 403);
+    assert.deepEqual(Object.keys(answer), ["error"]);
+  }
+  const seen = await anna("course", { course });
+  assert.ok(seen.nodes.every((n) => (n.area !== "student" || n.owner === anna.id) && !("source" in n)));
+  assert.deepEqual([seen.members, seen.groups], [[], []], "Lernende sehen keine anderen Personen");
+
+  // Two teachers look, both distribute. The second one only gets what is left.
+  assert.deepEqual(await look({}, co), await look({}));
+  assert.equal((await co("distribute", { id: folder, users: [ben.id] })).count, 3);
+  assert.equal((await teacher("distribute", { id: folder, all: true })).count, 4);
+  assert.deepEqual(await look({}), all(0, 0, 0, 0));
+  await teacher("coTeacher", { course, user: co.id, add: false });
+  await co("distribute", { id: folder, all: true, check: true }, 403);
+  await co("course", { course }, 403);
+});

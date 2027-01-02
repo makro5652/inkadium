@@ -1004,9 +1004,22 @@ async function distribute(n) {
     section: data.get("section") ?? undefined, fresh: data.has("fresh"), due: dueValue(data),
   };
   const plan = await api("distribute", { ...args, check: true });
+  const all = plan.recipients, names = (list) => esc(list.map((r) => r.name).join(", "));
+  const amount = (n, one, many) => n + " " + (n === 1 ? one : many);
+  // A server that was not restarted yet only knows the total.
+  const exact = all.every((r) => Number.isInteger(r.newCount));
+  const getting = all.filter((r) => r.newCount), ready = all.filter((r) => !r.newCount);
+  const persons = amount(all.length, "Person", "Personen");
   const sure = await ask(
-    plan.count ? plan.count + (plan.count === 1 ? " neue Kopie" : " neue Kopien") : "Alle haben diese Seiten schon",
-    `<p><b>${plan.recipients.length} Personen:</b> ${esc(plan.recipients.map((r) => r.name).join(", "))}</p><p class="muted">Vorhandene Kopien bleiben unverändert.</p>` +
+    plan.count
+      ? amount(plan.count, "neue Kopie", "neue Kopien") + (exact ? ` für ${getting.length} von ${persons}` : `, ${persons} ausgewählt`)
+      : "Alle haben diese Seiten schon",
+    (args.fresh ? "<p>Alle ausgewählten Personen bekommen weitere Kopien.</p>" : "") +
+      (exact
+        ? (getting.length ? `<ul class="getting">${getting.map((r) => `<li>${esc(r.name)} · ${amount(r.newCount, "Seite", "Seiten")}</li>`).join("")}</ul>` : "") +
+          (ready.length ? `<details class="ready"><summary>${amount(ready.length, "Person hat", "Personen haben")} bereits alle ausgewählten Seiten</summary>${names(ready)}</details>` : "")
+        : `<p><b>${persons} ausgewählt:</b> ${names(all)}</p>`) +
+      '<p class="muted">Vorhandene Kopien bleiben unverändert.</p>' +
       (args.due ? `<p>Frist: <b>${when(args.due)}</b></p>` : "") +
       (plan.blocked.length ? `<p class="warn">Diese Seiten enthalten Links, die Lernende nicht öffnen können: ${esc(plan.blocked.join(", "))}</p>` : ""),
     plan.count ? "Verteilen" : "Schließen",
@@ -1014,7 +1027,8 @@ async function distribute(n) {
   if (!sure || !plan.count) return;
   const result = await api("distribute", args);
   await home();
-  msg(result.count + " neue Kopien verteilt. Vorhandene Arbeiten sind unverändert.");
+  // Somebody else may have distributed since the preview.
+  msg((result.count ? amount(result.count, "neue Kopie", "neue Kopien") + " verteilt." : "Alle hatten diese Seiten schon.") + " Vorhandene Arbeiten sind unverändert.");
 }
 const spans = [[45, "45 Minuten"], [90, "90 Minuten"], [1440, "1 Tag"], [10080, "1 Woche"], [40320, "4 Wochen"]];
 async function showCode(n) {

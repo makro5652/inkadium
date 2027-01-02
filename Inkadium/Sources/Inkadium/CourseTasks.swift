@@ -13,6 +13,10 @@ struct Work: Identifiable, Equatable {
   var given: Bool { done || state == "returned" }  // Has been handed in at least once.
   func overdue(_ now: Date = .now) -> Bool { !done && (due.map { $0 < now.timeIntervalSince1970 } ?? false) }
   var late: Bool { handed.flatMap { h in due.map { h > $0 } } ?? false }
+  // Open before done, then by due date. That puts overdue work on top.
+  static func order(_ a: Work, _ b: Work) -> Bool {
+    (a.done ? 1 : 0, a.due ?? .infinity, a.title) < (b.done ? 1 : 0, b.due ?? .infinity, b.title)
+  }
 }
 struct CourseTask: Identifiable, Equatable {
   let id: String  // The template page.
@@ -28,19 +32,87 @@ struct CourseTask: Identifiable, Equatable {
       + (overdue(now) > 0 ? ", \(overdue(now)) überfällig" : "") + (back > 0 ? ", \(back) zur Überarbeitung" : "")
   }
 }
+// All tasks of one pupil. Every work counts once: overdue, open or returned.
+struct PersonTasks: Identifiable {
+  let id: String
+  var name: String
+  var login: String?  // Only if somebody else has the same name.
+  var works: [Work]
+  var returned: Int { works.filter { $0.state == "returned" }.count }
+  func late(_ now: Date = .now) -> Bool { works.contains { $0.overdue(now) } }
+  func overdue(_ now: Date = .now) -> Int { works.filter { $0.overdue(now) && $0.state != "returned" }.count }
+  func open(_ now: Date = .now) -> Int { works.filter { !$0.done && !$0.overdue(now) && $0.state != "returned" }.count }
+  var busy: Bool { works.contains { !$0.done } }
+  func summary(_ now: Date = .now) -> String {
+    let late = works.contains { $0.state == "returned" && $0.overdue(now) }
+    let parts = [(overdue(now), "überfällig"), (open(now), "offen"), (returned, "zur Überarbeitung" + (late ? " (Frist abgelaufen)" : ""))]
+    return busy ? parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ") : "Alles erledigt"
+  }
+  // For a message, so nothing about anybody else.
+  func list(_ course: String, _ now: Date = .now) -> String {
+    let lines = works.filter { !$0.done }.map { w in
+      let time = w.due.map { (w.overdue(now) ? "war fällig " : "fällig ") + ShortDate.text($0) } ?? "ohne Frist"
+      return "– \(w.title): " + (w.state == "returned" ? "zur Überarbeitung, " : w.overdue(now) ? "überfällig, " : "") + time
+    }
+    return (["\(name) · \(course)", "Offene Aufgaben, Stand \(ShortDate.text(now.timeIntervalSince1970)):"] + lines).joined(separator: "\n")
+  }
+}
+// What the server says before distributing. Older servers only know the total.
+struct HandoutPreview {
+  var count: Int, chosen: Int
+  var exact: Bool
+  var new = [(name: String, pages: Int)](), ready = [String]()
+  init(_ plan: JSON) {
+    let people = plan.rows("recipients")
+    count = plan["count"] as? Int ?? 0
+    chosen = people.count
+    exact = people.allSatisfy { $0["newCount"] is Int }
+    for p in people {
+      let pages = p["newCount"] as? Int ?? 0
+      if exact && pages == 0 { ready.append(p.text("name")) } else { new.append((p.text("name"), pages)) }
+    }
+  }
+  var title: String {
+    if count == 0 { return "Alle haben diese Seiten schon." }
+    let copies = "\(count) neue \(count == 1 ? "Kopie" : "Kopien")", people = "\(chosen) \(chosen == 1 ? "Person" : "Personen")"
+    return exact ? "\(copies) für \(new.count) von \(people)" : "\(copies), \(people) ausgewählt"
+  }
+  var lines: String {
+    exact
+      ? new.map { "\($0.name) · \($0.pages) \($0.pages == 1 ? "Seite" : "Seiten")" }.joined(separator: "\n")
+      : new.map(\.name).joined(separator: ", ")
+  }
+  var rest: String { (ready.count == 1 ? "1 Person hat" : "\(ready.count) Personen haben") + " bereits alle ausgewählten Seiten" }
+}
 struct Overview: Equatable {
   var tasks = [CourseTask]()  // Teachers.
   var mine = [Work]()  // Pupils.
   var source = [UUID: String]()  // Task of a page.
   var fresh = [UUID: [UUID]]()  // New page and the places above it.
+  var twins = [String: String]()  // Logins of pupils who share their name.
   var badge: Int { tasks.isEmpty ? mine.filter { !$0.done }.count : tasks.reduce(0) { $0 + $1.waiting } }
+
+  // Overdue first, then by name. Grouped by account, names may be equal.
+  func people(_ now: Date = .now) -> [PersonTasks] {
+    Dictionary(grouping: tasks.flatMap(\.works), by: \.owner).map { owner, works in
+      PersonTasks(id: owner, name: works[0].name, login: twins[owner], works: works.sorted(by: Work.order))
+    }.sorted { a, b in
+      if a.late(now) != b.late(now) { return a.late(now) }
+      let order = a.name.localizedStandardCompare(b.name)
+      return order == .orderedSame ? (a.login ?? a.id) < (b.login ?? b.id) : order == .orderedAscending
+    }
+  }
 
   init() {}
   init(_ d: JSON, me: String, staff: Bool, heading: (String) -> UUID) {
     let rows = d.rows("nodes")
     let byID = Dictionary(rows.map { ($0.text("id"), $0) }, uniquingKeysWith: { a, _ in a })
     var names = [String: String]()
-    for p in d.rows("members") where p.text("role") == "student" { names[p.text("id")] = p.text("name") }
+    let pupils = d.rows("members").filter { $0.text("role") == "student" }
+    for p in pupils { names[p.text("id")] = p.text("name") }
+    for (_, same) in Dictionary(grouping: pupils, by: { $0.text("name") }) where staff && same.count > 1 {
+      for p in same { twins[p.text("id")] = p.text("login") }
+    }
     var groups = [String: [Work]]()
     for r in rows where r.text("kind") == "page" {
       guard let id = UUID(uuidString: r.text("id")) else { continue }
@@ -79,8 +151,7 @@ struct Overview: Equatable {
         id: key, title: byID[key]?.text("title") ?? works[0].title,
         works: works.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
     }.sorted { ($0.due ?? .infinity, $0.title) < ($1.due ?? .infinity, $1.title) }
-    // Open before done, then by due date. That puts overdue work on top.
-    mine.sort { ($0.done ? 1 : 0, $0.due ?? .infinity, $0.title) < ($1.done ? 1 : 0, $1.due ?? .infinity, $1.title) }
+    mine.sort(by: Work.order)
   }
 }
 

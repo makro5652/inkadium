@@ -793,8 +793,9 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
             top.course, user, id,
           )?.id;
         const missing = (user) => (a.fresh ? pages : pages.filter((n) => !copyOf(n.id, user)));
-        const count = targets.reduce((sum, s) => sum + missing(s.id).length, 0);
-        if (a.check) return { recipients: targets, pages: pages.length, count, blocked };
+        const recipients = targets.map((s) => ({ ...s, newCount: missing(s.id).length }));
+        const count = recipients.reduce((sum, s) => sum + s.newCount, 0);
+        if (a.check) return { recipients, pages: pages.length, count, blocked };
         const section =
           top.kind === "page"
             ? str(a.section ?? get("select title from standards where course=? order by pos", top.course).title)

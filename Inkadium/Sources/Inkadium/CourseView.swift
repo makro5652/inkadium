@@ -198,12 +198,20 @@ struct DistributeView: View {
     VStack(alignment: .leading, spacing: 14) {
       if !embedded { Text("„\(m.title(of: source) ?? "Seite")“ verteilen").font(.title2.bold()) }
       if let plan {
-        let count = plan["count"] as? Int ?? 0
-        let names = plan.rows("recipients").map { $0.text("name") }
-        Text(count == 0 ? "Alle haben diese Seiten schon." : "\(count) neue \(count == 1 ? "Kopie" : "Kopien") für \(names.count) Personen")
-          .font(.headline)
-        ScrollView { Text(names.joined(separator: ", ")).frame(maxWidth: .infinity, alignment: .leading) }
-          .frame(maxHeight: 160)
+        let preview = HandoutPreview(plan)
+        Text(preview.title).font(.headline)
+        if fresh { Text("Alle ausgewählten Personen bekommen weitere Kopien.") }
+        ScrollView {
+          VStack(alignment: .leading, spacing: 10) {
+            if !preview.new.isEmpty { Text(preview.lines) }
+            if !preview.ready.isEmpty {
+              DisclosureGroup(preview.rest + ".") {
+                Text(preview.ready.joined(separator: ", ")).foregroundStyle(.secondary)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxHeight: 200)
         if dated && school.modern == true { Text("Frist: " + ShortDate.text(due.timeIntervalSince1970)) }
         Text("Vorhandene Kopien bleiben unverändert.").foregroundStyle(.secondary)
         if let blocked = plan["blocked"] as? [String], !blocked.isEmpty {
@@ -312,7 +320,9 @@ struct DistributeView: View {
     school.run {
       let result = try await school.call("distribute", arguments(template))
       try await school.sync(m)
-      m.notice = "\(result["count"] as? Int ?? 0) Kopien verteilt"
+      // Somebody else may have distributed since the preview.
+      let count = result["count"] as? Int ?? 0
+      m.notice = count == 0 ? "Alle hatten diese Seiten schon" : "\(count) \(count == 1 ? "Kopie" : "Kopien") verteilt"
       done()
     }
   }
