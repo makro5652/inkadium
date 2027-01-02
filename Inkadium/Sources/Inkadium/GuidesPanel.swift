@@ -28,7 +28,7 @@ struct DrawingAidButtons: View {
       button("Stiftdruck", "scribble.variable", exponent != 1 || (m.ink.tilt ?? 0) > 0) { PressurePanel(m: m) }
     }.disabled(m.annotated != nil)
   }
-  @ViewBuilder private var symmetry: some View {
+  @ViewBuilder var symmetry: some View {
     Text("Symmetrie").font(.headline)
     Picker("Art", selection: $m.symmetry) { ForEach(DrawingAids.modes, id: \.self) { Text($0) } }
     if m.symmetry != "Aus" {
@@ -50,7 +50,7 @@ struct DrawingAidButtons: View {
       Text("Griffe ziehen zum Verschieben und Drehen, Doppeltipp setzt zurück.").font(.caption).foregroundStyle(.secondary)
     }
   }
-  @ViewBuilder private var guides: some View {
+  @ViewBuilder var guides: some View {
     Text("Hilfslinien").font(.headline)
     Picker("Art", selection: Binding(get: { m.aid.guide }, set: { m.chooseGuide($0) })) {
       ForEach(GuideKind.allCases, id: \.self) { Text($0.rawValue) }
