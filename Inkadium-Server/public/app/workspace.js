@@ -1,10 +1,12 @@
 import { notebook } from "./covers.js";
 import { $, h, say, sheet, guard, fail, toast } from "./dom.js";
+import { resizable } from "./resize.js";
 import * as S from "./store.js";
 import * as T from "./tools.js";
 import * as P from "./panels.js";
 import * as I from "./insert.js";
 import * as U from "./ui.js";
+import * as B from "./bars.js";
 
 const interests = ["Notizen & Organisation", "Studieren & Lernen", "Unterrichten", "Zeichnen & Gestalten", "Arbeiten & Planen", "Selbst zusammenstellen"];
 const standard = ["Auswahl", "Lasso", "Hand", "Stift", "Textmarker", "Radierer", "Text", "Formen", "Einfügen", "Laser"];
@@ -17,6 +19,11 @@ const save = () => S.setOwn("workspace-v1", prefs).catch(fail);
 export async function init() {
   prefs = await S.own("workspace-v1", { active: "Standard", sets: [{ name: "Standard", ...newSet() }],
     recent: [], choices: [], keys: ["Stift", "Radierer", "Text"], accent: "Standard" });
+  // The three switches of before 1.11, taken over once.
+  if (T.board.hiddenTools.length) {
+    for (const set of prefs.sets) set.hidden ??= [...T.board.hiddenTools];
+    S.setOwn("workspace-v1", prefs).then(() => T.set({ hiddenTools: [] })).catch(fail);
+  }
   apply();
 }
 export function visit(id) {
@@ -67,38 +74,36 @@ function setup() {
       if (choice.has(5)) settings(); else home();
     })));
 }
-const titles = (t) => t.title.split(" · ")[0];
+// The tool row of "Zeichnen" belongs to the chosen set, every other bar to the device alone.
+const fresh = () => ({ order: [...standard], hidden: [] });
+export const toolSet = () => active() ?? {};
+export const toolDefaults = fresh;
+export const looks = () => ({ bar: active(), penbar: visible("penbar") });
+export function changeLook({ penbar, ...values }) {
+  if (penbar !== undefined) prefs.penbar = penbar;
+  Object.assign(active(), values);
+  changed();
+}
+export const keepBars = () => changed();
 export function customize(nodes) {
-  if (!prefs || T.board.tab !== "Zeichnen") return nodes;
-  const bar = active(), tools = nodes.filter(x => standard.includes(titles(x)));
-  const rest = nodes.filter(x => !tools.includes(x) && (bar.groups || x.tagName !== "HR"));
-  tools.sort((a,b) => bar.order.indexOf(titles(a)) - bar.order.indexOf(titles(b)));
-  if (bar.labels) for (const t of tools) {
-    if (!t.querySelector("span")) t.append(h("span", {}, titles(t)));
+  if (!prefs) return nodes;
+  const bar = active();
+  if (bar.labels) for (const t of nodes) if (standard.includes(B.keyOf(t))) {
+    if (!t.querySelector("span")) t.append(h("span", {}, B.keyOf(t)));
     t.classList.add("named");
   }
-  if (bar.pen) tools.push(say("Lieblingsstift", { onclick: () => { T.tool("Stift"); T.setInk(bar.pen); } }));
-  for (const c of bar.colors) tools.push(say("", { title: "#" + c, style: { background: "#" + c }, onclick: () => T.setInk({ color: c }) }));
-  return [...tools, ...rest];
+  const own = [];
+  if (bar.pen) own.push(say("Lieblingsstift", { onclick: () => { T.tool("Stift"); T.setInk(bar.pen); } }));
+  for (const c of bar.colors) own.push(say("", { title: "#" + c, style: { background: "#" + c }, onclick: () => T.setInk({ color: c }) }));
+  // Own favourites stand behind the tools.
+  const at = nodes.reduce((last, n, i) => (standard.includes(B.keyOf(n)) ? i + 1 : last), 0);
+  return [...nodes.slice(0, at), ...own, ...nodes.slice(at).filter((x) => bar.groups !== false || x.tagName !== "HR")];
 }
 function settings() {
-  const bar = active(), list = h("div", { class: "sortTools" });
-  const render = () => list.replaceChildren(...bar.order.map((name,i) => {
-    const move = (from,to) => {
-      if (from < 0 || to < 0 || to >= bar.order.length) return;
-      bar.order.splice(to,0,...bar.order.splice(from,1)); changed(); render();
-    };
-    return h("div", { class: "row", draggable: true,
-      ondragstart: e => e.dataTransfer.setData("text/ink-tool", name),
-      ondragover: e => e.preventDefault(),
-      ondrop: e => { e.preventDefault(); move(bar.order.indexOf(e.dataTransfer.getData("text/ink-tool")), i); } },
-      "⠿ " + name, say("↑", { title: name + " nach oben", disabled: !i, onclick: () => move(i,i-1) }),
-      say("↓", { title: name + " nach unten", disabled: i === bar.order.length-1, onclick: () => move(i,i+1) }));
-  }));
-  render();
-  const input = h("input", { placeholder: "Name der neuen Leiste", maxLength: 40 });
+  const bar = active(), input = h("input", { placeholder: "Name der neuen Leiste", maxLength: 40 });
   const update = key => value => { bar[key] = value; changed(); };
   panel("Anpassen",
+    h("div", { class: "row" }, action("Leisten anpassen …", U.bars)),
     select("Werkzeugleiste", prefs.sets.map(x => x.name), prefs.active, name => {
       prefs.active = name; changed(); $("dialog.workspace").close(); settings();
     }),
@@ -108,16 +113,12 @@ function settings() {
       prefs.sets.push({ ...structuredClone(bar), name }); prefs.active = name;
       changed(); $("dialog.workspace").close(); settings();
     } })),
-    h("h3", {}, "Zeichnen · zum Sortieren ziehen"), list,
-    select("Position", ["oben","unten","links","rechts","schwebend"], bar.edge, update("edge")),
-    select("Größe", ["Klein","Normal","Groß"], bar.size, update("size")),
-    check("Beschriftungen", bar.labels, update("labels")), check("Gruppen trennen", bar.groups, update("groups")),
     h("div", { class: "row" },
       say("Stift merken", { onclick: () => update("pen")({ ...T.board.inks.Stift }) }),
       say("Farbe merken", { onclick: () => update("colors")([...new Set([...bar.colors,T.ink().color])]) }),
       say("Favoriten leeren", { onclick: () => { bar.pen = null; update("colors")([]); } })),
     select("Akzent", Object.keys(colors), prefs.accent, x => { prefs.accent = x; changed(); }),
-    ["courses","cards","penbar"].map((key,i) => check(["Kurse","Lernkarten","Stiftleiste über dem Blatt"][i], visible(key), x => { prefs[key] = x; changed(); })),
+    ["courses","cards"].map((key,i) => check(["Kurse","Lernkarten"][i], visible(key), x => { prefs[key] = x; changed(); })),
     prefs.keys.map((v,i) => select("⌥⌘ / Strg+Alt + " + (i+1), standard.filter(x => !["Formen","Einfügen"].includes(x)), v, x => { prefs.keys[i] = x; changed(); })),
     action("Zur Startseite", home));
 }
@@ -126,13 +127,15 @@ function beside(id) {
   const p = S.page(id);
   if (!p || T.board.privacy) return;
   $(".reference")?.remove();
-  const ref = h("aside", { class: "reference" },
+  const handle = h("button", { class: "edge" });
+  const ref = h("aside", { class: "reference" }, handle, h("div", { class: "refbody" },
     h("b", {}, p.name + " · Lesekopie"),
     say("Tauschen", { onclick: () => {
       if (!S.page(id)) return ref.remove();
       beside(S.state.page); T.go(id);
-    } }), say("Schließen", { onclick: () => ref.remove() }), P.thumb(p, 550, 4));
+    } }), say("Schließen", { onclick: () => ref.remove() }), P.thumb(p, 550, 4)));
   $("main").append(ref);
+  resizable(ref, "Referenz", { grip: handle, x: -1 });
 }
 function cards(ids) {
   return h("div", { class: "gallery" }, ids.filter(id => S.page(id)).map(id => {
@@ -145,7 +148,7 @@ async function gallery() {
   const templates = await S.own("templates", []);
   const grid = prefs.choices.includes(3) ? "Blanko" : prefs.choices.includes(4) ? "Linien" : "Punkte";
   const papers = [...new Set([grid,"Punkte","Karos","Linien","Blanko"])].map(name =>
-    T.sheetFor(T.current().node.toLowerCase(), { name, paper: "A4 Hoch", grid: name }));
+    T.sheetFor(T.current().node.toLowerCase(), { name, paper: "A4 Hoch", sheets: 1, grid: name }));
   panel("Vorlagen", h("div", { class: "gallery" }, [...templates,...papers].map(page => {
     const button = action(page.name, () => { if (!T.locked()) T.go(S.addPage(P.copyOf(page), S.state.page)); }, !!T.locked());
     button.prepend(P.thumb(page,128));
@@ -165,7 +168,7 @@ function actions() {
   return [["Schnellnotiz", () => U.newPage(undefined, { paper: "Endlos" })], ["PDF öffnen", I.choosePDF, !T.current()],
     ["Vorlagen", gallery, !T.current()], ["Verlauf", historyPanel], ["Anpassen", settings], ["Einrichtung", setup],
     ["Archiv", P.openArchive], ["Kurse", () => location.assign("/")], ["Lernkarten", P.study, !S.state.book],
-    ["Pinselstudio", U.toggleStudio], ["Präsentationsmodus", () => U.privacy(true), !T.current()], ["Link einfügen", I.insertLink, !T.current()]];
+    ["Pinselstudio", U.toggleStudio], ["Präsentationsmodus", () => U.privacy(true), !T.current()], ["Link einfügen", I.insertLink, !T.current()], ["Leisten anpassen", U.bars], ["Endlospapier an oder aus", U.toggleEndless, !T.current()]];
 }
 export function home() {
   T.finishEdit();
@@ -199,7 +202,8 @@ export function home() {
 }
 export function commands() {
   const items = [["Startseite",home], ["Seitensuche",P.openSearch], ...actions(),
-    ...standard.filter(x => !["Formen","Einfügen"].includes(x)).map(name => [name, () => T.tool(name)])];
+    ...standard.filter(x => !["Formen","Einfügen"].includes(x)).map(name => [name, () => T.tool(name)]),
+    ...B.hiddenEntries($(".topright [title='Weitere Funktionen']"))];
   const list = h("div", { class: "actions" }), input = h("input", { type: "search", placeholder: "Befehl oder Seite suchen", autofocus: true });
   input.oninput = () => {
     const query = input.value.trim().toLowerCase();

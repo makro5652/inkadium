@@ -6,6 +6,7 @@ import { isTape, layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
+import { Edge, panRange } from "./paper.js";
 const { board, selection } = T;
 
 export const view = { x: 0, y: 0, z: 1, w: 1, h: 1 };
@@ -15,9 +16,17 @@ let skip = new Set(); // Objects that are drawn on the upper layer for now.
 // Tape that is open right now. Never saved, a page opens with everything covered.
 const peeled = new Set();
 let peeledOn;
+// For the class view: what is open on this page. Another page opens with everything covered.
+export const uncovered = () => (peeledOn === state.page ? [...peeled] : []);
+export function uncover(ids = []) {
+  peeled.clear();
+  for (const id of ids) peeled.add(id);
+  peeledOn = state.page;
+  redraw();
+}
 const tapeAt = (p, covered) => T.current().items.findLast((t) => isTape(t) && !(covered && peeled.has(t.id)) && hit({ items: [t] }, p, 0));
 function toggleTape(t) {
-  if (t) peeled.delete(t.id) || peeled.add(t.id), redraw();
+  if (t) peeled.delete(t.id) || peeled.add(t.id), redraw(), T.refresh();
   return !!t;
 }
 let act = null, laser = [], hover = null;
@@ -61,6 +70,14 @@ function render() {
   bc.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   const area = [-view.x / view.z, -view.y / view.z, view.w / view.z, view.h / view.z];
   drawPage(bc, p, media, { skip, area, scale: view.z, plain: board.privacy, playing: board.playing, peeled });
+  // Endless paper shows the A4 sheet it starts with. Only on screen, never in exports.
+  if (!g.paperBox(p) && !board.privacy) {
+    bc.strokeStyle = "#8b98a866";
+    bc.lineWidth = 1 / view.z;
+    bc.setLineDash([6 / view.z, 5 / view.z]);
+    bc.strokeRect(0, 0, ...g.a4);
+    bc.setLineDash([]);
+  }
   cost = performance.now() - start;
 }
 let strip;
@@ -157,49 +174,33 @@ function drawLaser() {
   if (laser.length && laser.every((l) => l.end)) repaint();
 }
 
-// MARK: View. Above and to the left of the start view a second swipe is needed.
+// MARK: View. At the edges of the start view a second swipe is needed.
 
-const wide = () => (g.paperBox(T.current()) ?? [0, 0, 700])[2];
-const open = [false, false], armed = [-1e9, -1e9];
-function limit() {
-  const p = T.current(), b = p && g.extent(p), z = view.z;
-  const l = [Math.max(18, (view.w - wide() * z) / 2), 50];
-  if (b) [0, 1].forEach((k) => b[k] < 0 && (l[k] = Math.max(l[k], 18 - b[k] * z)));
-  return l;
-}
-let pull = [0, 0];
+const wide = () => (g.paperBox(T.current()) ?? [0, 0, g.a4[0]])[2];
+const edge = new Edge();
+const range = () => (T.current() ? panRange(T.current(), view.z, [view.w, view.h]) : { lo: [-Infinity, -Infinity], hi: [Infinity, Infinity] });
 function panBegin() {
-  const l = limit(), now = performance.now();
-  [view.x, view.y].forEach((v, k) => (open[k] = v > l[k] + 1 || now - armed[k] < 1000));
-  pull = [0, 0];
+  edge.begin([view.x, view.y], range(), performance.now());
 }
 export function panBy(dx, dy, always) {
-  const l = limit();
+  const r = range();
   [dx, dy].forEach((d, k) => {
     const key = k ? "y" : "x", old = view[key];
-    let to = old + d;
-    if (!always && !open[k] && to > l[k]) {
-      to = Math.max(old, l[k]);
-      pull[k] += d;
-    }
-    view[key] = Math.min(old > l[k] || to <= l[k] || always || open[k] ? to : l[k], 1e6);
+    view[key] = Math.min(always ? old + d : edge.move(k, old, d, r), 1e6);
   });
   moved();
 }
-function panEnd() {
-  [0, 1].forEach((k) => {
-    if (!open[k] && pull[k] > 20 && pull[k] * 2 > Math.abs(pull[1 - k])) armed[k] = performance.now();
-  });
-}
+const panEnd = () => edge.end(performance.now());
+const hold = () => {
+  const r = range();
+  view.x = edge.clamp(0, view.x, r);
+  view.y = edge.clamp(1, view.y, r);
+};
 export function zoomTo(z, x = view.w / 2, y = view.h / 2, always) {
   z = Math.min(12, Math.max(0.05, z));
   const k = z / view.z;
   Object.assign(view, { z, x: x - (x - view.x) * k, y: y - (y - view.y) * k });
-  if (!always) {
-    const l = limit();
-    if (!open[0]) view.x = Math.min(view.x, l[0]);
-    if (!open[1]) view.y = Math.min(view.y, l[1]);
-  }
+  if (!always) hold();
   moved();
 }
 export function standard() {
@@ -208,13 +209,13 @@ export function standard() {
   const W = wide(), z = Math.min(1.5, Math.max(0.1, (view.w - 36) / W));
   let [ox, oy] = [0, 0];
   const b = g.extent(p);
-  if (!g.paperBox(p) && b && !g.touches(b, [0, 0, 700, 500])) [ox, oy] = b;
+  if (!g.paperBox(p) && b && !g.touches(b, [0, 0, ...g.a4])) [ox, oy] = b;
   Object.assign(view, { z, x: Math.max(18, (view.w - W * z) / 2) - ox * z, y: 50 - oy * z });
   moved();
 }
 export function fit(b = null) {
   const p = T.current();
-  b ??= g.union([g.paperBox(p), g.extent(p)].filter(Boolean)) ?? [0, 0, 700, 500];
+  b ??= g.union([g.paperBox(p) ?? [0, 0, ...g.a4], g.extent(p)].filter(Boolean));
   const z = Math.min(2, Math.max(0.05, Math.min((view.w - 72) / Math.max(1, b[2]), (view.h - 72) / Math.max(1, b[3]))));
   Object.assign(view, { z, x: view.w / 2 - (b[0] + b[2] / 2) * z, y: view.h / 2 - (b[1] + b[3] / 2) * z });
   moved();
@@ -705,7 +706,7 @@ export function start() {
     // The sheet stays in the middle when columns come and go.
     if (old > 1 && T.current()) view.x += (view.w - old) / 2;
     if (T.current()) {
-      if (!open[0]) view.x = Math.min(view.x, limit()[0]);
+      view.x = edge.clamp(0, view.x, range());
       hooks.moved();
       render();
       paint();

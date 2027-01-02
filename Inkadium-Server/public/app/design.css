@@ -61,3 +61,13 @@ dialog :is(button, input:not([type=checkbox],[type=radio],[type=color]), select)
   #view .center { position: static; margin-bottom: 10px; }
   body[data-page=work] > .inkHelp { bottom: 12px; }
 }
+
+/* The handle of a resizable window or panel. */
+.grip { touch-action: none; background: none; border: 0; padding: 0; min-height: 0; border-radius: 0; }
+dialog > .grip {
+  position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; min-height: 28px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 55%, var(--ink-edge) 55% 62%, transparent 62% 72%, var(--ink-edge) 72% 79%, transparent 79%);
+}
+dialog:has(> .grip) .body, #inkGuide:has(> .grip) { padding-bottom: 30px; }
+dialog:has(> .grip) .body { flex: 1; min-height: 0; }
+@media (pointer: coarse) { dialog > .grip { width: 44px; height: 44px; } dialog:has(> .grip) .body, #inkGuide:has(> .grip) { padding-bottom: 44px; } }

@@ -1,7 +1,7 @@
 import { artOf, penArt } from "./penart.js";
 import * as W from "./workspace.js";
 // The frame around the sheet: top bar, tool row, notebooks, tree and floating bars.
-import { $, ask, btn, colorDot, colors, confirmed, drop, guard, h, icon, menu, say, toast } from "./dom.js";
+import { $, ask, btn, colorDot, colors, confirmed, drop, guard, h, icon, menu, pop, say, toast } from "./dom.js";
 import * as S from "./store.js";
 import * as T from "./tools.js";
 import * as V from "./canvas.js";
@@ -12,6 +12,9 @@ import { editFormula, studio } from "./studio.js";
 import { layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
+import * as B from "./bars.js";
+import { resizable } from "./resize.js";
+import { convert, formats, sheetsFor } from "./paper.js";
 const { board, selection } = T;
 const { state } = S;
 let directory = false, studioOpen = false, starOnly = false, query = "", renaming = null;
@@ -36,7 +39,8 @@ export function go(id) {
   board.recent = [book, ...board.recent.filter((b) => b !== book)].slice(0, 5);
   T.keepPrefs();
   directory = false;
-  if (other) V.show(id);
+  // Another page starts with the hand, so that the first touch does not write.
+  if (other) T.tool("Hand"), V.show(id);
   for (const n of S.tree(book).chain(S.page(id).node?.toLowerCase())) if (n.id !== book) board.open[n.id] = true;
   T.refresh();
   if (other) requestAnimationFrame(() => $(".tree .page.on")?.scrollIntoView({ block: "nearest" }));
@@ -301,7 +305,7 @@ function drawSide() {
   const t = S.tree(state.book), n = t.treePages().length, pinned = board.pins.includes(state.book);
   $(".bookhead").replaceChildren(...[
     h("button", { type: "button", class: "title", onclick: (e) => rowMenuBook(e.currentTarget) }, h("i", { class: "round", style: { background: "#" + S.colorOf(state.book) } }), renaming === state.book ? nameField(state.book) : h("b", {}, S.title(state.book)), icon("down")),
-    narrow() && btn("book", "Alle Hefte", showBooks), btn("pin", pinned ? "Heft lösen" : "Heft anheften", () => T.set({ pins: pinned ? board.pins.filter((x) => x !== state.book) : [...board.pins, state.book] }), { on: pinned }),
+    (narrow() || board.rail === false) && btn("book", "Alle Hefte", showBooks), btn("pin", pinned ? "Heft lösen" : "Heft anheften", () => T.set({ pins: pinned ? board.pins.filter((x) => x !== state.book) : [...board.pins, state.book] }), { on: pinned }),
     btn("left", "Spalte einklappen", () => T.set({ side: false }))].filter(Boolean));
   $(".starfilter").classList.toggle("on", starOnly);
   const foldable = !query.trim() && !starOnly && (t.nodes.size > 1 || t.treePages().some((id) => t.subpages(id).length));
@@ -329,15 +333,19 @@ function drawDirectory() {
 
 // MARK: Top bar and tool row
 
+const tabs = () => [["Start", "home"], ["Einfügen", "plus"], ["Zeichnen", "pen"], ["Ansicht", "eye"]].map(([n, i]) => btn(i, n, () => T.set({ tab: n }), { text: n, on: board.tab === n, cls: "tab" }));
+function topButtons() {
+  const p = T.current(), u = S.past.length > 0 || board.editor, r = S.future.length > 0;
+  return [btn("home", "Startseite", W.home), btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
+    btn("people", "Präsentationsmodus", () => privacy(true), { cls: "opt", disabled: !p }), btn("more", "Weitere Funktionen", (e) => moreMenu(e.currentTarget), { text: "Mehr", cls: "named" })];
+}
+
 function drawTop() {
   const p = T.current(), t = state.book && S.tree(state.book), chain = p ? t.chain(place()).map((n) => n.title) : [];
   $(".path").replaceChildren(h("small", {}, chain.join(" › ") || "Inkadium"), h("b", {}, p?.name ?? "Keine Seite"));
   document.title = (p?.name ? p.name + " · " : "") + "Inkadium";
-  $(".tabsrow").replaceChildren(...[["Start", "home"], ["Einfügen", "plus"], ["Zeichnen", "pen"], ["Ansicht", "eye"]].map(([n, i]) => btn(i, n, () => T.set({ tab: n }), { text: n, on: board.tab === n, cls: "tab" })));
-  const u = S.past.length > 0 || board.editor, r = S.future.length > 0;
-  $(".topright").replaceChildren(
-    btn("home", "Startseite", W.home), btn("undo", "Zurück", () => T.undo(), { disabled: !u }), btn("redo", "Vor", () => T.undo(true), { disabled: !r }), btn("search", "Suche", P.openSearch, { cls: "opt" }),
-    btn("people", "Präsentationsmodus", () => privacy(true), { cls: "opt", disabled: !p }), btn("more", "Weitere Funktionen", (e) => moreMenu(e.currentTarget), { text: "Mehr", cls: "named" }));
+  $(".tabsrow").replaceChildren(...B.apply("reiter", tabs()).shown);
+  $(".topright").replaceChildren(...B.apply("oben", topButtons()).shown);
   const s = $(".saved");
   s.textContent = state.status;
   s.className = "saved" + (state.failed || state.warning ? " bad" : "");
@@ -352,19 +360,13 @@ export function privacy(on) {
   V.redraw();
 }
 function moreMenu(a) {
-  const p = !!T.current(), off = { disabled: !p };
+  const p = !!T.current(), off = { disabled: !p }, hidden = B.hiddenEntries(a);
   menu(a, [
     ["Startseite", W.home], ["Befehlssuche", W.commands], ["Suche", P.openSearch, { icon: "search" }], ["Übersicht", P.overview, { icon: "grid", disabled: !state.book }], ["Präsentationsmodus", () => privacy(true), { icon: "people", ...off }], ["Präsentationsmodus in eigenem Tab", () => window.open("/app/#klasse", "notizwerk-klasse"), { icon: "screen", ...off }], W.visible("courses") && ["Kurse", () => location.assign("/"), { icon: "home" }], "-",
     ["Exportieren", [["Seite als PDF", () => P.exportPDF(), off], ["Heft als PDF", () => P.exportPDF(true), off], ["Seite als Bild", P.exportPNG, off], ["Text der Seite", P.exportText, off]]],
     ["Drucken", [["Diese Seite", () => P.print(), off], ["Ganzes Heft", () => P.print(true), off]]], "-",
     ["Vorlagen …", () => P.templates(a), { icon: "copy", ...off }], ["Versionen …", () => P.versions(a), { icon: "clock", ...off }], ["Archiv …", P.openArchive, { icon: "archive" }], W.visible("cards") && ["Lernkarten", P.study, { icon: "cards", disabled: !state.book }], "-",
-    ["Werkzeugleiste anpassen", [
-      ...["Formen", "Einfügen", "Laser"].map((name) => {
-        const visible = !board.hiddenTools.includes(name);
-        return [name, () => T.set({ hiddenTools: visible ? [...board.hiddenTools, name] : board.hiddenTools.filter((n) => n !== name) }), { checked: visible }];
-      }),
-      "-", ["Zurücksetzen", () => T.set({ hiddenTools: [] })],
-    ]],
+    ["Leisten anpassen …", bars, { icon: "grid" }], hidden.length > 0 && ["Ausgeblendete Einträge", hidden],
     ["Timer", () => timerMenu(a), { icon: "timer" }], ["Objekte entsperren", T.unlockAll, { icon: "unlock", ...off }], ["Kurzbefehle", P.help, { icon: "help" }], ["Konto und Synchronisation", () => P.account(signOut), { icon: "sync" }],
   ]);
 }
@@ -379,7 +381,7 @@ const swatch = () => colorDot("Farbe", T.ink().color, (color) => T.setInk({ colo
 function widthRow() {
   const v = T.ink().width, out = h("output", {}, v.toFixed(1).replace(".", ",") + " pt");
   // Equal steps change the width by equal ratios.
-  return [h("input", { type: "range", class: "width", "aria-label": "Strichbreite", min: Math.log(0.5), max: Math.log(96), step: 0.01, value: Math.log(v), oninput: (e) => (out.textContent = Math.exp(+e.target.value).toFixed(1).replace(".", ",") + " pt"), onchange: (e) => T.setInk({ width: Math.round(Math.exp(+e.target.value) * 10) / 10 }) }), out];
+  return h("span", { class: "range", "data-key": "Strichbreite" }, h("input", { type: "range", class: "width", "aria-label": "Strichbreite", min: Math.log(0.5), max: Math.log(96), step: 0.01, value: Math.log(v), oninput: (e) => (out.textContent = Math.exp(+e.target.value).toFixed(1).replace(".", ",") + " pt"), onchange: (e) => T.setInk({ width: Math.round(Math.exp(+e.target.value) * 10) / 10 }) }), out);
 }
 const spotTool = (n) => () => T.tool(n);
 const insertMenu = (a) => menu(a, [["Haftnotiz", T.noteColors.map(([n, c]) => [n, () => T.stickyNote(V.spot(), c)]), { icon: "page" }], ["Bild", I.choosePicture, { icon: "image" }], ["PDF", I.choosePDF, { icon: "pdf" }], ["Datei", I.chooseFile, { icon: "clip" }], ["Tabelle", () => I.newTable(V.spot()), { icon: "table" }], ["Link", I.insertLink, { icon: "link" }], ["Formel", () => editFormula(), { icon: "formula" }], ["Sticker", () => I.stickers(a), { icon: "smile" }], [board.recording ? "Aufnahme beenden" : "Aufnahme", I.record, { icon: "mic" }]]);
@@ -390,37 +392,56 @@ function eraserMenu(a) {
 const basic = () => [
   toolBtn("Auswahl", "select"), toolBtn("Lasso", "lasso"), toolBtn("Hand", "hand"), penBtn("Stift"), penBtn("Textmarker"),
   btn(penArt("eraser", "", board.tool === "Radierer"), "Radierer · noch einmal für Arten und Größe", (e) => (board.tool === "Radierer" ? eraserMenu(e.currentTarget) : T.tool("Radierer")), { on: board.tool === "Radierer" }), btn("", "Text", () => T.tool("Text"), { text: "Aa", on: board.tool === "Text", cls: "aa" }),
-  !board.hiddenTools.includes("Formen") && btn("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }),
-  !board.hiddenTools.includes("Einfügen") && btn("insert", "Einfügen", (e) => insertMenu(e.currentTarget)),
-  (!board.hiddenTools.includes("Laser") || board.tool === "Laser") && toolBtn("Laser", penArt("laser", "", board.tool === "Laser")),
+  btn("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }),
+  btn("insert", "Einfügen", (e) => insertMenu(e.currentTarget)),
+  toolBtn("Laser", penArt("laser", "", board.tool === "Laser")),
 ];
 const named = (i, label, run, o) => btn(i, label, run, { text: label, cls: "named", ...o });
 const rows = {
   Zeichnen: () => [...basic(), line(), swatch(), widthRow(), line(),
     btn("brush", "Pinselstudio", toggleStudio, { on: studioOpen }), line(), toolBtn("Pipette", "pipette"), toolBtn("Fläche füllen", "fill"), toolBtn("Verformen", "warp"), toolBtn("Platz einfügen", "space")],
-  Einfügen: () => [toolBtn("Auswahl", "select"), line(), named("image", "Bild", I.choosePicture), named("pdf", "PDF", I.choosePDF), named("table", "Tabelle", () => I.newTable(V.spot())), named("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }), named("", "Text", () => T.tool("Text"), { on: board.tool === "Text" }), named("formula", "Formel", () => editFormula()), named("link", "Link", I.insertLink), named("smile", "Sticker", (e) => I.stickers(e.currentTarget)), named("clip", "Datei", I.chooseFile), named(board.recording ? "stop" : "mic", board.recording ? "Beenden" : "Aufnahme", I.record, { on: !!board.recording }), named("frame", "Druckrahmen", () => T.tool("Druckrahmen"), { on: board.tool === "Druckrahmen" }), named("space", "Platz", () => T.tool("Platz einfügen"), { on: board.tool === "Platz einfügen" })],
+  Einfügen: () => [toolBtn("Auswahl", "select"), line(), named("image", "Bild", I.choosePicture), named("pdf", "PDF", I.choosePDF), named("table", "Tabelle", () => I.newTable(V.spot())), named("shapes", "Formen", (e) => shapeMenu(e.currentTarget), { on: shapes.includes(board.tool) }), named("", "Text", () => T.tool("Text"), { on: board.tool === "Text" }), named("formula", "Formel", () => editFormula()), named("link", "Link", I.insertLink), named("smile", "Sticker", (e) => I.stickers(e.currentTarget)), named("clip", "Datei", I.chooseFile), named(board.recording ? "stop" : "mic", board.recording ? "Beenden" : "Aufnahme", I.record, { on: !!board.recording, "data-key": "Aufnahme" }), named("frame", "Druckrahmen", () => T.tool("Druckrahmen"), { on: board.tool === "Druckrahmen" }), named("space", "Platz", () => T.tool("Platz einfügen"), { on: board.tool === "Platz einfügen" })],
   Start: () => {
     const s = looks(), hold = { onpointerdown: (e) => e.preventDefault() };
     return [toolBtn("Auswahl", "select"), btn("", "Text", () => T.tool("Text"), { text: "Aa", on: board.tool === "Text", cls: "aa" }), line(),
-      drop(s.face ?? "System", () => faces.map((f) => [f, () => format({ face: f }), { checked: f === s.face }]), hold), drop(Math.round(s.size ?? 17) + " pt", () => sizes.map((n) => [String(n), () => format({ size: n }), { checked: n === s.size }]), hold),
+      drop(s.face ?? "System", () => faces.map((f) => [f, () => format({ face: f }), { checked: f === s.face }]), { ...hold, "data-key": "Schriftart" }), drop(Math.round(s.size ?? 17) + " pt", () => sizes.map((n) => [String(n), () => format({ size: n }), { checked: n === s.size }]), { ...hold, "data-key": "Schriftgröße" }),
       ["bold", "italic", "underline"].map((k, i) => btn(k, ["Fett", "Kursiv", "Unterstreichen"][i], () => format({ [k]: !s[k] }), { on: !!s[k], ...hold })), colorDot("Textfarbe", s.color ?? "000000", (color) => format({ color })), line(),
       btn("copy", "Kopieren", () => clip()), btn("clip", "Einfügen aus Inkadium", () => T.pasteItems(V.spot()) || toast("Die Ablage ist leer. Bilder und Text mit ⌘V einfügen.")), line(),
       named("bolt", "Schnellnotiz", quick), named("star", "Favorit", () => T.edit((p) => ({ ...p, star: !p.star })), { on: !!T.current()?.star }), named("tag", "Tags", P.tags, { on: !!T.current()?.tags?.length })];
   },
   Ansicht: () => {
-    const p = T.current();
+    const p = T.current(), endless = !!p && !g.paperBox(p);
     return [named("center", "Zentrieren", V.standard), named("full", "Ganze Seite", () => V.fit()), named("paper", "Breite", V.fitWidth), line(),
-      drop("Raster: " + (p?.grid ?? "–"), () => ["Blanko", "Punkte", "Karos", "Linien"].map((n) => [n, () => (T.set({ grid: n }), T.edit((s) => ({ ...s, grid: n }))), { checked: p?.grid === n }]), { icon: "grid" }), drop("Papier: " + (p?.paper ?? "–"), () => ["Endlos", "A4 Hoch", "A4 Quer"].map((n) => [n, () => (T.set({ paper: n }), T.edit((s) => g.setPaper(s, n)) && V.standard()), { checked: p?.paper === n }]), { icon: "paper" }),
-      h("label", { class: "row" }, colorDot("Blattfarbe", p?.tint ?? "FFFFFF", (c) => T.edit(({ tint, ...s }) => (c && c !== "FFFFFF" ? { ...s, tint: c } : s)), { none: "Weißes Blatt" }), "Blatt"), drop("Ebenen", layerMenu, { icon: "layers" }), line(),
-      named("grid", "Einrasten", () => T.set({ snap: !board.snap }), { on: board.snap }), named("hand", "Finger", () => T.set({ penOnly: !board.penOnly }), { on: !board.penOnly, title: "Mit dem Finger zeichnen" }), named("eye", "Fokus", focus, { on: board.focus }), named("sun", { "": "Automatisch", light: "Hell", dark: "Dunkel" }[board.theme], () => (T.set({ theme: { "": "light", light: "dark", dark: "" }[board.theme] }), theme())), named("home", "Seitenkopf", () => T.set({ headings: !board.headings }), { on: board.headings, title: "Neue Seiten mit Titel und Datum" }), named("grid", "Übersicht", P.overview), named("print", "Drucken", () => P.print())];
+      drop("Raster: " + (p?.grid ?? "–"), () => ["Blanko", "Punkte", "Karos", "Linien"].map((n) => [n, () => (T.set({ grid: n }), T.edit((s) => ({ ...s, grid: n }))), { checked: p?.grid === n }]), { icon: "grid", "data-key": "Raster" }),
+      drop("Papier: " + (p?.paper ?? "–"), () => Object.entries(formats).map(([n, label]) => [label, () => setFormat(n), { checked: p?.paper === n }]), { icon: "paper", "data-key": "Papier" }),
+      named("full", "Endlos", toggleEndless, { on: endless, title: "Endlospapier an oder aus" }),
+      drop("Neue Seiten", newMenu, { icon: "page", title: "Neue Seiten: " + newText(), "data-key": "Neue Seiten" }),
+      h("label", { class: "row", "data-key": "Blattfarbe" }, colorDot("Blattfarbe", p?.tint ?? "FFFFFF", (c) => T.edit(({ tint, ...s }) => (c && c !== "FFFFFF" ? { ...s, tint: c } : s)), { none: "Weißes Blatt" }), "Blatt"), drop("Ebenen", layerMenu, { icon: "layers" }), line(),
+      named("grid", "Einrasten", () => T.set({ snap: !board.snap }), { on: board.snap }), named("hand", "Finger", () => T.set({ penOnly: !board.penOnly }), { on: !board.penOnly, title: "Mit dem Finger zeichnen", "data-key": "Finger" }), named("eye", "Fokus", focus, { on: board.focus }), named("sun", { "": "Automatisch", light: "Hell", dark: "Dunkel" }[board.theme], () => (T.set({ theme: { "": "light", light: "dark", dark: "" }[board.theme] }), theme()), { "data-key": "Hell oder dunkel" }), named("home", "Seitenkopf", () => T.set({ headings: !board.headings }), { on: board.headings, title: "Neue Seiten mit Titel und Datum", "data-key": "Seitenkopf" }), named("grid", "Übersicht", P.overview), named("print", "Drucken", () => P.print()), named("more", "Leisten", bars, { title: "Leisten anpassen", "data-key": "Leisten anpassen" })];
   },
 };
+// MARK: Paper
+
+function setFormat(paper) {
+  const p = T.current();
+  if (!p || p.paper === paper) return;
+  const next = convert(p, paper);
+  if (!next) return toast("Der Inhalt ist breiter als das Blatt. Die Seite bleibt, wie sie ist.");
+  if (T.edit(() => next)) V.standard();
+}
+export function toggleEndless() {
+  const p = T.current();
+  if (p) setFormat(g.paperBox(p) ? "Endlos" : sheetsFor(p, board.paper));
+}
+const newText = () => (board.paper === "Endlos" || board.sheets === 1 ? board.paper : `${board.paper} · ${board.sheets} Blätter`);
+const newMenu = () => ["Neue Seiten", ...Object.entries(formats).map(([n, label]) => [label, () => T.set({ paper: n }), { checked: board.paper === n }]), "-",
+  ["Blätter: " + board.sheets, Array.from({ length: 10 }, (_, i) => [String(i + 1), () => T.set({ sheets: i + 1 }), { checked: board.sheets === i + 1 }])]];
 export const theme = () => (document.documentElement.dataset.theme = board.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 export const focus = () => (T.finishEdit(), (board.focus = !board.focus), T.refresh());
 const quick = guard(async () => {
   const text = await ask("Schnellnotiz", "", { lines: 5, action: "Als neue Seite" });
   if (!text?.trim()) return;
-  newPage(place(), { name: text.trim().split("\n")[0].slice(0, 60) });
+  newPage(place(), { name: text.trim().split("\n")[0].slice(0, 60), paper: "Endlos" });
   T.add([sized(g.make("Text", [[40, 90], [420, 30]], { value: text.trim(), textWidth: 420, ink: { width: 17 } }))], { choose: false });
 });
 const layerMenu = () => {
@@ -453,31 +474,38 @@ export function toggleStudio() {
 }
 const barColors = { Textmarker: ["FFCF12", "8DE08A", "F5A3CF", "7EC8E3", "FFA94D"], "": ["000000", "0033A0", "DA291C", "00843D", "8031A7"] };
 const penTools = ["Stift", "Marker", "Textmarker"];
-// Floats above the sheet while a pen is chosen.
-function drawPens() {
-  const box = $(".penbar"), using = penTools.includes(board.tool);
-  box.hidden = !using || board.privacy || studioOpen || !W.visible("penbar");
-  const mine = T.ink(), kind = artOf(using ? board.tool : "Stift", mine);
-  box.replaceChildren(...[
+function penItems() {
+  const using = penTools.includes(board.tool), mine = T.ink(), kind = artOf(using ? board.tool : "Stift", mine);
+  return [
     Object.entries(T.pens).map(([n, [tool]]) => {
       const ink = T.penInk(n), art = artOf(tool, ink), on = using && art === kind;
       return btn(penArt(art, on ? mine.color : ink.color, on), n, () => T.usePen(n), { cls: "pen", on });
     }), line(),
     (board.tool === "Stift" ? [1.4, 2.5, 5] : [1.9, 3.3, 6]).map((width, i) => btn("", "Strich " + ["fein", "mittel", "breit"][i], () => T.setInk({ width }), { cls: "stroke s" + i, on: Math.abs(mine.width - width) < 0.05 })), line(),
-    (barColors[board.tool] ?? barColors[""]).map((c) => h("button", { type: "button", class: "swatch" + (mine.color === c ? " on" : ""), title: "Farbe #" + c, "aria-label": "Farbe #" + c, "aria-pressed": String(mine.color === c), style: { background: "#" + c }, onclick: () => T.setInk({ color: c }) })),
+    (barColors[board.tool] ?? barColors[""]).map((c, i) => h("button", { type: "button", class: "swatch" + (mine.color === c ? " on" : ""), title: "Farbe #" + c, "aria-label": "Farbe #" + c, "data-key": "Farbfeld " + (i + 1), "aria-pressed": String(mine.color === c), style: { background: "#" + c }, onclick: () => T.setInk({ color: c }) })),
     colorDot("Weitere Farbe", mine.color, (color) => T.setInk({ color })),
-  ].flat());
+  ].flat();
 }
+// Floats above the sheet while a pen is chosen.
+function drawPens() {
+  const box = $(".penbar");
+  box.hidden = !penTools.includes(board.tool) || board.privacy || studioOpen || !W.visible("penbar");
+  box.replaceChildren(...B.apply("stifte", penItems()).shown);
+}
+const toolRow = (tab) => {
+  const nodes = rows[tab]().flat(9).filter(Boolean);
+  return tab === "Zeichnen" ? W.customize(nodes) : nodes;
+};
 let toolKey = "";
 function drawTools() {
   const box = $(".tools"), s = board.tab === "Start" ? looks() : 0, p = T.current();
   // Rebuilding under the pointer would break sliders and focus.
-  const key = JSON.stringify([W.revision(), board.tab, board.hiddenTools, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, board.privacy, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
+  const key = JSON.stringify([W.revision(), board.tab, board.bars, board.paper, board.sheets, board.tool, board.inks, board.pen, s, board.erase, board.snap, board.theme, board.focus, board.penOnly, board.headings, !!board.recording, studioOpen, board.privacy, p?.grid, p?.paper, p?.tint, p?.star, p?.tags, board.layer]);
   if (key === toolKey) return;
   toolKey = key;
   drawPens();
   const at = [...box.children].indexOf(document.activeElement), left = box.scrollLeft;
-  box.replaceChildren(...W.customize(rows[board.tab]().flat(9).filter(Boolean)));
+  box.replaceChildren(...B.apply(board.tab, toolRow(board.tab)).shown);
   box.scrollLeft = left;
   if (at >= 0) box.children[at]?.focus({ preventScroll: true });
 }
@@ -501,15 +529,15 @@ function drawFloat() {
     ed.shown = true;
     return;
   }
-  const key = JSON.stringify([list.map((t) => [t.id, t.hidden, t.index, t.group, t.ink.color, t.angle, t.sx]), I.playing()]);
+  const key = JSON.stringify([list.map((t) => [t.id, t.hidden, t.index, t.group, t.ink.color, t.angle, t.sx]), I.playing(), board.bars]);
   if (key === floatKey) return;
   floatKey = key;
   const one = list.length === 1 ? list[0] : null, texts = list.filter((t) => g.isText(t) || t.kind === "Tabelle");
   const openWord = one && { Link: "Öffnen", Datei: "Sichern", Audio: I.playing() === one.id ? "Stopp" : "Abspielen", Tabelle: "Bearbeiten", Text: "Bearbeiten" }[one.kind];
   const all = list.every((t) => t.group && t.group === list[0].group);
-  box.replaceChildren(h("div", { class: "row" },
-    h("b", {}, list.length + " ausgewählt"), openWord && say(openWord, { onclick: () => (one.formula ? editFormula(one) : I.open(one)) }),
-    one?.pdfCount > 1 && [btn("left", "Vorige PDF-Seite", () => I.turnPDF(one, -1), { disabled: one.index <= 1 }), h("span", {}, `${one.index} / ${one.pdfCount}`), btn("right", "Nächste PDF-Seite", () => I.turnPDF(one, 1), { disabled: one.index >= one.pdfCount })],
+  const entries = [
+    h("b", { "data-key": "Anzahl" }, list.length + " ausgewählt"), openWord && say(openWord, { "data-key": "Öffnen", onclick: () => (one.formula ? editFormula(one) : I.open(one)) }),
+    one?.pdfCount > 1 && [btn("left", "Vorige PDF-Seite", () => I.turnPDF(one, -1), { disabled: one.index <= 1 }), h("span", { "data-key": "PDF-Seitenzahl" }, `${one.index} / ${one.pdfCount}`), btn("right", "Nächste PDF-Seite", () => I.turnPDF(one, 1), { disabled: one.index >= one.pdfCount })],
     btn("center", "Auswahl einpassen", I.zoomSelection), texts.length > 0 && "speechSynthesis" in window && btn("speak", "Vorlesen", () => I.readAloud(texts)),
     colorDot("Farbe", list[0].ink.color, (c) => {
       const plain = list.filter((t) => !g.isText(t)), words = list.filter(g.isText);
@@ -518,12 +546,14 @@ function drawFloat() {
     }),
     texts.some((t) => !t.formula && t.value.trim()) && btn("cards", "Lernkarten daraus", () => P.study(P.cardText(texts.filter((t) => !t.formula)))),
     btn("rotl", "Nach links drehen", () => T.turn(-Math.PI / 2)), btn("rotr", "Nach rechts drehen", () => T.turn(Math.PI / 2)),
-    one?.kind === "Bild" && say("Zuschneiden", { onclick: () => I.crop(one) }),
+    one?.kind === "Bild" && say("Zuschneiden", { "data-key": "Zuschneiden", onclick: () => I.crop(one) }),
     one && drop("Strecken", () => [["Breite ändern …", () => askStretch(true)], ["Höhe ändern …", () => askStretch(false)], "-", ["Breiter", () => T.stretch(true, 1.1)], ["Schmaler", () => T.stretch(true, 1 / 1.1)], ["Höher", () => T.stretch(false, 1.1)], ["Flacher", () => T.stretch(false, 1 / 1.1)]]),
     drop("Transformieren", () => [["Horizontal spiegeln", () => T.flip(false)], ["Vertikal spiegeln", () => T.flip(true)], ["Originalform", T.straighten], one && g.isMedia(one) && ["Zuschneiden …", () => I.crop(one), { icon: "crop" }], ["Als Sticker sichern …", I.saveSticker, { icon: "smile" }]]),
-    btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt im Präsentationsmodus und PDF", T.hide),
+    btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt im Präsentationsmodus und PDF", T.hide, { "data-key": "Privat" }),
     drop("Anordnen", () => [["Ganz nach vorn", () => T.order("front")], ["Eine Ebene nach vorn", () => T.order("up")], ["Eine Ebene nach hinten", () => T.order("down")], ["Ganz nach hinten", () => T.order("back")], "-", list.length > 1 && !all && ["Gruppieren", T.group], list.some((t) => t.group) && ["Gruppe lösen", T.ungroup], list.length > 1 && ["Ausrichten", T.arrangements.map((n) => [n, () => T.arrange(n)])], ["Ebene", T.layers().map((n) => [n, () => T.toLayer(n), { disabled: !!T.styleOf(n).locked, checked: list.every((t) => (t.layer ?? "Notizen") === n) }])]]),
-    btn("trash", "Löschen", T.removeSelected, { cls: "danger" })));
+    btn("trash", "Löschen", T.removeSelected, { cls: "danger" })].flat().filter(Boolean);
+  const { shown, all: every } = B.apply("auswahl", entries), hidden = every.filter((n) => n.classList.contains("off"));
+  box.replaceChildren(h("div", { class: "row" }, shown, hidden.length > 0 && btn("more", "Ausgeblendete Einträge", (e) => pop(e.currentTarget, h("div", { class: "row" }, hidden.map((n) => (n.classList.remove("off"), n))), { cls: "tool" }))));
 }
 async function askStretch(wide) {
   const v = await ask(wide ? "Breite in Prozent" : "Höhe in Prozent", "100", { hint: "100 ist die jetzige Größe. " + (wide ? "Die Höhe" : "Die Breite") + " bleibt gleich. Auch die Griffe an den Seiten strecken und stauchen." });
@@ -538,10 +568,11 @@ function drawChip() {
   counter.textContent = (i + 1) + " / " + l.length;
   counter.hidden = !board.privacy;
   $(".leave .lessonTime").hidden = !board.privacy;
-  chip.children[1].textContent = Math.round(V.view.z * 100) + " %";
-  chip.children[2].disabled = i <= 0;
-  chip.children[3].textContent = `${i + 1} / ${l.length}`;
-  chip.children[4].disabled = i >= l.length - 1;
+  const [, zoom, before, number, after] = chipNodes;
+  zoom.textContent = Math.round(V.view.z * 100) + " %";
+  before.disabled = i <= 0;
+  number.textContent = `${i + 1} / ${l.length}`;
+  after.disabled = i >= l.length - 1;
 }
 
 // MARK: Timer
@@ -579,8 +610,14 @@ export function draw() {
     state.page = state.book = null;
     if (next) return openBook(next);
   }
+  document.body.classList.toggle("noRail", board.rail === false);
   drawTop();
   drawTools();
+  for (const [id, box, nodes] of [["chip", $(".chip"), chipNodes], ["leave", $(".leave"), leaveNodes]]) {
+    const { all } = B.apply(id, [...nodes]);
+    // Only moved when the order changes, so that the focus stays.
+    if (all.some((n, i) => box.children[i] !== n)) box.append(...all);
+  }
   drawRail();
   drawSide();
   drawFloat();
@@ -592,14 +629,58 @@ export function draw() {
     box.replaceChildren(...studio(toggleStudio).flat(9).filter(Boolean));
     box.scrollTop = top;
   }
-  const reason = T.current() && !board.privacy && S.lock(state.page), note = $(".locked");
-  note.hidden = !reason;
-  note.textContent = reason || "";
+  const reason = T.current() && !board.privacy && S.lock(state.page), note = $(".locked"), warning = !board.privacy && state.warning;
+  note.hidden = !reason && !warning;
+  note.replaceChildren(...[reason, warning, warning && say("Erneut versuchen", { onclick: () => location.reload() })].filter(Boolean).flatMap((x) => [x, " "]));
   $(".empty").hidden = !!T.current();
   $(".leave").hidden = !(board.focus || board.privacy);
   $(".leave .dark").hidden = !board.privacy;
   $(".blackout").hidden = !board.dark;
   V.redraw();
+}
+// MARK: Bars of one's own
+
+let chipNodes, leaveNodes;
+const picks = ["Anzahl", "Öffnen", "Vorige PDF-Seite", "PDF-Seitenzahl", "Nächste PDF-Seite", "Auswahl einpassen", "Vorlesen", "Farbe", "Lernkarten daraus", "Nach links drehen", "Nach rechts drehen", "Zuschneiden", "Strecken", "Transformieren", "Duplizieren", "Sperren", "Privat", "Anordnen", "Löschen"];
+function defineBars() {
+  const own = (id) => () => ((board.bars ??= {})[id] ??= {});
+  const add = (id, title, build, fixed, more) => B.define(id, { title, build, fixed, prefs: own(id), ...more });
+  add("Zeichnen", "Werkzeugzeile Zeichnen", () => toolRow("Zeichnen"), ["Auswahl", "Hand", "Stift", "Radierer"], { prefs: W.toolSet, defaults: W.toolDefaults });
+  add("Einfügen", "Werkzeugzeile Einfügen", () => toolRow("Einfügen"), ["Auswahl"]);
+  add("Start", "Werkzeugzeile Start", () => toolRow("Start"), ["Auswahl"]);
+  add("Ansicht", "Werkzeugzeile Ansicht", () => toolRow("Ansicht"), ["Leisten anpassen"]);
+  add("reiter", "Reiter oben", tabs, ["Zeichnen", "Ansicht"]);
+  add("oben", "Leiste oben rechts", topButtons, ["Zurück", "Weitere Funktionen"]);
+  add("stifte", "Stiftleiste über dem Blatt", penItems, []);
+  add("auswahl", "Leiste an der Auswahl", () => picks.map((k) => h("button", { "data-key": k })), ["Anzahl", "Löschen"], { contextual: true });
+  add("chip", "Ansicht unten rechts", () => [...chipNodes], []);
+  add("leave", "Präsentationsleiste", () => [...leaveNodes], ["Beenden"], { contextual: true });
+}
+export function bars() {
+  T.finishEdit();
+  const pick = (title, values, value, f) => h("label", {}, title, h("select", { "aria-label": title, onchange: (e) => f(e.target.value) }, Object.entries(values).map(([v, label]) => h("option", { value: v, selected: v === value }, label))));
+  const check = (title, on, f) => h("label", {}, h("input", { type: "checkbox", checked: on, onchange: (e) => f(e.target.checked) }), title);
+  const look = (redraw) => {
+    const { bar, penbar } = W.looks();
+    return [
+      pick("Farben", { "": "Wie das System", light: "Hell", dark: "Dunkel" }, board.theme, (v) => (T.set({ theme: v }), theme(), redraw())),
+      pick("Symbole", { Klein: "Klein", Normal: "Mittel", Groß: "Groß" }, bar.size, (size) => W.changeLook({ size })),
+      pick("Lage der Werkzeugzeile", { oben: "Oben", unten: "Unten", links: "Links", rechts: "Rechts", schwebend: "Schwebend" }, bar.edge, (edge) => W.changeLook({ edge })),
+      check("Werkzeuge beschriften", !!bar.labels, (labels) => W.changeLook({ labels })),
+      check("Gruppen trennen", bar.groups !== false, (groups) => W.changeLook({ groups })),
+      check("Stiftleiste über dem Blatt", penbar, (penbar) => W.changeLook({ penbar })),
+      check("Heftleiste links", board.rail !== false, (rail) => T.set({ rail })),
+    ];
+  };
+  B.openBars({
+    look,
+    changed: () => (T.set({}), W.keepBars()),
+    reset: () => {
+      T.set({ theme: "", rail: true });
+      theme();
+      W.changeLook({ size: "Normal", edge: "oben", labels: false, groups: true, penbar: true });
+    },
+  });
 }
 export function build() {
   board.formula = editFormula;
@@ -609,10 +690,12 @@ export function build() {
   $(".bookfind").addEventListener("input", (e) => ((bookQuery = e.target.value), T.refresh()));
   $(".directory header").append(btn("close", "Heftauswahl schließen", () => ((directory = false), T.refresh())));
   $(".directory footer").append(btn("plus", "Neues Heft", newBook, { text: "Neues Heft" }), btn("sync", "Konto und Synchronisation", () => P.account(signOut), { text: "Synchronisation …" }), btn("archive", "Archiv", P.openArchive, { text: "Archiv …" }));
-  $(".outline footer").append(btn("cards", "Lernkarten", P.study, { text: "Lernkarten" }), h("div", { class: "split" }, btn("plus", "Neue Seite", () => newPage(), { text: "Neue Seite" }), btn("down", "Papier der neuen Seite", (e) => menu(e.currentTarget, ["Neue Seite", ...["Endlos", "A4 Hoch", "A4 Quer"].map((n) => [n, () => newPage(place(), { paper: n })]), "-", ["Neuer Abschnitt", () => add("Abschnitt", holder())], ["Neuer Ordner", () => add("Ordner", holder())]]))));
+  $(".outline footer").append(btn("cards", "Lernkarten", P.study, { text: "Lernkarten" }), h("div", { class: "split" }, btn("plus", "Neue Seite", () => newPage(), { text: "Neue Seite" }), btn("down", "Papier der neuen Seite", (e) => menu(e.currentTarget, ["Neue Seite", ...Object.entries(formats).map(([n, label]) => [label, () => newPage(place(), { paper: n })]), ["Standard: " + newText(), newMenu()], "-", ["Neuer Abschnitt", () => add("Abschnitt", holder())], ["Neuer Ordner", () => add("Ordner", holder())]]))));
   const zoom = say("100 %", { title: "Auf 100 % · lange drücken für die ganze Seite", "aria-label": "Zoom", onclick: () => (Date.now() - held > 500 && held ? V.fit() : V.zoomTo(1)), onpointerdown: () => (held = Date.now()) });
   let held = 0;
-  $(".chip").append(btn("center", "Ansicht zentrieren", V.standard, { cls: "center" }), zoom, btn("left", "Vorige Seite", () => neighbor(-1)), h("span", {}), btn("right", "Nächste Seite", () => neighbor(1)));
+  zoom.dataset.key = "Zoom";
+  chipNodes = [btn("center", "Ansicht zentrieren", V.standard, { cls: "center" }), zoom, btn("left", "Vorige Seite", () => neighbor(-1)), h("span", { "data-key": "Seitenzahl" }), btn("right", "Nächste Seite", () => neighbor(1))];
+  $(".chip").append(...chipNodes);
   $(".saved").addEventListener("click", () => P.account(signOut));
   $(".path").addEventListener("click", () => T.current() && S.mayWrite() && (T.set({ side: true }), (renaming = state.page), (directory = false), T.refresh()));
   $(".veil").addEventListener("click", () => T.set({ side: false }));
@@ -620,9 +703,13 @@ export function build() {
   $(".timer").append(btn("close", "Timer beenden", () => runTimer(0)), h("b", {}));
   $(".leave").append(
     btn("left", "Vorige Seite", () => neighbor(-1)),
-    say("", { class: "pageCount", title: "Seitenübersicht", onclick: P.overview }),
+    say("", { class: "pageCount", title: "Seitenübersicht", "data-key": "Seitenzahl", onclick: P.overview }),
     btn("right", "Nächste Seite", () => neighbor(1)),
-    btn("timer", "Timer", (e) => timerMenu(e.currentTarget), { cls: "lessonTime" }), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { onclick: () => (board.privacy ? privacy(false) : focus()) }));
+    btn("timer", "Timer", (e) => timerMenu(e.currentTarget), { cls: "lessonTime" }), btn("laser", "Laser", () => ((board.tool = board.tool === "Laser" ? "Hand" : "Laser"), T.refresh())), btn("sun", "Abdunkeln oder einblenden", () => ((board.dark = !board.dark), T.refresh()), { cls: "dark" }), say("Beenden", { "data-key": "Beenden", onclick: () => (board.privacy ? privacy(false) : focus()) }));
+  leaveNodes = [...$(".leave").children];
+  defineBars();
+  resizable($(".side"), "Spalte", { grip: $(".side-edge") });
+  resizable($(".studio"), "Pinselstudio", { grip: $(".studio-edge"), x: -1 });
   $(".blackout").addEventListener("click", () => ((board.dark = false), T.refresh()));
   V.hooks.moved = () => {
     drawChip();

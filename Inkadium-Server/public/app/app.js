@@ -1,6 +1,6 @@
 import * as W from "./workspace.js";
 // Starts the web app: account, one writing tab at a time, keys, clipboard.
-import { $, closePop, fail, guard, h, say, toast } from "./dom.js";
+import { $, closePop, fail, guard, h, say, startProblem, toast } from "./dom.js";
 import * as S from "./store.js";
 import * as T from "./tools.js";
 import * as V from "./canvas.js";
@@ -25,7 +25,7 @@ async function begin() {
       await S.forgetOthers(null);
       return location.replace("/");
     }
-    return wall(e.message, "Noch einmal", () => location.reload());
+    return wall(startProblem(e), "Erneut versuchen", () => location.reload());
   }
   if (me.user.reset) return location.replace("/");
   const channel = new BroadcastChannel("notizwerk-" + me.user.id);
@@ -100,11 +100,11 @@ addEventListener("online", () => state.user && !left && S.sync());
 
 let sent;
 function share(channel, always) {
-  const p = T.current(), v = JSON.stringify([board.dark, V.view.x, V.view.y, V.view.z, V.view.w]);
+  const p = T.current(), v = JSON.stringify([board.dark, V.view.x, V.view.y, V.view.z, V.view.w, V.uncovered()]);
   if (!p || (!always && sent?.p === p && sent.v === v)) return;
   sent = { p, v };
   if (board.dark) return channel.postMessage({ dark: true });
-  channel.postMessage({ version: S.entries.get(state.page).body.v, page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, names: S.media(p).map((n) => [n, S.names.get(n)]) });
+  channel.postMessage({ version: S.entries.get(state.page).body.v, page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, peeled: V.uncovered(), names: S.media(p).map((n) => [n, S.names.get(n)]) });
 }
 async function watch(channel, me) {
   await S.start(me.user, me.license);
@@ -123,7 +123,7 @@ async function watch(channel, me) {
     // The same part of the sheet, as large as it fits.
     const k = V.view.w / data.view.w;
     Object.assign(V.view, { z: data.view.z * k, x: data.view.x * k, y: data.view.y * k });
-    V.redraw();
+    V.uncover(data.peeled);
   };
   channel.postMessage({ hello: true });
 }
@@ -203,4 +203,4 @@ addEventListener("drop", guard(async (e) => {
   e.preventDefault();
   if (T.current()) await I.insertFiles([...e.dataTransfer.files], e.target.closest?.(".stage") ? V.toPage(e.clientX, e.clientY) : undefined);
 }));
-begin().catch(fail);
+begin().catch((e) => (document.body.classList.contains("ready") ? fail(e) : wall(startProblem(e), "Erneut versuchen", () => location.reload())));
