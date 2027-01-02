@@ -155,7 +155,7 @@ extension Board {
       {
         let name = prefix + file.lastPathComponent
         if done.contains(name) || name == "Bibliothek.json" || name == "Fenster.json"
-          || name == "Sticker.json" || name == LibraryWriter.journalName || file.lastPathComponent.hasPrefix(".dat.nosync")
+          || name == "Sticker.json" || name == FileDesk.folderName || name == LibraryWriter.journalName || file.lastPathComponent.hasPrefix(".dat.nosync")
         {
           continue
         }

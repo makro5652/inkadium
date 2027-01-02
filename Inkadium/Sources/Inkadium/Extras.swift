@@ -41,22 +41,23 @@ extension Board {
     beginTable(t)
   }
   func attach() {
-    pickFiles([.item]) { [self] urls in
-      guard let url = urls.first else { return }
-      do {
-        let file = UUID().uuidString + "." + (url.pathExtension.isEmpty ? "bin" : url.pathExtension)
-        try FileManager.default.copyItem(at: url, to: assets.appendingPathComponent(file))
-        insert(
-          Item(
-            kind: .file, box: CGRect(x: middle.x - 152, y: middle.y - 28, width: 304, height: 56),
-            value: url.lastPathComponent, asset: file))
-      } catch { self.error = error.localizedDescription }
+    pickFiles([.item], multiple: true) { [self] urls in
+      // Documents ask how, everything else becomes an attachment here. Pictures have their own button.
+      receive(urls.filter { Self.asks($0.pathExtension.lowercased()) }, at: middle)
+      for (i, url) in urls.filter({ !Self.asks($0.pathExtension.lowercased()) }).enumerated() {
+        let p = CGPoint(x: middle.x + CGFloat(i * 28), y: middle.y + CGFloat(i * 28))
+        do { insert(try attachment(url, at: p)) } catch { self.error = error.localizedDescription }
+      }
     }
   }
   func saveAttachment(_ t: Item) {
-    saveFile(t.value) { [self] u in
-      try Data(contentsOf: assets.appendingPathComponent(t.asset)).write(to: u, options: .atomic)
-    }
+    do {
+      let file = try attachmentFile(t), foreign = page.course != nil || Attachment.foreign(file)
+      saveFile(Attachment.name(t)) { u in
+        try Data(contentsOf: file).write(to: u, options: .atomic)
+        if foreign { Attachment.quarantine(u) }
+      }
+    } catch { self.error = error.localizedDescription }
   }
   func record() {
     if recording {

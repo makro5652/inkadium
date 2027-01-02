@@ -406,6 +406,7 @@ struct ReadingBar: View {
       needsDisplay = true
       let menu = NSMenu()
       menu.addItem(readItem(self, #selector(readSelection)))
+      addFileItems(menu)
       return menu
     }
     @objc func readSelection() { m.readAloud() }

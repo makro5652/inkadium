@@ -162,7 +162,9 @@ func brushVariantTests() throws {
     return try JSONSerialization.data(withJSONObject: file)
   }
   let newer = try BrushFile.read(changed { $0["neu"] = 1; $1["spaeter"] = ["a": 1] })
-  precondition(newer.ink == ink, "Unbekannte Felder stören")
+  var expectedInk = ink
+  expectedInk.extra = ["spaeter": .object(["a": .int(1)])]
+  precondition(newer.ink == expectedInk, "Unbekannte Felder stören")
   var broken = [Data(), Data("kein JSON".utf8), data.dropLast(20), data + Data(repeating: 32, count: BrushFile.limit)]
   broken += try [
     changed { $0["format"] = "anderes"; $1["x"] = 0 }, changed { $0["ink"] = nil; $1["x"] = 0 },

@@ -676,6 +676,7 @@ final class Board: ObservableObject {
   var file: URL { root.appendingPathComponent("Bibliothek.json") }
   var pending: DispatchWorkItem?
   let disk = DispatchQueue(label: "de.tafelwerk.bibliothek", qos: .utility)
+  private(set) lazy var files = FileDesk(self)
   let writer = LibraryWriter()  // Only used on the disk queue.
   var generation = 0
   var damaged = false

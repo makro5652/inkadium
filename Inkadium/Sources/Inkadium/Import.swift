@@ -14,6 +14,8 @@ extension Board {
   }
   func receive(_ urls: [URL], at p: CGPoint) {
     finishInline()
+    var failed = [String]()
+    defer { if !failed.isEmpty { error = failed.joined(separator: "\n") } }
     for (i, u) in urls.enumerated() {
       if u.pathExtension.lowercased() == "pdf" {
         incoming.append(
@@ -23,14 +25,23 @@ extension Board {
             sheets: PDFDocument(url: u)?.pageCount ?? 1))
         continue
       }
+      let end = u.pathExtension.lowercased()
+      if Self.asks(end) {
+        incoming.append(
+          PendingPDF(
+            url: u, pageID: page.id, point: CGPoint(x: p.x + CGFloat(i * 28), y: p.y + CGFloat(i * 28)),
+            tables: end == "xlsx" ? (try? TableFile.Book(u).names) ?? [] : []))
+        continue
+      }
       do {
         try load(u, at: CGPoint(x: p.x + CGFloat(i * 28), y: p.y + CGFloat(i * 28)))
       } catch {
-        self.error = u.lastPathComponent + " – " + error.localizedDescription
+        failed.append(u.lastPathComponent + " – " + error.localizedDescription)
       }
     }
   }
-  func load(_ u: URL, at p: CGPoint, pdf place: PDFPlace = .onePage) throws {
+  // Returns the name of the new medium.
+  @discardableResult func load(_ u: URL, at p: CGPoint, pdf place: PDFPlace = .onePage) throws -> String {
     let type = UTType(filenameExtension: u.pathExtension) ?? .data
     let fileName = UUID().uuidString + "." + u.pathExtension
     let path = assets.appendingPathComponent(fileName)
@@ -51,11 +62,11 @@ extension Board {
           Item(
             kind: .pdf, box: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h),
             value: title, asset: fileName, pdfCount: pdf.pageCount))
-        return
+        return fileName
       }
       if place != .pages {
         try sheets(pdf, u, path, title, here: place == .here)
-        return
+        return fileName
       }
       var batch = [Sheet]()
       for n in 0..<pdf.pageCount {
@@ -86,6 +97,10 @@ extension Board {
         Item(
           kind: .audio, box: CGRect(x: p.x - 145, y: p.y - 28, width: 290, height: 56),
           value: title, asset: fileName))
+    } else if !type.conforms(to: .image) {
+      let t = try attachment(u, at: p)
+      insert(t)
+      return t.asset
     } else {
       guard let image = NSImage(contentsOf: u), image.size.width > 0, image.size.height > 0 else {
         throw CocoaError(.fileReadUnsupportedScheme)
@@ -99,6 +114,7 @@ extension Board {
           kind: .image, box: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h),
           value: title, asset: fileName))
     }
+    return fileName
   }
   static func fitted(_ size: CGSize, _ r: CGRect) -> CGRect {
     let z = min(r.width / max(1, size.width), r.height / max(1, size.height))
@@ -118,11 +134,7 @@ extension Board {
     guard !here || canAddSheets else { throw SchoolError("Hier lassen sich keine Blätter hinzufügen.") }
     let list = (0..<pdf.pageCount).compactMap { pdf.page(at: $0) }
     guard list.count == pdf.pageCount else { throw CocoaError(.fileReadCorruptFile) }
-    // The page as it is read, a rotated one lies on its side.
-    let sizes = list.map { p -> CGSize in
-      let s = p.bounds(for: .cropBox).size
-      return p.rotation % 180 == 0 ? s : CGSize(width: s.height, height: s.width)
-    }
+    let sizes = list.map(\.readSize)
     var s = page
     if !here {
       s = Sheet(book: page.book, name: title, grid: .plain, node: page.node)
@@ -203,6 +215,12 @@ extension Board {
   }
   func paste() {
     if pasteItems() { return }
+    #if !os(macOS)
+      let copied = UIPasteboard.general.itemProviders.filter {
+        $0.suggestedName != nil && !$0.hasItemConformingToTypeIdentifier(UTType.image.identifier) && !$0.canLoadObject(ofClass: NSURL.self)
+      }
+      if !copied.isEmpty { return Dropped.load(copied) { [self] in receive($0, at: middle) } }
+    #endif
     let pb = NSPasteboard.general
     if let files = pb.readObjects(
       forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty

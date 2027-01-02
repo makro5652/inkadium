@@ -893,6 +893,33 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     window.setContentSize(NSSize(width: 1280, height: 860))
     try await capture("Blaetter")
     window.setContentSize(NSSize(width: 960, height: 620))
+    // Documents: the question after dropping them, a selected attachment, the note about an old printout, the export.
+    m.page = Sheet(book: m.page.book, name: "Dateien", node: m.page.node)
+    let word = PendingPDF(url: URL(fileURLWithPath: "/tmp/Arbeitsblatt Säuren.docx"), pageID: m.page.id, point: .zero)
+    m.incoming = [word]
+    try await capture("Dateien-Einfuegen-schmal")
+    m.incoming = [PendingPDF(url: URL(fileURLWithPath: "/tmp/Noten.xlsx"), pageID: m.page.id, point: .zero, tables: ["Noten", "Mitarbeit"])]
+    window.setContentSize(NSSize(width: 1280, height: 860))
+    try await capture("Dateien-Einfuegen")
+    m.incoming = []
+    m.insert(Item(kind: .file, box: CGRect(x: 120, y: 120, width: 304, height: 56), value: "Arbeitsblatt Säuren.docx", asset: "a.docx"))
+    m.files.stale = (UUID(), "Arbeitsblatt Säuren.docx")
+    for design in ["macOS", "Kompakt", "Aqua Modern"] {
+      UserDefaults.standard.set(design, forKey: "NWDesign")
+      try await capture("Dateien-Anhang-" + design.replacingOccurrences(of: " ", with: "-"))
+    }
+    m.files.stale = nil
+    for (format, range) in [(Exporter.Format.pdf, Board.ExportRange.page), (.csv, .book)] {
+      let panel = NSHostingView(rootView: ExportPanel(m: m, range: range, format: format).background(Color(nsColor: .windowBackgroundColor)))
+      panel.frame.size = panel.fittingSize
+      let sheet = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      sheet.contentView = panel
+      try await Task.sleep(nanoseconds: 300_000_000)
+      let rep = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
+      panel.cacheDisplay(in: panel.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Dateien-Export-\(format == .pdf ? "PDF" : "CSV").png"))
+    }
+    window.setContentSize(NSSize(width: 960, height: 620))
     m.incoming = []
     m.lib = lib
     m.go(at)

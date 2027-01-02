@@ -92,7 +92,7 @@
   {
     "group": "Einfügen",
     "title": "PDF, Bilder, Dateien und Sticker",
-    "body": "Füge ein PDF als blätterbares Objekt ein oder verteile die Blätter auf Seiten. Wähle ein Bild zum Zuschneiden oder Beschriften. Dateien werden als Anhänge abgelegt. Im Stickermenü kannst du häufig verwendete Auswahlen auf dem Gerät speichern."
+    "body": "Füge ein PDF als blätterbares Objekt ein oder verteile die Blätter auf Seiten. Wähle ein Bild zum Zuschneiden oder Beschriften. Dateien werden als Anhänge abgelegt: Ein Doppelklick öffnet sie in ihrem Programm, und was du dort sicherst, übernimmt Inkadium. Bei Word-, Excel- und PowerPoint-Dateien kannst du zusätzlich einen Ausdruck zum Beschriften einfügen, Texte und Tabellen auch zum Bearbeiten. Im Stickermenü kannst du häufig verwendete Auswahlen auf dem Gerät speichern."
   },
   {
     "group": "Einfügen",
@@ -162,7 +162,7 @@
   {
     "group": "Sichern",
     "title": "Drucken, PDF und Export",
-    "body": "Wähle die Seite oder das Heft beim Export. Auf einer freien Tafel begrenzen A4-Druckrahmen den Ausschnitt. Prüfe in der Vorschau, ob alles sichtbar ist. Ein PDF eignet sich zum Weitergeben. Verwende für späteres Bearbeiten zusätzlich eine Inkadium-Sicherung."
+    "body": "Wähle die Seite oder das Heft beim Export. Auf einer freien Tafel begrenzen A4-Druckrahmen den Ausschnitt. Prüfe in der Vorschau, ob alles sichtbar ist. Ein PDF eignet sich zum Weitergeben. Unter „Exportieren …“ gibt es außerdem Word, Markdown, Text, PNG, Tabellen für Excel und die Anhänge. Verwende für späteres Bearbeiten zusätzlich eine Inkadium-Sicherung."
   },
   {
     "group": "Verwaltung",

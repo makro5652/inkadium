@@ -255,7 +255,7 @@ struct Desk: View {
           if !m.privacy && !m.focusMode {
             CourseBar(m: m, school: school)
           }
-          Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
             .overlay { TextBarLayer(m: m, state: m.textBar) }
             .overlay(alignment: .top) { ReadingBar(reading: m.reading) }
@@ -308,6 +308,7 @@ struct Desk: View {
       .sheet(isPresented: $m.handbook) { Handbook(context: "Alle") }
       .sheet(isPresented: $m.study) { StudyPanel(m: m).guided("Lernen") }
       .modifier(DrawingSheets(m: m))
+      .overlay(alignment: .top) { AnyView(FileHost(m: m, desk: m.files)) }
       .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive).guided("Sichern") }
       .confirmationDialog(
         "Das Ziel dieses Links liegt im Archiv.",
@@ -621,11 +622,11 @@ struct Desk: View {
       HStack {
         name.frame(minWidth: 120, alignment: .leading)
         Spacer()
-        HStack { pdfChoices(pending.sheets) }.fixedSize()
+        HStack { importChoices(pending) }.fixedSize()
       }
       VStack(alignment: .leading) {
         name
-        ScrollView(.horizontal, showsIndicators: false) { HStack { pdfChoices(pending.sheets) }.fixedSize() }
+        ScrollView(.horizontal, showsIndicators: false) { HStack { importChoices(pending) }.fixedSize() }
       }
     }
   }
@@ -644,6 +645,10 @@ struct Desk: View {
       .disabled(!m.canAddSheets || m.page.count < 2)
   }
   @ViewBuilder var exportItems: some View {
+    Button("Exportieren …") {
+      m.finishInline()
+      m.files.exporting = true
+    }.help("PDF, Word, Markdown, Bilder, Tabellen und Anhänge · Seite, Abschnitt oder Heft")
     Button("PDF-Vorschau") {
       m.finishInline()
       do { preview = try m.document([m.page]) } catch { m.error = error.localizedDescription }
