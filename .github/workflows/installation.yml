@@ -71,7 +71,7 @@ jobs:
           id=$(api '{"op":"courses"}' | jq -r '.courses[0].id')
           api "{\"op\":\"course\",\"course\":\"$id\"}" | jq -e '.sections' > /dev/null
           # Prüfung nach dem Start absichtlich scheitern lassen.
-          sed "s/includes('Inhaltsbibliothek')/includes('gibt es nicht')/" update.sh > "$RUNNER_TEMP/broken.sh"
+          sed "s/includes('Inhaltsbibliothek')/includes('marke-die-nie-vorkommt')/" update.sh > "$RUNNER_TEMP/broken.sh"
           if sudo bash "$RUNNER_TEMP/broken.sh" > "$RUNNER_TEMP/log" 2>&1; then exit 1; fi
           cat "$RUNNER_TEMP/log"
           grep 'vor dem Update wiederhergestellt' "$RUNNER_TEMP/log"
