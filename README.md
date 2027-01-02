@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.10.0 · Build 55** enthält 22 neue Pinsel, Ebenen mit Mischmodi und Sperren, Zeichenhilfen, Klebeband und ein Standbild für das Klassenfenster. Word- und Excel-Dateien lassen sich importieren, extern bearbeiten und wieder übernehmen. Bei Kursen zeigt die Verteilvorschau die neuen Kopien pro Person. Für Rückmeldungen mit Punkten, Entwürfen und Verlauf wird der zugehörige Kursserver benötigt.
+**1.10.0 · Build 56** enthält 22 neue Pinsel, Ebenen mit Mischmodi und Sperren, Zeichenhilfen, Klebeband und ein Standbild für das Klassenfenster. Word- und Excel-Dateien lassen sich importieren, extern bearbeiten und wieder übernehmen. Bei Kursen zeigt die Verteilvorschau die neuen Kopien pro Person. Für Rückmeldungen mit Punkten, Entwürfen und Verlauf wird der zugehörige Kursserver benötigt.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 
