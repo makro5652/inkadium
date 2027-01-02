@@ -14,8 +14,8 @@ android {
         applicationId "de.inkadium.app" // Nie ändern: Ein anderer Name ist eine andere, leere App.
         minSdk 28
         targetSdk 36
-        versionCode 9
-        versionName "2.4.0"
+        versionCode 10
+        versionName "2.5.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
     androidResources { localeFilters += ["de"] }

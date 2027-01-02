@@ -4,7 +4,7 @@ Eigenständige App in Kotlin mit eigenem Editor und lokaler Datenbank. Sie brauc
 
 ## Installieren
 
-1. Auf dem Handy mit Android 9 oder neuer [Inkadium-Android-2.4.0.apk](Ausgabe/Inkadium-Android-2.4.0.apk) laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
+1. Auf dem Handy mit Android 9 oder neuer [Inkadium-Android-2.5.0.apk](Ausgabe/Inkadium-Android-2.5.0.apk) laden und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf.
 2. Die Version 1 (Hülle um die Webversion) wird dabei ersetzt.
 3. Für den Abgleich oben rechts **Konto** öffnen und anmelden. Voreingestellt ist https://inkadium.de. Es erscheinen alle Hefte, für die am Mac oder iPad **Abgleichen** eingeschaltet ist.
 
