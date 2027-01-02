@@ -61,6 +61,20 @@ test("Fassung 4: Ebenen und Pinseldynamik wie in Layers.swift", async () => {
   for (const p of [...parts, ...mirrored(studio, "Vierfach", [0, 0])]) assert.deepEqual([{ ...p.ink, enabled: true }, p.layer, p.fremd], [studio.ink, "A", 7]);
 });
 
+test("Striche mit Neigung sind breiter, alle anderen behalten ihre Grenze", async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { fragments } = await import("./public/app/geo.js");
+  const ink = { color: "000000", width: 10, smooth: 0, enabled: true, tip: "Kohle", spacing: 0.17 }, points = Array.from({ length: 11 }, (_, i) => [i * 20, 0]);
+  const t = (more, force) => finish({ id: "a", kind: "Stift", ink: { ...ink, ...more }, points, tiltWidths: points.map(() => force) });
+  const radius = (t) => Math.round(brushSamples(t)[9].radius * 1000) / 1000;
+  assert.deepEqual([radius(t({}, 5)), radius(t({ tilt: 0 }, 5)), radius(t({ tilt: 0.5 }, 5)), radius(t({ tilt: 1 }, 3.6)), radius(t({ tilt: 1 }, 9))], [7.5, 7.5, 12.5, 18, 30]);
+  // Frame, hits and eraser follow the visible width.
+  const flat = t({ tilt: 1 }, 3.6), plain = t({}, 3.6), pen = t({ tip: undefined, tilt: 1 }, 2);
+  assert.deepEqual([flat.box[1][1], plain.box[1][1], pen.box[1][1], t({ tip: undefined, tilt: 1 }, 1).box[1][1]].map(Math.round), [61, 17, 34, 10]);
+  assert.ok(hit({ items: [flat] }, [100, 15], 1) && !hit({ items: [plain] }, [100, 15], 1));
+  assert.deepEqual([fragments(flat, [100, 15], 4).length, fragments(plain, [100, 15], 4).length, fragments(plain, [100, 5], 4).length], [2, 1, 2]);
+});
+
 test("Formatierter Text: lesen, was die App schreibt, und verlustfrei zurück", () => {
   // Written by NSAttributedString on a Mac, shortened.
   const rtf = String.raw`{\rtf1\ansi\ansicpg1252\cocoartf2908

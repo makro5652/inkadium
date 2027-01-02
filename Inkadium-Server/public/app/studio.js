@@ -11,11 +11,11 @@ const { board } = T;
 
 const tips = { Tusche: 6, Bandzug: 14, Borsten: 20, Kohle: 14, Kreide: 12, Lasur: 36, Airbrush: 42, Sprühfarbe: 38, Perlen: 12, Striche: 8, Schraffur: 12, Welle: 14, Doppelspur: 10, Kreuze: 12, Sterne: 24, Licht: 21 };
 // Plain tips by name, variants by theirs.
-const groups = { Skizzieren: ["Kohle", "Kreide"], Tuschen: ["Tusche", "Bandzug"], Malen: ["Borsten", "Lasur"], Effekte: ["Airbrush", "Sprühfarbe", "Licht"], Muster: ["Perlen", "Striche", "Sterne", "Kreuze", "Schraffur", "Welle", "Doppelspur"] };
+export const groups = { Skizzieren: ["Kohle", "Kreide"], Tuschen: ["Tusche", "Bandzug"], Malen: ["Borsten", "Lasur"], Effekte: ["Airbrush", "Sprühfarbe", "Licht"], Muster: ["Perlen", "Striche", "Sterne", "Kreuze", "Schraffur", "Welle", "Doppelspur"] };
 for (const [name, [, group]] of Object.entries(variants)) groups[group].push(name);
 const brushOf = (ink) => variantOf(ink) ?? ink.tip;
-const titleOf = (name) => variants[name]?.[0] ?? name;
-const styleOf = (name) => {
+export const titleOf = (name) => variants[name]?.[0] ?? name;
+export const styleOf = (name) => {
   if (!variants[name]) return tipInk(name);
   const [, , tip, width, opacity, spacing, taper] = variants[name];
   return { ...tipInk(tip), nib: "studio." + name, width, opacity, spacing, taper };
@@ -61,7 +61,7 @@ export function studio(close) {
     board.tool === "Fläche füllen" && h("p", { class: "dim" }, "In eine geschlossene Form klicken. Mit ⌥ die Füllung entfernen."),
     h("div", { class: "well" }, sample(ink, 236, 54)),
     h("div", { class: "row" }, colorDot("Farbe", ink.color, (color) => setInk({ color })), h("label", { class: "row" }, h("input", { type: "checkbox", checked: ink.gradient, onchange: (e) => setInk({ gradient: e.target.checked }) }), "Farbverlauf"), ink.gradient && colorDot("Endfarbe", ink.end, (end) => setInk({ end }))),
-    h("div", { class: "tabs" }, [...Object.keys(groups), "Eigene"].map((n) => say(n, { class: n === group ? "on" : "", "aria-pressed": String(n === group), onclick: () => ((group = n), T.refresh()) }))),
+    h("div", { class: "tabs wrap" }, [...Object.keys(groups), "Eigene"].map((n) => say(n, { class: n === group ? "on" : "", "aria-pressed": String(n === group), onclick: () => ((group = n), T.refresh()) }))),
     h("div", { class: "brushes" }, list.map((b, i) => h("button", { type: "button", class: brushOf(ink) === brushOf(b.ink) && group !== "Eigene" ? "on" : "", onclick: () => choose({ ...b.ink, ...(group === "Eigene" ? {} : { color: ink.color }) }), oncontextmenu: (e) => {
       e.preventDefault();
       if (group === "Eigene") menu(e.currentTarget, [["Pinsel löschen", () => ((mine = mine.filter((_, j) => j !== i)), setOwn("brushes", mine), T.refresh()), { danger: true, icon: "trash" }]]);

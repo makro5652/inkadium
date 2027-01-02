@@ -140,7 +140,7 @@ input.name{min-height:30px!important;padding:3px 6px!important;min-width:0}
 .brushes button{padding:4px;background:none;font-size:12px}.brushes .on{box-shadow:0 0 0 2px var(--teal)}
 .brushes canvas{max-width:100%}
 .tabs{display:flex;background:var(--fill);border-radius:9px;padding:2px}
-.tabs button{flex:1;background:none;padding:4px}.tabs .on{background:var(--row);font-weight:600}
+.tabs.wrap{flex-wrap:wrap}.tabs button{flex:1;background:none;padding:4px}.tabs .on{background:var(--row);font-weight:600}
 
 .pop{position:fixed;z-index:20;background:var(--float);border-radius:12px;box-shadow:var(--shadow);border:1px solid var(--line);padding:6px;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto}
 .menu{min-width:220px;display:flex;flex-direction:column}
