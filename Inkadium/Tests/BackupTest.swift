@@ -22,6 +22,66 @@ import AppleArchive
       .sorted()
   }
 
+  // What a newer app wrote survives reading, journal, complete file and backup.
+  static func unknown(_ tmp: URL) throws {
+    func names<T: Keeping>(_ x: T, _ own: Set<String>) {
+      let stored = Set(Mirror(reflecting: x).children.compactMap(\.label)).subtracting(["extra"]).subtracting(own)
+      check(stored == T.known, "\(T.self): \(stored.symmetricDifference(T.known))")
+    }
+    names(Ink(), ["foreignTip"])
+    names(Item(), [])
+    names(Sheet(), [])
+    names(LayerStyle(), [])
+    names(Library(), [])
+    let sorted = JSONEncoder()
+    sorted.outputFormatting = .sortedKeys
+    func tree(_ data: Data) throws -> NSDictionary { try JSONSerialization.jsonObject(with: data) as! NSDictionary }
+
+    // Exactly the bytes of 1.9.2, otherwise every page would be sent again.
+    let before = #"{"book":"B","grid":"Punkte","id":"00000000-0000-0000-0000-000000000001","items":[{"asset":"","box":[[1.5,2],[3,4]],"hidden":false,"id":"00000000-0000-0000-0000-000000000002","index":1,"ink":{"color":"000000","enabled":true,"end":"00A991","gradient":false,"opacity":0.47,"smooth":25,"tip":"Lasur","width":2.5},"kind":"Stift","locked":false,"marks":{"2":[]},"points":[[0.1,0.2]],"rich":"QQ==","value":"a\/b"}],"name":"N","paper":"Endlos","star":true}"#
+    check(String(decoding: try sorted.encode(JSONDecoder().decode(Sheet.self, from: Data(before.utf8))), as: UTF8.self) == before, "bytegleich")
+    check((try? JSONDecoder().decode(Ink.self, from: Data("{}".utf8))) == nil, "Fehlendes Pflichtfeld bleibt ein Fehler")
+
+    let own = #"{"a":[1,-2.5,null,true,"x",18446744073709551615],"b":{"c":{}}}"#
+    var text = before.replacingOccurrences(of: #""star":true"#, with: #""neu":\#(own),"star":true"#)
+    text = text.replacingOccurrences(of: #""value":"#, with: #""neu":\#(own),"value":"#)
+    text = text.replacingOccurrences(of: #""tip":"Lasur""#, with: #""neu":\#(own),"tip":"Nebel""#)
+    text = text.replacingOccurrences(of: #""marks":{"2":[]}"#, with: #""marks":{"2":[{"asset":"","box":[[0,0],[1,1]],"hidden":false,"id":"00000000-0000-0000-0000-000000000003","index":1,"ink":{"color":"000000","enabled":true,"end":"00A991","gradient":false,"smooth":25,"width":1},"kind":"Stift","locked":false,"neu":1,"points":[],"value":""}]}"#)
+    text = text.replacingOccurrences(of: #""name":"N""#, with: #""layers":[{"name":"E","neu":\#(own)}],"name":"N""#)
+    var page = try JSONDecoder().decode(Sheet.self, from: Data(text.utf8))
+    check(try tree(sorted.encode(page)) == tree(Data(text.utf8)), "Unbekanntes an derselben Stelle")
+    check(page.items[0].ink.tip == .nib && !page.items[0].brushSamples([.zero, CGPoint(x: 9, y: 9)]).isEmpty, "Ersatz für die neue Spitze")
+    // Known fields only come from the model: nothing deleted returns.
+    page.star = nil
+    page.items[0].ink.tip = .wave
+    page.items[0].ink.opacity = nil
+    let changed = String(decoding: try sorted.encode(page), as: UTF8.self)
+    check(!changed.contains("star") && !changed.contains("Nebel") && !changed.contains("opacity") && changed.contains("\"tip\":\"Welle\""), "Geändertes gilt")
+
+    let m = Board(root: tmp.appendingPathComponent("Neueres"))
+    page = try JSONDecoder().decode(Sheet.self, from: Data(text.utf8))
+    page.node = m.page.node
+    page.book = m.page.book
+    m.lib.extra = ["neu": .list([.bool(false)])]
+    m.lib.pages.append(page)
+    m.save()
+    check(stored(m) == m.lib && Board(root: m.root).lib.pages.last == page, "vollständige Datei")
+    // Only the journal has this one.
+    m.lib.pages[1].items[0].extra!["neu"] = .int(7)
+    m.lib.pages[1].layers![0].opacity = 0.5
+    m.save(whole: false)
+    check(stored(m) != m.lib, "nur im Journal")
+    let again = Board(root: m.root)
+    check(again.lib.pages == m.lib.pages && again.lib.extra == m.lib.extra, "Journal")
+    let file = tmp.appendingPathComponent("Neueres.inkadium")
+    _ = try Backup.pack(json(again), assets: again.assets, to: file)
+    let staged = try Backup.open(file)
+    check(staged.library.pages == m.lib.pages && staged.library.extra == m.lib.extra, "Sicherung")
+    let other = Board(root: tmp.appendingPathComponent("NeueresZiel"))
+    try other.merge(staged.folder)
+    check(other.lib.pages.contains { $0.items.first?.ink == m.lib.pages[1].items[0].ink && $0.items.first?.extra == m.lib.pages[1].items[0].extra && $0.layers == m.lib.pages[1].layers && $0.extra == page.extra }, "Zusammenführen")
+    print("Unbekannte Felder bleiben erhalten OK")
+  }
   static func stickers(_ tmp: URL) throws {
     let m = Board(root: tmp.appendingPathComponent("StickerGeraet"))
     let name = UUID().uuidString + ".bin"
@@ -90,6 +150,7 @@ import AppleArchive
     let tmp = fm.temporaryDirectory.appendingPathComponent("BackupTest-" + UUID().uuidString)
     defer { try? fm.removeItem(at: tmp) }
     try stickers(tmp)
+    try unknown(tmp)
 
     let m = Board(root: tmp.appendingPathComponent("Geraet"))
     func medium(_ count: Int) throws -> String {
