@@ -245,9 +245,14 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     mac.showAnonymous(covered)
     watch.cancel()
     check(mac.still === covered && stills.allSatisfy { $0 === covered }, "Abdeckung steht vor dem ersten Zeichnen")
+    // A view that is already in a window could draw the live page before the lock is set.
     func reopen() {
       mac.projector?.close()
+      var late = false
+      let order = mac.$still.dropFirst().sink { _ in if mac.projector?.contentView is Audience { late = true } }
       mac.present()
+      order.cancel()
+      check(!late, "Sperre steht, bevor die Ansicht im Fenster hängt")
     }
     reopen()
     check(mac.still != nil && mac.still !== covered && !mac.anonymousActive, "Neues Klassenfenster: leeres Blatt")

@@ -4,7 +4,7 @@
 //   { image } or { pdf, page } with something drawImage accepts, { missing: true } if the file does not exist,
 //   null while it is not there yet. Whoever fills media draws the page again afterwards (media.ready).
 import { StrokeCurve, apply, blends, bounds, closed, color, filtered, inverse, isMedia, isStroke, isTape, layerOf, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
-import { drawBrush, gradient, isBrush, signature } from "./brushes.js";
+import { drawBrush, forgetBrushes, gradient, isBrush, signature } from "./brushes.js";
 import { formula } from "./formula.js";
 import { readRich } from "./rtf.js";
 import { layout, paint as paintText } from "./text.js";
@@ -409,6 +409,13 @@ function drawTiles(c, page, media, list, area, options, board, m) {
     if (tiles.size <= most) break;
     tiles.delete(key);
   }
+}
+
+// Drops the tiles of a canvas and every picture made for drawing.
+export function forget(canvas) {
+  boards.delete(canvas);
+  spare.length = 0;
+  forgetBrushes();
 }
 
 // Sheet with everything on it. `area` is the visible part, `scale` the zoom on screen: screen points per point.

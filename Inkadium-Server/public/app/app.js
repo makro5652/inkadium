@@ -122,7 +122,7 @@ async function watch(channel, me) {
     S.entries.clear();
     S.names.clear();
     state.page = null;
-    V.uncover([]);
+    V.forget();
   });
   channel.onmessage = ({ data }) => {
     if (data.dark) { $(".blackout").hidden = false; return; }

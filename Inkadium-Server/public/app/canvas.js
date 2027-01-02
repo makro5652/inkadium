@@ -1,7 +1,7 @@
 // The sheet on the screen: view, drawing and what fingers, pen and mouse do.
 import { $, toast } from "./dom.js";
 import { state } from "./store.js";
-import { bounds, drawItem, drawPage, finish, hit } from "./render.js";
+import { bounds, drawItem, drawPage, finish, hit, forget as forgetPictures } from "./render.js";
 import { isTape, layerOf, sheetCount, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
@@ -18,6 +18,14 @@ const peeled = new Set();
 let peeledOn;
 // For the class view: what is open on this page. Another page opens with everything covered.
 export const uncovered = () => (peeledOn === state.page ? [...peeled] : []);
+// For the class tab while a solution is shown: no picture of the own page is kept.
+export function forget() {
+  media.clear();
+  forgetPictures(base);
+  peeled.clear();
+  render();
+  paint();
+}
 export function uncover(ids = []) {
   peeled.clear();
   for (const id of ids) peeled.add(id);

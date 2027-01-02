@@ -67,7 +67,9 @@ test("Bewertungsraster und anonym zeigen im Browser", { skip: missing }, async (
   await teacher.js("window.open('/app/', 'nb'); true");
   // The class tab is open with the live view before anything anonymous. It must not read any notebook.
   await cmd("script.addPreloadScript", { functionDeclaration: `() => { window.reads = []; const all = IDBObjectStore.prototype.getAll;
-    IDBObjectStore.prototype.getAll = function (...a) { window.reads.push(this.name); return all.apply(this, a); }; }` });
+    IDBObjectStore.prototype.getAll = function (...a) { window.reads.push(this.name); return all.apply(this, a); };
+    window.pictures = 0; const one = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (...a) { if (this.name === "files") window.pictures++; return one.apply(this, a); }; }` });
   await new Promise((ok) => setTimeout(ok, 1500));
   await teacher.js("window.open('/app/#klasse', 'notizwerk-klasse'); true");
   let tab;
@@ -101,6 +103,7 @@ test("Bewertungsraster und anonym zeigen im Browser", { skip: missing }, async (
   await teacher.press("Kopfzeile abdecken", "dialog");
   assert.equal(await teacher.js("document.querySelector('dialog canvas').getContext('2d').getImageData(20,20,1,1).data[0]"), 34);
   await teacher.shot("anonym-vorschau");
+  const reads = await there("window.pictures");
   await teacher.press("Der Klasse zeigen", "dialog");
   await wait("!!document.querySelector('img[alt^=Anonym]')?.src.startsWith('data:image/jpeg')");
   assert.equal(await there("document.title"), "Präsentationsmodus");
@@ -121,6 +124,7 @@ test("Bewertungsraster und anonym zeigen im Browser", { skip: missing }, async (
   assert.ok(!/geheim/i.test(await there("JSON.stringify(got)")), "Keine versteckten Namen und Felder");
   // Back to live: picture and tape are there, and the tape opens by a tap in the class tab.
   await until(async () => (await count(0)) > 500 && (await count(1)) > 500, "Wieder live");
+  assert.ok((await there("window.pictures")) > reads, "Bild nach dem Zeigen neu geladen, nicht aus dem Zwischenspeicher");
   const covered = await count(1);
   const at = JSON.parse(await there(`(()=>{const c=[...document.querySelectorAll('.stage canvas')][0],d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let x=0,y=0,n=0;for(let i=0;i<d.length;i+=4)if(d[i+2]>200&&d[i]<60&&d[i+1]<60){x+=i/4%c.width;y+=Math.floor(i/4/c.width);n++}const r=c.getBoundingClientRect();return JSON.stringify({x:Math.round(r.left+x/n*r.width/c.width),y:Math.round(r.top+y/n*r.height/c.height)})})()`));
   await cmd("browsingContext.activate", { context: tab.context });
