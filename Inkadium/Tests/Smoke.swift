@@ -1323,6 +1323,7 @@ import PDFKit
     try brushVariantTests()
     try layerTests()
     try penInputTests()
+    try boardViewTests()
     print("OK", tmp.path)
   }
 }

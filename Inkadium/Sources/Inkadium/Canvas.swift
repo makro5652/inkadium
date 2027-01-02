@@ -283,7 +283,8 @@ final class Canvas: NSView {
   // Everything that belongs to the sheet itself. Without lifted objects while they are dragged.
   func scene(forClass: Bool, lifted: Bool = true) -> PageScene {
     let s = m.page
-    let cropping = self === m.canvas ? m.cropping?.item.id : nil
+    // The class keeps the confirmed part, also while the whole picture is open for cropping here.
+    let cropping = self === m.canvas && !forClass ? m.cropping?.item.id : nil
     let items = s.items.compactMap { item -> Item? in
       var t = item
       if self === m.canvas && t.id == m.editingID { return nil }
@@ -354,7 +355,8 @@ final class Canvas: NSView {
       c.closePath()
       c.strokePath()
     }
-    if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
+    // Notes on a private picture stay as private as the picture.
+    if var t = draft, !forClass || m.annotated.map({ !$0.hidden }) ?? !((s.off ?? []).contains(m.layer)) {
       if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
       if !shift && t.isStroke && aligning { t.align(along: aids.directions(at: start)) }
       if snapped == nil && m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
