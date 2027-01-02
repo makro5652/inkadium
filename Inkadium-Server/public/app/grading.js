@@ -1,5 +1,5 @@
 // Marking with a rubric, and a pupil's solution without a name in the class window.
-import { visible } from "./format.js";
+import { isTape, visible } from "./format.js";
 
 const comma = (x) => String(x).replace(".", ",");
 
@@ -222,20 +222,34 @@ export function anonState(user, change) {
 }
 
 // In the class tab: the shown solution lies over everything else. True while it does.
-export function classView(user, resume) {
+export function classView(user, resume, clear) {
   const img = new Image();
   img.alt = "Anonym gezeigte Lösung";
   img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#e3e9ed;z-index:2";
   return anonState(user, (picture) => {
-    if (picture) { img.src = picture; document.body.append(img); }
+    // Nothing of the own page stays under the solution.
+    if (picture) { clear(); img.src = picture; document.body.append(img); }
     else { img.remove(); resume(); }
   }).shown;
 }
 
-// What the class tab gets of a page: what is visible there, and nothing else. No title, no private objects.
+// What the class tab gets of a page: what is visible there, and of that only what draws it. No title, no
+// private objects, no names of hidden layers.
+const drawn = ["id", "kind", "box", "points", "ink", "value", "asset", "index", "angle", "sx", "sy", "fill", "role", "layer", "pdfCount", "crop",
+  "bold", "italic", "underline", "face", "rich", "textWidth", "formula", "cells", "label", "grain", "tiltWidths", "strokeStart", "strokeLength"];
 export function classPage(page) {
-  const clean = (items) => items.filter((t) => !t.hidden && visible(page, t)).map(({ recordingID, second, marks, ...t }) =>
-    (marks ? { ...t, marks: Object.fromEntries(Object.entries(marks).map(([k, list]) => [k, clean(list)])) } : t));
-  const { id, paper, sheets, grid, tint, layers } = page;
+  const clean = (items) => items.filter((t) => !t.hidden && visible(page, t)).map((t) => {
+    const out = Object.fromEntries(drawn.filter((k) => k in t).map((k) => [k, t[k]])), card = ["Audio", "Link", "Datei"].includes(t.kind);
+    if (isTape(t)) delete out.layer;
+    // The address behind a title and the file of a card are not drawn.
+    if (((card && t.label != null) || t.kind === "Bild" || t.kind === "PDF") && "value" in out) out.value = "";
+    if (card && out.asset !== "kurslink") out.asset = "";
+    const marks = t.marks?.[t.index];
+    if (marks) out.marks = { [t.index]: clean(marks) };
+    return out;
+  });
+  const { id, paper, sheets, grid, tint, off = [] } = page;
+  // A hidden layer keeps its place, layers above may be clipped to it.
+  const layers = page.layers?.map(({ name, opacity, blend, clip }, i) => ({ name: off.includes(name) ? "\0" + i : name, opacity, blend, clip }));
   return { id, paper, sheets, grid, tint, layers, items: clean(page.items ?? []) };
 }

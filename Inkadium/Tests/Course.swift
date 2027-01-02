@@ -238,6 +238,28 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     check(mac.still == nil, "Auf einer eigenen Seite wieder live")
     mac.open(pupilPage)
 
+    // The lock does not depend on the window.
+    mac.projector?.close()
+    var stills = [CGImage?]()
+    let watch = mac.$still.dropFirst().sink { stills.append($0) }
+    mac.showAnonymous(covered)
+    watch.cancel()
+    check(mac.still === covered && stills.allSatisfy { $0 === covered }, "Abdeckung steht vor dem ersten Zeichnen")
+    func reopen() {
+      mac.projector?.close()
+      mac.present()
+    }
+    reopen()
+    check(mac.still != nil && mac.still !== covered && !mac.anonymousActive, "Neues Klassenfenster: leeres Blatt")
+    reopen()
+    check(mac.still != nil && !mac.anonymousActive, "Auch beim nächsten Mal")
+    mac.projector?.close()
+    mac.open(board1.id)
+    mac.present()
+    check(mac.still == nil, "Auf einer eigenen Seite wieder live")
+    mac.projector?.close()
+    mac.open(pupilPage)
+
     try await sync(anna, tablet)
     check(tablet.page.items.filter(\.locked).contains { $0.asset.hasSuffix(".png") }, "Korrektur beim Kind sichtbar")
     check(tablet.page.items.contains { $0.isStroke && !$0.locked }, "Eigener Strich bleibt")
@@ -286,7 +308,7 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     var half = marked
     half.scores[1].points = ""
     var saved = 0, closed = false, failure = ""
-    teacher.review(mac, "reviewed", "Gut", grade: half, saved: { saved = $0 }, failed: { failure = $0 }) { closed = true }
+    teacher.review(mac, "reviewed", "Gut", grade: half, then: { closed = true }, saved: { saved = $0 }, failed: { failure = $0 })
     try await settle(teacher)
     check(saved == half.draft + 1 && !closed && failure.contains("Anna"), "Abgelehnt \(saved) \(failure)")
     mac.error = nil
@@ -302,6 +324,8 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     check(!Rubric.conflict(rubric, draft: older, typed: [:]).isEmpty, "Von älterem Server geändert")
     check(!Rubric.conflict(rubric, draft: ["points": 6], typed: [:]).isEmpty, "Alte Gesamtpunkte")
     check(Rubric.conflict(renamed, draft: [:], typed: ["Beobachtung": ["2", "Offline notiert", "3"]]).joined().contains("Offline notiert"), "Lokal getippt")
+    check(Rubric.conflict(rubric, draft: [:], typed: [:], total: "6").joined().contains("6"), "Lokale Gesamtpunkte gehen nicht verloren")
+    check(Rubric.conflict([], draft: [:], typed: [:], total: "6").isEmpty, "Ohne Raster kein Konflikt")
     teacher.review(mac, "reviewed", "Gut", grade: marked) { closed = true }
     try await settle(teacher)
     check(closed, "Nach Erfolg schließt das Formular \(teacher.notice)")

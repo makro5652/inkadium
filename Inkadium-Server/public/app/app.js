@@ -112,13 +112,18 @@ function share(channel, always) {
   channel.postMessage({ version: S.entries.get(state.page).body.v, page, view: { ...V.view }, peeled: V.uncovered().filter((id) => ids.has(id)), names: S.media(page).map((n) => [n, S.names.get(n)]) });
 }
 async function watch(channel, me) {
-  await S.start(me.user, me.license);
+  await S.startMedia(me.user);
   document.body.classList.add("focus", "class", "ready");
   board.privacy = true;
   V.start();
   document.title = "Präsentationsmodus";
   // A solution shown anonymously from the course page. Afterwards the own page comes back.
-  const held = classView(me.user.id, () => channel.postMessage({ hello: true }));
+  const held = classView(me.user.id, () => channel.postMessage({ hello: true }), () => {
+    S.entries.clear();
+    S.names.clear();
+    state.page = null;
+    V.uncover([]);
+  });
   channel.onmessage = ({ data }) => {
     if (data.dark) { $(".blackout").hidden = false; return; }
     if (data.dark === false) $(".blackout").hidden = true;

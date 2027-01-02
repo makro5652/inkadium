@@ -253,7 +253,7 @@ extension Board {
     changed()
   }
   #if os(macOS)
-  func present() {
+  func present(showing picture: CGImage? = nil) {
     if let w = projector {
       w.makeKeyAndOrderFront(nil)
       return
@@ -274,7 +274,7 @@ extension Board {
       w.center()
     }
     projector = w
-    still = nil
+    startStill(showing: picture)
     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self, weak w] _ in
       guard let self, projector === w else { return }
       projector = nil

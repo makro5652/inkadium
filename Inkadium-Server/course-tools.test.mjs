@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cut, payload } from "./public/app/course-tools.js";
+import { cut, feedbackDraft, payload } from "./public/app/course-tools.js";
 import { anonState, classPage, coverRect, parseRubric, rubricLines } from "./public/app/grading.js";
 import { media } from "./public/app/store.js";
 
@@ -44,17 +44,24 @@ test("Bewertungsraster: Zeilen lesen und Punkte zum Server schicken", () => {
 
 test("Klassenfenster: nur Sichtbares, keine privaten Felder", () => {
   const page = { id: "P", name: "Geheimer Titel", paper: "A4 Hoch", grid: "Kariert", off: ["Lösung"], course: 1,
-    layers: [{ name: "Notizen", opacity: 0.5 }],
+    layers: [{ name: "Notizen", opacity: 0.5, locked: true }, { name: "Lösung", opacity: 1 }],
     items: [
       { id: "1", kind: "Text", recordingID: "ton.m4a", second: 3, asset: "a.png" },
       { id: "2", kind: "Bild", hidden: true, asset: "privat.png" },
       { id: "3", kind: "Bild", layer: "Lösung", asset: "aus.png" },
-      { id: "4", kind: "Bild", asset: "b.png", marks: { 1: [{ id: "5", kind: "Text" }, { id: "6", kind: "Text", hidden: true }] } },
+      { id: "4", kind: "Bild", index: 1, asset: "b.png", note: "geheim", marks: { 1: [{ id: "5", kind: "Text" }, { id: "6", kind: "Text", hidden: true }], 2: [{ id: "7", kind: "Text" }] } },
+      { id: "8", kind: "Rechteck", role: "klebeband", layer: "Lösung" },
+      { id: "9", kind: "Link", label: "Seite", value: "https://geheim.example", asset: "" },
+      { id: "10", kind: "Datei", asset: "loesung.docx" },
     ] };
   const sent = classPage(page);
   assert.deepEqual(Object.keys(sent).sort(), ["grid", "id", "items", "layers", "paper", "sheets", "tint"]);
-  assert.deepEqual(sent.items.map((t) => t.id), ["1", "4"]);
+  assert.deepEqual(sent.items.map((t) => t.id), ["1", "4", "8", "9", "10"]);
   assert.deepEqual(media(sent), ["a.png", "b.png"]);
+  // Nothing that is not drawn: no name of a hidden layer, no further sheets of a PDF, no unknown field.
+  assert.ok(!/Lösung|geheim|locked|docx/.test(JSON.stringify(sent)), JSON.stringify(sent));
+  assert.equal(sent.layers.length, 2);
+  assert.deepEqual(Object.keys(sent.items[1].marks), ["1"]);
   assert.deepEqual(sent.items[1].marks[1].map((t) => t.id), ["5"]);
 });
 
@@ -76,4 +83,21 @@ test("Abdecken: ohne Rahmen gerechnet, im Zweifel größer", () => {
   assert.deepEqual(coverRect(canvas, { clientX: 11, clientY: 21 }, { clientX: 61, clientY: 41 }), [0, 0, 510, 210]);
   const [x, y, w, h] = coverRect(canvas, { clientX: 61.4, clientY: 41.4 }, { clientX: 111, clientY: 221 });
   assert.ok(x <= 494 && y <= 194 && x + w === 1000 && y + h === 2000);
+});
+
+test("Rückmeldung: lokale Gesamtpunkte ohne Raster gehen nicht verloren", async () => {
+  const store = new Map();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } });
+  const key = "inkadium:feedback:u:1", typed = JSON.stringify({ text: "Gut", points: "6", rev: 0 });
+  store.set(key, typed);
+  const p = {}, sent = [];
+  const draft = feedbackDraft({
+    user: "u", job: { id: "1" }, draft: { text: "", points: null, rev: 0, scores: null }, legacy: "old",
+    text: { value: "" }, status: {}, clash: { hidden: true, querySelector: (s) => (s === "p" ? p : null) },
+    grid: { read: () => [{ name: "a", max: 10, points: "", comment: "" }], show() {}, lock() {} },
+    send: async (d) => { sent.push(d); return { rev: 1 }; }, fetch: async () => null,
+  });
+  await new Promise((ok) => setTimeout(ok, 400));
+  assert.deepEqual([draft.conflict(), sent.length, store.get(key)], [true, 0, typed]);
+  assert.match(p.textContent, /Gesamtpunkte ohne Aufschlüsselung: 6/);
 });

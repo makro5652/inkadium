@@ -52,14 +52,15 @@ enum Rubric {
   }
   // What of a saved or typed marking does not fit the rubric on screen. It goes only after a confirmation.
   // Typed points come as points, comment and highest number by name.
-  static func conflict(_ rubric: [Criterion], draft: JSON, typed: [String: [String]]) -> [String] {
+  static func conflict(_ rubric: [Criterion], draft: JSON, typed: [String: [String]], total: String = "") -> [String] {
     var result = [String]()
     let saved = draft.rows("scores")
     if !saved.isEmpty {
       if draft["stale"] as? Bool == true || list(saved) != rubric { result = summary(saved) }
-    } else if !rubric.isEmpty, let total = draft.number("points") {
-      result = ["Gesamtpunkte ohne Aufschlüsselung: \(number(total))"]
+    } else if !rubric.isEmpty, let points = draft.number("points") {
+      result = ["Gesamtpunkte ohne Aufschlüsselung: \(number(points))"]
     }
+    if !rubric.isEmpty && !total.isEmpty { result.append("Auf diesem Gerät: Gesamtpunkte ohne Aufschlüsselung: \(total)") }
     for (name, t) in typed.sorted(by: { $0.key < $1.key }) where t.count == 3 && !(t[0].isEmpty && t[1].isEmpty) {
       if !rubric.contains(where: { $0.name == name && number($0.max) == t[2] }) {
         result.append("Auf diesem Gerät: \(name): \(t[0].isEmpty ? "–" : t[0])" + (t[1].isEmpty ? "" : " · " + t[1]))
@@ -119,11 +120,21 @@ extension Board {
     return c.makeImage()
   }
   func showAnonymous(_ picture: CGImage) {
-    if projector == nil { present() }
+    if projector == nil { present(showing: picture) }
     guard projector != nil else { return }
     anonymousPicture = picture
     blackout = false
     still = picture
+  }
+  // What a class window starts with, set before it draws for the first time. After an anonymous show a
+  // sheet of a pupil never comes up by itself, no matter how the window was closed.
+  func startStill(showing picture: CGImage? = nil) {
+    if let picture {
+      anonymousPicture = picture
+    } else if anonymousPicture != nil {
+      anonymousPicture = page.course?.tag.area == "student" ? Self.blankSheet : nil
+    }
+    still = anonymousPicture
   }
   // While a sheet of a pupil is open, the class gets an empty sheet and nothing else.
   func endAnonymous() {
