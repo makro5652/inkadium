@@ -256,9 +256,7 @@ struct BrushStudio: View {
         }
       }
       Divider()
-      Picker("Spiegeln", selection: $m.symmetry) {
-        ForEach(["Aus", "Links/rechts", "Oben/unten", "Vierfach"], id: \.self) { Text($0) }
-      }.disabled(m.annotated != nil)
+      DrawingAidButtons(m: m)
     }.padding(.horizontal, 12).padding(.bottom, 12).frame(width: 292).background(
       Color(nsColor: .windowBackgroundColor))
   }

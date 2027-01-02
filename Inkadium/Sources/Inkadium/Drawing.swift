@@ -1,6 +1,30 @@
 import SwiftUI
 
+// How hard and how flat the pen is held. Applied once while recording, stored strokes never change.
+enum PenCurve {
+  static let key = "NWDruckkurve"
+  static let presets = [("Leicht", 0.6), ("Normal", 1.0), ("Kräftig", 1.7)]
+  static var exponent: Double { UserDefaults.standard.object(forKey: key) as? Double ?? 1 }
+  static func strength(_ pressure: Double, _ exponent: Double = exponent) -> Double {
+    let p = exponent == 1 ? pressure : pow(max(0, min(1, pressure)), exponent)
+    return max(0.2, min(1.65, p * 1.5 + 0.15))
+  }
+  // From 0, upright, to 1, flat on the glass. The usual writing posture changes nothing.
+  static func spread(_ flat: Double, _ tilt: Double) -> Double {
+    let f = max(0, min(1, (flat - 0.4) / 0.4))
+    return 1 + 3 * tilt * f * f * (3 - 2 * f)
+  }
+}
+extension NSEvent {
+  var flatness: Double { subtype == .tabletPoint ? min(1, hypot(tilt.x, tilt.y)) : 0 }
+}
 extension Item {
+  // Strokes of a tilted pencil are wider than their pen. 1 for every other stroke.
+  func breadth(_ i: Int) -> Double {
+    guard (ink.tilt ?? 0) > 0, let w = tiltWidths, w.count == points.count else { return 1 }
+    return max(1, w[i])
+  }
+  var reach: Double { (ink.tilt ?? 0) > 0 ? points.indices.map(breadth).max() ?? 1 : 1 }
   // Only the visible outline, as a line. Parts of it can be rubbed out.
   var outlined: Item {
     var t = self
@@ -19,14 +43,14 @@ extension Item {
     return t
   }
   // Undo rotation only in the distance calculation. A stretched round tip is an ellipse.
-  func strokeCut(_ a: CGPoint, _ b: CGPoint, _ point: CGPoint, _ radius: Double) -> (Double, Double)? {
+  func strokeCut(_ a: CGPoint, _ b: CGPoint, _ point: CGPoint, _ radius: Double, _ breadth: Double = 1) -> (Double, Double)? {
     let u = abs(sx ?? 1), v = abs(sy ?? 1)
     let x = Double(point.x - a.x) * u, y = Double(point.y - a.y) * v
     let dx = Double(b.x - a.x) * u, dy = Double(b.y - a.y) * v
     let length = hypot(dx, dy)
     let c = length == 0 ? 1 : dx / length, s = length == 0 ? 0 : dy / length
     let along = x * c + y * s, across = y * c - x * s
-    let w = ink.width / 2 * u, h = ink.width / 2 * v
+    let w = ink.width / 2 * u * breadth, h = ink.width / 2 * v * breadth
     guard abs(across) < radius + hypot(w * s, h * c) else { return nil }
     let extent = radius + hypot(w * c, h * s)
     guard along > -extent, along < length + extent else { return nil }
@@ -86,7 +110,7 @@ extension Item {
         piece.points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
         if let widths { piece.widths.append(widths[i - 1] * (1 - t) + widths[i] * t) }
       }
-      guard let (lo, hi) = strokeCut(a, b, local, radius) else {
+      guard let (lo, hi) = strokeCut(a, b, local, radius, breadth(i)) else {
         if piece.points.isEmpty { add(0) }
         add(1)
         continue
@@ -128,6 +152,16 @@ extension Item {
   }
   mutating func recognizeShape() {
     guard kind == .pen, points.count >= 4, let first = points.first, let last = points.last else {
+      return
+    }
+    if reach > 1 {
+      // The wide edge of a flat pencil does not belong to the shape.
+      var thin = self
+      thin.tiltWidths = nil
+      thin.points = points.map { CGPoint(x: $0.x + box.minX, y: $0.y + box.minY) }
+      thin.finish()
+      thin.recognizeShape()
+      if thin.kind != kind { self = thin }
       return
     }
     let d = hypot(last.x - first.x, last.y - first.y)
@@ -178,7 +212,7 @@ extension Canvas {
     }
   }
   func inputStrength(_ e: NSEvent) -> Double {
-    max(0.2, min(1.65, Double(e.pressure) * 1.5 + 0.15))
+    (m.pressure ? PenCurve.strength(Double(e.pressure)) : 1) * PenCurve.spread(e.flatness, m.ink.tilt ?? 0)
   }
 }
 extension Board {
@@ -303,6 +337,21 @@ extension Board {
     ink = style
     pressure = style.pressure ?? true
     selection = []
+  }
+  // Takes over the pen a stroke was drawn with.
+  func adoptPen(_ t: Item) {
+    guard t.isStroke else { return }
+    var style = t.ink
+    style.width *= sqrt(abs((t.sx ?? 1) * (t.sy ?? 1)))
+    if t.kind == .marker { style.width /= 5 }
+    if t.kind == .felt { style.width /= 2.5 }
+    style.presetTool = t.kind
+    // Studio brushes belong to the studio, which gives the writing pen back when it closes.
+    if (style.tip != nil) != studio {
+      if !studio { lastBrush = style }
+      toggleStudio()
+    }
+    usePen(style)
   }
   // Marker and felt pen are broader than the chosen width.
   var penInk: Ink {

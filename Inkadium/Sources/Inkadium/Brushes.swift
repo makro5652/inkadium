@@ -93,7 +93,7 @@ extension Item {
       result.append(
         .init(
           p: p, angle: angle,
-          radius: w * 0.5 * max(0.05, min(1.5, force)) * max(0.05, taper), distance: global,
+          radius: w * 0.5 * max(0.05, min(1.5 * (1 + 3 * (ink.tilt ?? 0)), force)) * max(0.05, taper), distance: global,
           index: n))
     }
     return result
@@ -535,28 +535,6 @@ extension Item {
     if let pressure = tiltWidths, let first = pressure.first {
       tiltWidths = [first, pressure.last ?? first]
     }
-  }
-  func reflected(_ mode: String, around center: CGPoint) -> [Item] {
-    guard isStroke, mode != "Aus" else { return [self] }
-    var copies = [self]
-    for (x, y) in [(true, false), (false, true), (true, true)] {
-      guard
-        mode == "Vierfach" || (mode == "Links/rechts" && x && !y)
-          || (mode == "Oben/unten" && y && !x)
-      else { continue }
-      var t = self
-      t.id = UUID()
-      if x {
-        t.box.origin.x = 2 * center.x - box.maxX
-        t.sx = -(sx ?? 1)
-      }
-      if y {
-        t.box.origin.y = 2 * center.y - box.maxY
-        t.sy = -(sy ?? 1)
-      }
-      copies.append(t)
-    }
-    return copies
   }
 }
 

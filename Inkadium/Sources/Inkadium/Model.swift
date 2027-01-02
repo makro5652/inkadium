@@ -141,7 +141,8 @@ struct Item: Identifiable, Codable, Equatable {
       minY = min(q.y, minY)
       maxY = max(q.y, maxY)
     }
-    let pad = ink.width * (ink.tip == nil ? 0.5 : 0.85)
+    let reach = self.reach
+    let pad = ink.width * (ink.tip == nil && reach == 1 ? 0.5 : 0.85) * reach
     box = CGRect(
       x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad)
     points = points.map { CGPoint(x: $0.x - box.minX, y: $0.y - box.minY) }
@@ -177,8 +178,8 @@ struct Item: Identifiable, Codable, Equatable {
     if !path { return true }
     let local = CGPoint(x: p.x - box.minX, y: p.y - box.minY)
     guard var last = points.first else { return false }
-    for q in filtered {
-      if strokeCut(last, q, local, radius) != nil { return true }
+    for (i, q) in filtered.enumerated() {
+      if strokeCut(last, q, local, radius, breadth(i)) != nil { return true }
       last = q
     }
     return false
@@ -269,6 +270,7 @@ final class Board: ObservableObject {
   @Published var current = 0
   @Published var place: UUID?  // Last tapped node of the side column. New pages go there.
   @Published var symmetry = "Aus"
+  @Published var aids = DrawingAids.load() { didSet { DrawingAids.store(aids) } }
   // Short confirmation with an undo button. Any further change dismisses it.
   @Published var notice: String?
   var lastBrush: Ink?
