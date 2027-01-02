@@ -5,6 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main struct InkadiumPad: App {
+  @UIApplicationDelegateAdaptor(Scenes.self) var scenes
   @AppStorage("AquaTheme") var appearance = "System"
   @AppStorage("NWDesign") var design = "Kompakt"
   @Environment(\.scenePhase) var phase
@@ -237,6 +238,26 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
   }
   func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: QLPreviewItem) { changed() }
   func previewControllerDidDismiss(_ controller: QLPreviewController) { Self.running = nil }
+}
+
+// The class display needs several scenes, but the library has only one canvas: a second window closes again.
+final class Scenes: NSObject, UIApplicationDelegate {
+  func application(_ app: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+    guard session.role == .windowApplication, Self.main(app, besides: session) != nil else { return session.configuration }
+    let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+    c.delegateClass = SecondWindow.self
+    return c
+  }
+  static func main(_ app: UIApplication, besides session: UISceneSession) -> UISceneSession? {
+    app.connectedScenes.map(\.session).first { $0.role == .windowApplication && $0 != session }
+  }
+}
+final class SecondWindow: UIResponder, UIWindowSceneDelegate {
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    let app = UIApplication.shared
+    if let main = Scenes.main(app, besides: session) { app.requestSceneSessionActivation(main, userActivity: nil, options: nil) }
+    app.requestSceneSessionDestruction(session, options: nil)
+  }
 }
 
 // The external screen stays black until the teacher explicitly starts the presentation.

@@ -76,7 +76,7 @@ extension Desk {
     ToolbarItem(placement: .principal) { Spacer() }
     #else
     ToolbarItem(placement: .topBarLeading) {
-      if !m.privacy { placePicker.frame(width: narrow || (tight && macSide) || (macSide && teacherHere) ? 165 : 360) }
+      if !m.privacy { placePicker.frame(width: narrow || (tight && macSide) || (macSide && teacherHere) ? 165 : tight || teacherHere || tasksHere ? 360 : 520) }
     }
     #endif
     ToolbarItemGroup(placement: .primaryAction) {

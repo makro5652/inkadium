@@ -281,15 +281,18 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     UserDefaults.standard.set(true, forKey: "NWKompaktStart")
     m.showSide = false
     // The way a user takes: the button "Ansicht", then the row with the layers. Found by their words.
-    func click(_ w: NSWindow, _ word: String) throws -> Bool {
+    func find(_ w: NSWindow, _ word: String) throws -> CGPoint? {
       let view = w.contentView!.superview ?? w.contentView!
       let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
       view.cacheDisplay(in: view.bounds, to: rep)
       let request = VNRecognizeTextRequest()
       request.recognitionLanguages = ["de-DE"]
       try VNImageRequestHandler(cgImage: rep.cgImage!).perform([request])
-      guard let box = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.contains(word) == true })?.boundingBox else { return false }
-      let p = CGPoint(x: box.midX * w.frame.width, y: box.midY * w.frame.height)
+      guard let box = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.contains(word) == true })?.boundingBox else { return nil }
+      return CGPoint(x: box.midX * w.frame.width, y: box.midY * w.frame.height)
+    }
+    func click(_ w: NSWindow, _ word: String) throws -> Bool {
+      guard let p = try find(w, word) else { return false }
       press(w, p)
       return true
     }
@@ -315,17 +318,20 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
         let there = try click(window, "Ansicht")
         precondition(there, name + ": Ansicht")
       }
-      // Slow computers get more time.
-      func opened(_ what: String, not old: NSWindow? = nil) async throws -> NSWindow {
-        for _ in 0..<150 where pops().count != 1 || pops()[0] === old { try await Task.sleep(nanoseconds: 100_000_000) }
-        precondition(pops().count == 1 && pops()[0] !== old, "\(name): \(what) geht nicht auf")
+      // Slow computers get more time. In "macOS" both share one popover, so its words decide.
+      func opened(_ what: String, showing word: String) async throws -> NSWindow {
+        func there() throws -> Bool { try pops().count == 1 && find(pops()[0], word) != nil }
+        for _ in 0..<100 { if try there() { break }; try await Task.sleep(nanoseconds: 100_000_000) }
+        let shown = try there()
+        if !shown { print("\(name): \(what) geht nicht auf") }
+        precondition(shown)
         try await Task.sleep(nanoseconds: 1_000_000_000)
         return pops()[0]
       }
-      let first = try await opened("Ansicht")
+      let first = try await opened("Ansicht", showing: "Ebenen")
       let row = try click(first, "Ebenen")
       precondition(row, name + ": Zeile")
-      let pop = try await opened("Ebenen", not: first)
+      let pop = try await opened("Ebenen", showing: "Deckkraft")
       // The material behind the content is not part of the picture.
       let content = pop.contentView!
       content.wantsLayer = true
