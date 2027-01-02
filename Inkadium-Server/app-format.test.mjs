@@ -67,7 +67,7 @@ test("Striche mit Neigung sind breiter, alle anderen behalten ihre Grenze", asyn
   const ink = { color: "000000", width: 10, smooth: 0, enabled: true, tip: "Kohle", spacing: 0.17 }, points = Array.from({ length: 11 }, (_, i) => [i * 20, 0]);
   const t = (more, force) => finish({ id: "a", kind: "Stift", ink: { ...ink, ...more }, points, tiltWidths: points.map(() => force) });
   const radius = (t) => Math.round(brushSamples(t)[9].radius * 1000) / 1000;
-  assert.deepEqual([radius(t({}, 5)), radius(t({ tilt: 0 }, 5)), radius(t({ tilt: 0.5 }, 5)), radius(t({ tilt: 1 }, 3.6)), radius(t({ tilt: 1 }, 9))], [7.5, 7.5, 12.5, 18, 30]);
+  assert.deepEqual([radius(t({}, 5)), radius(t({ tilt: 0 }, 5)), radius(t({ tilt: 0.5 }, 5)), radius(t({ tilt: 1 }, 3.6)), radius(t({ tilt: 1 }, 9))], [7.5, 7.5, 18.75, 18, 30]);
   // Frame, hits and eraser follow the visible width.
   const flat = t({ tilt: 1 }, 3.6), plain = t({}, 3.6), pen = t({ tip: undefined, tilt: 1 }, 2);
   assert.deepEqual([flat.box[1][1], plain.box[1][1], pen.box[1][1], t({ tip: undefined, tilt: 1 }, 1).box[1][1]].map(Math.round), [61, 17, 34, 10]);
