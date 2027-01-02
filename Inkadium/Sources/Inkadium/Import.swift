@@ -140,6 +140,7 @@ extension Board {
         kind: .pdf, box: Self.fitted(size, s.rect(first + n)), asset: path.lastPathComponent, index: n + 1,
         locked: true)
     }
+    if s.layers != nil { s.startLayers(layer) }
     let text = ([s.pdfText ?? ""] + list.map { $0.string ?? "" }).filter { !$0.isEmpty }
     s.pdfText = text.isEmpty ? nil : text.joined(separator: "\n")
     try FileManager.default.copyItem(at: from, to: path)

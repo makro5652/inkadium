@@ -466,8 +466,7 @@ extension Board {
   func fillShape(at point: CGPoint, clear: Bool) {
     guard
       let i = page.items.lastIndex(where: { item in
-        !item.locked && page.visible(item) && (!privacy || !item.hidden)
-          && item.closedPath?.contains(point.applying(item.transform.inverted())) == true
+        page.editable(item, privacy) && item.closedPath?.contains(point.applying(item.transform.inverted())) == true
       })
     else {
       status = "Geschlossene Form wählen"
@@ -490,8 +489,7 @@ extension Board {
       dx: -radius, dy: -radius)
     for i in sheet.items.indices {
       var t = sheet.items[i]
-      guard t.isStroke, !t.locked, (t.layer ?? "Notizen") == layer, sheet.visible(t),
-        !privacy || !t.hidden, t.bounds.intersects(area)
+      guard t.isStroke, t.layerName == layer, sheet.editable(t, privacy), t.bounds.intersects(area)
       else { continue }
       let matrix = t.transform
       let inv = matrix.inverted()

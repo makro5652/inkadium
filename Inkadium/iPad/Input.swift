@@ -184,7 +184,7 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
       if box.rect.contains(p.applying(box.matrix.inverted())) { return true }
     }
     // Thin lines need more room for a finger than for a mouse.
-    guard let t = canvas.hit(p) ?? m.page.items.last(where: { m.page.visible($0) && !$0.locked && $0.hit(p, 14 / m.scale) })
+    guard let t = canvas.hit(p) ?? m.page.items.last(where: { m.page.editable($0, false) && $0.hit(p, 14 / m.scale) })
     else { return false }
     m.selection = m.expandGroups([t.id])
     canvas.needsDisplay = true

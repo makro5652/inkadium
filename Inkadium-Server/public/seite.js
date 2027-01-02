@@ -158,8 +158,9 @@ export function without(OPS, list, ids, hidden) {
   let form = 0, depth = 0, n = 0, skip = false;
   return (i) => {
     const op = list().fnArray[i];
-    if (op === OPS.paintFormXObjectBegin) form++;
-    else if (op === OPS.paintFormXObjectEnd) form--;
+    // Outside of an object it is a layer with opacity or mode, whose objects count.
+    if (op === OPS.paintFormXObjectBegin) form += form || depth ? 1 : 0;
+    else if (op === OPS.paintFormXObjectEnd) form -= form ? 1 : 0;
     else if (form) {
       // A picture inside a picture has marks of its own.
     } else if (op === OPS.beginMarkedContentProps || op === OPS.beginMarkedContent) {

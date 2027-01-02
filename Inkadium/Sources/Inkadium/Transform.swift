@@ -107,7 +107,7 @@ struct SelectionBox {
 extension Board {
   var selected: [Item] {
     page.items.filter {
-      page.visible($0) && selection.contains($0.id) && !$0.locked && (!privacy || !$0.hidden)
+      selection.contains($0.id) && page.editable($0, privacy)
     }
   }
   func rotateSelection(_ degrees: Double) {

@@ -117,6 +117,7 @@ extension Board {
     rememberBook()
   }
   func addChemistry(_ kind: Chemistry) {
+    if layerClosed(hidden: false) { return }
     finishInline()
     let items = kind.objects(at: middle, ink: ink).map { newItem($0) }
     edit { s in
@@ -132,8 +133,7 @@ extension Board {
     if groups.isEmpty { return ids }
     return ids.union(
       page.items.compactMap { t in
-        guard let group = t.group, groups.contains(group), !t.locked, page.visible(t),
-          !privacy || !t.hidden
+        guard let group = t.group, groups.contains(group), page.editable(t, privacy)
         else { return nil }
         return t.id
       })

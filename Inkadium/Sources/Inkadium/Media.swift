@@ -17,7 +17,7 @@ extension Board {
   var annotated: Item? {
     guard let id = annotationID else { return nil }
     return page.items.first {
-      $0.id == id && !$0.locked && page.visible($0) && (!privacy || !$0.hidden)
+      $0.id == id && page.editable($0, privacy)
     }
   }
   func annotate(_ item: Item) {

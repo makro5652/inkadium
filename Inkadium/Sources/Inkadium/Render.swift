@@ -262,6 +262,117 @@ final class Paint {
     }
   }
 }
+extension Paint {
+  // Draws a page layer by layer. `item` paints one object, `after` adds what must not fade with its
+  // layer. Layers without a style are drawn object by object, as pages without layers.
+  func stack(
+    _ items: [Item], _ styles: [LayerStyle]?, _ c: CGContext, _ area: CGRect, margin: CGFloat = 12,
+    item: (Item) -> Void, after: (Item) -> Void = { _ in }
+  ) {
+    func near(_ t: Item) -> Bool { t.bounds.insetBy(dx: -margin, dy: -margin).intersects(area) }
+    func plain(_ list: [Item]) {
+      for t in list where near(t) {
+        item(t)
+        after(t)
+      }
+    }
+    guard let styles, styles.contains(where: { $0.fades || $0.clip == true }) else { return plain(items) }
+    var left = Dictionary(grouping: items, by: \.layerName)
+    var n = 0
+    while n < styles.count {
+      let base = styles[n], own = left.removeValue(forKey: base.name) ?? []
+      var clipped = [(style: LayerStyle, all: [Item], near: [Item])]()
+      n += 1
+      while n < styles.count, styles[n].clip == true {
+        let list = left.removeValue(forKey: styles[n].name) ?? []
+        clipped.append((styles[n], list, list.filter(near)))
+        n += 1
+      }
+      clipped.removeAll { $0.near.isEmpty }
+      if clipped.isEmpty && !base.fades {
+        plain(own)
+        continue
+      }
+      let shown = own.filter(near)
+      group(c, base, own, base.fades, extent(shown, area)) {
+        shown.forEach(item)
+        for top in clipped {
+          limited(c, by: shown, extent(top.near, area)) { box in
+            group(c, top.style, top.all, true, box) { top.near.forEach(item) }
+          }
+        }
+      }
+      shown.forEach(after)
+      clipped.forEach { $0.near.forEach(after) }
+    }
+    plain(items.filter { left[$0.layerName] != nil })
+  }
+  // Something in front of the finished sheet, such as the unfinished stroke, with the look of its layer.
+  func lifted(_ layer: String?, of s: Sheet, _ forClass: Bool, _ c: CGContext, _ area: CGRect, _ draw: () -> Void) {
+    guard let layer, let style = s.style(layer), style.fades || style.clip == true else { return draw() }
+    guard let base = s.base(of: layer) else { return group(c, style, [], style.fades, area, draw) }
+    let below = s.items.filter {
+      $0.layerName == base && s.visible($0) && !(forClass && $0.hidden) && $0.bounds.insetBy(dx: -24, dy: -24).intersects(area)
+    }
+    limited(c, by: below, area) { group(c, style, [], true, $0, draw) }
+  }
+  private func extent(_ list: [Item], _ area: CGRect) -> CGRect {
+    list.reduce(CGRect.null) { $0.union($1.bounds) }.insetBy(dx: -24, dy: -24).intersection(area)
+  }
+  private func pixels(_ c: CGContext, _ box: CGRect) -> CGRect { box.applying(c.ctm).integral.applying(c.ctm.inverted()) }
+  // Opacity and mode apply to the finished picture of the layer, so overlapping strokes do not add up.
+  private func group(_ c: CGContext, _ style: LayerStyle, _ all: [Item], _ needed: Bool, _ box: CGRect, _ draw: () -> Void) {
+    guard needed else { return draw() }
+    guard !box.isNull, !box.isEmpty else { return }
+    c.saveGState()
+    defer { c.restoreGState() }
+    c.setAlpha(style.alpha)
+    // Inside the group a highlighter has nothing below it. A layer of highlighters darkens as a whole.
+    let marks = style.mode == .normal && !all.isEmpty && all.allSatisfy { $0.kind == .marker }
+    c.setBlendMode(marks ? .multiply : style.mode.mode)
+    c.beginTransparencyLayer(in: pixels(c, box), auxiliaryInfo: nil)
+    draw()
+    c.endTransparencyLayer()
+  }
+  // Shows only where the objects have colour. As a mask, because PDF knows no other way.
+  private func limited(_ c: CGContext, by base: [Item], _ box: CGRect, _ draw: (CGRect) -> Void) {
+    let solid = base.filter { $0.kind != .frame }
+    let box = extent(solid, box)
+    guard !box.isNull, !box.isEmpty else { return }
+    let area = pixels(c, box), size = area.applying(c.ctm).standardized.size
+    let density = sqrt(abs(c.ctm.a * c.ctm.d - c.ctm.b * c.ctm.c))
+    let f = min(screen ? 1 : max(1, 3 / density), 6000 / max(size.width, size.height))
+    let (w, h) = (max(1, Int((size.width * f).rounded())), max(1, Int((size.height * f).rounded())))
+    guard
+      let colour = CGContext(
+        data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+      let cover = CGContext(
+        data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    else { return }
+    // Not flipped: the mask is placed like a picture, whose top edge lies at the larger y.
+    colour.scaleBy(x: CGFloat(w) / area.width, y: CGFloat(h) / area.height)
+    colour.translateBy(x: -area.minX, y: -area.minY)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: colour, flipped: true)
+    solid.forEach { self.draw($0) }
+    NSGraphicsContext.restoreGraphicsState()
+    colour.setBlendMode(.sourceIn)
+    colour.setFillColor(NSColor.white.cgColor)
+    colour.fill(area)
+    let full = CGRect(x: 0, y: 0, width: w, height: h)
+    cover.setFillColor(gray: 0, alpha: 1)
+    cover.fill(full)
+    guard let picture = colour.makeImage() else { return }
+    cover.draw(picture, in: full)
+    guard let mask = cover.makeImage() else { return }
+    c.saveGState()
+    c.clip(to: area, mask: mask)
+    draw(area)
+    c.restoreGState()
+  }
+}
 extension Board {
   func printRects(_ sheet: Sheet) -> [CGRect] { Self.printRects(sheet) }
   static func printRects(_ sheet: Sheet) -> [CGRect] {
@@ -324,10 +435,8 @@ extension Board {
           NSGraphicsContext.saveGraphicsState()
           NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
           paint.paper(grid ? s.grid : .plain, b, z, s.tint)
-          for t in s.items
-          where s.visible(t) && !t.hidden && t.kind != .frame
-            && b.intersects(t.bounds.insetBy(dx: -12, dy: -12))
-          {
+          let shown = s.items.filter { s.visible($0) && !$0.hidden && $0.kind != .frame }
+          paint.stack(shown, s.layers, c, b) { t in
             // The browser finds every object by its mark and can leave it out.
             if picture != nil { CGPDFContextBeginTag(c, .span, [:] as CFDictionary) }
             paint.draw(t)

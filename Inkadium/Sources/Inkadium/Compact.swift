@@ -5,7 +5,7 @@ import SwiftUI
 
 let compactBar = Color(nsColor: .dynamic(light: "F3F5F7", dark: "30343F"))
 
-enum CompactPop: Equatable { case pen, erase, text, view, overview, tabs }
+enum CompactPop: Equatable { case pen, erase, text, view, overview, tabs, layers }
 
 extension Desk {
   var collapsedTools: Bool { personal.options.hide && m.focusMode && !toolsVisible }
@@ -163,6 +163,7 @@ extension Desk {
       }.popover(isPresented: popped(.overview)) { compactOverview }
       named("rectangle.inset.filled", "Ansicht", "Ansicht") { pop = .view }
         .popover(isPresented: popped(.view)) { fitted { compactView } }
+        .background { layersAnchor }
       compactMore
     }.padding(.horizontal, 6).frame(height: 44)
       #if !os(macOS)
@@ -583,6 +584,8 @@ extension Desk {
           }.pickerStyle(.segmented).labelsHidden().padding(.bottom, 8)
         }
       }
+      Divider()
+      Toggle("Nur aktive Ebene", isOn: $m.eraseActive).frame(minHeight: 44)
       if !m.privacy {
         Divider()
         Menu {
@@ -711,7 +714,9 @@ extension Desk {
       #if !os(macOS)
         Toggle("Mit dem Finger zeichnen", isOn: $fingerDraws)
       #endif
-      if !m.privacy { layersMenu.frame(minHeight: 44).disabled(m.editingInline) }
+      if !m.privacy {
+        row("Ebenen · " + m.layer, "square.3.layers.3d") { leave { pop = .layers } }.disabled(m.editingInline)
+      }
       HStack {
         Text("Design")
         Spacer()
@@ -731,6 +736,10 @@ extension Desk {
         Text("System").tag("System")
       }.pickerStyle(.segmented).labelsHidden()
     }.padding(16).frame(width: 340)
+  }
+  // Opened from "Ansicht", at the same button.
+  var layersAnchor: some View {
+    Color.clear.popover(isPresented: popped(.layers)) { LayerPanel(m: m).presentationCompactAdaptation(.popover) }
   }
   func leave(_ action: @escaping () -> Void) {
     pop = nil

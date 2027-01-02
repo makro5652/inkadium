@@ -73,6 +73,7 @@ extension Board {
       refuse()
       return
     }
+    if layerClosed(hidden: false) { return }
     let area = sticker.items.reduce(CGRect.null) { $0.union($1.bounds) }
     guard !area.isNull else { return }
     var goal = middle

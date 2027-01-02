@@ -642,6 +642,9 @@ final class Board: ObservableObject {
   }
   @Published var snap = false
   @Published var eraseMode = "Teilstück"
+  @Published var eraseActive = UserDefaults.standard.bool(forKey: "RadiererNurEbene") {
+    didSet { UserDefaults.standard.set(eraseActive, forKey: "RadiererNurEbene") }
+  }
   @Published var eraserSize = UserDefaults.standard.string(forKey: "RadiererGroesse") ?? "Mittel" {
     didSet { UserDefaults.standard.set(eraserSize, forKey: "RadiererGroesse") }
   }
@@ -796,10 +799,11 @@ final class Board: ObservableObject {
   func edit(_ f: (inout Sheet) -> Void) {
     var s = page
     f(&s)
-    if readOnly && (s.items != page.items || s.paper != page.paper || s.sheets != page.sheets || s.grid != page.grid) {
+    if readOnly && (s.items != page.items || s.paper != page.paper || s.sheets != page.sheets || s.grid != page.grid || s.layers != page.layers) {
       refuse()
       return
     }
+    if page.breaksLock(s) { return refuseLocked() }
     checkpoint()
     page = s
     changed()
@@ -808,7 +812,7 @@ final class Board: ObservableObject {
     finishInline()
     notice = nil
     annotationID = nil
-    let id = page.id
+    let id = page.id, old = page
     let (sync, all, off, was) = (lib.sync, lib.syncAll, lib.syncOff, lib.syncWas)
     if redo {
       guard let l = future.popLast() else { return }
@@ -836,6 +840,7 @@ final class Board: ObservableObject {
       showPosition()
     }
     selection = []
+    settleLayer(old)
     stop()
     // The change may lie on another page. Show it, or it looks as if nothing had happened.
     if there != nil, let before {
@@ -864,7 +869,9 @@ final class Board: ObservableObject {
     positions[page.id] = (scale, offset)
     stop()
     selection = []
+    let old = page
     current = i
+    settleLayer(old)
     place = page.node
     rememberBook()
     collapsed.remove(page.book)
@@ -992,8 +999,8 @@ final class Board: ObservableObject {
     edit { s in for i in s.items.indices where ids.contains(s.items[i].id) { f(&s.items[i]) } }
   }
   func delete() {
-    let ids = selection
-    edit { $0.items.removeAll { ids.contains($0.id) && !$0.locked } }
+    let ids = selection, s = page
+    edit { $0.items.removeAll { ids.contains($0.id) && !s.fixed($0) } }
     selection = []
   }
   func duplicate() {
@@ -1031,6 +1038,7 @@ final class Board: ObservableObject {
   }
   func insert(_ source: Item) {
     finishInline()
+    if layerClosed(hidden: false) { return }
     annotationID = nil
     let item = newItem(source)
     edit {

@@ -321,6 +321,7 @@ extension School {
     for j in s.items.indices where c.aside.contains(s.items[j].id) || !(c.correcting || c.tag.writable) {
       s.items[j].locked = true
     }
+    if fresh { s.layers = nil }  // The pictures show the styles already.
     if fresh || c.correcting {
       s.paper = parts.paper
       s.sheets = nil

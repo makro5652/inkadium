@@ -83,6 +83,7 @@ extension Board {
     finishInline()
     if readOnly { return refuse() }
     let fresh = !page.items.contains { $0.id == source.id }
+    if fresh && layerClosed(hidden: false) { return }
     var t = fresh ? newItem(source) : source
     if fresh && page.paper != .free {
       t.box.origin.x = min(max(0, t.box.minX), page.paper.size.width - 85)
@@ -150,6 +151,7 @@ extension Board {
   func beginTable(_ source: Item) {
     finishInline()
     let fresh = !page.items.contains { $0.id == source.id }
+    if fresh && layerClosed(hidden: false) { return }
     var t = fresh ? newItem(source) : source
     if fresh {
       if let grid = t.cells { grid.apply(to: &t) }
@@ -187,7 +189,7 @@ extension Board {
     guard others.count == 1, let j = others.first else { return }
     let card = sheet.items[j]
     func upright(_ t: Item) -> Bool { (t.angle ?? 0) == 0 && (t.sx ?? 1) == 1 && (t.sy ?? 1) == 1 }
-    guard card.kind == .rect, card.fill != nil, !card.locked, card.box.contains(sheet.items[i].box),
+    guard card.kind == .rect, card.fill != nil, !sheet.fixed(card), card.box.contains(sheet.items[i].box),
       upright(card), upright(text)
     else { return }
     let height = text.box.height + 2 * (text.box.minY - card.box.minY)

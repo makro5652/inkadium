@@ -313,7 +313,7 @@ extension Board {
       t.box.origin.y = min(max(sheet.minY + 8, t.box.minY), sheet.maxY - result.height - 8)
     }
     if let old = draft.original {
-      guard let i = page.items.firstIndex(where: { $0.id == old.id && !$0.locked }) else {
+      guard let i = page.items.firstIndex(where: { $0.id == old.id && !page.fixed($0) }) else {
         throw MathError("Formel nicht verfügbar.")
       }
       edit { $0.items[i] = t }

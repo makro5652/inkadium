@@ -120,8 +120,9 @@ final class PadTiles {
     scene.grid = m.page.grid
     scene.tint = m.page.tint
     scene.playing = m.playing
+    scene.layers = m.page.layers
     if old.paper != scene.paper || old.sheets != scene.sheets || old.grid != scene.grid || old.tint != scene.tint
-      || old.playing != scene.playing
+      || old.playing != scene.playing || old.layers != scene.layers
     {
       invalidate(nil)
     }
@@ -391,10 +392,14 @@ final class PadOverlay: UIView {
     c.translateBy(x: m.offset.x, y: m.offset.y)
     c.scaleBy(x: m.scale, y: m.scale)
     if m.page.paper != .free { c.clip(to: CGRect(origin: .zero, size: m.page.size)) }
-    for t in held { canvas.paint.draw(t, m.playing == t.id) }
+    func front(_ t: Item) {
+      let box = t.bounds.insetBy(dx: -24, dy: -24).intersection(canvas.viewport)
+      canvas.paint.lifted(t.layerName, of: m.page, m.privacy, c, box) { canvas.paint.draw(t, m.playing == t.id) }
+    }
+    held.forEach(front)
     if !canvas.moving.isEmpty {
       for t in m.page.items where m.selection.contains(t.id) && m.page.visible(t) {
-        canvas.paint.draw(canvas.target(t, canvas.world(canvas.last)), m.playing == t.id)
+        front(canvas.target(t, canvas.world(canvas.last)))
       }
     }
     canvas.paintOverlay(c, forClass: m.privacy)

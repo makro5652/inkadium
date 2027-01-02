@@ -105,6 +105,8 @@ extension Board {
   func keep(_ recording: Item) {
     if let i = lib.pages.firstIndex(where: { $0.id == recPage }) {
       go(i)
+      // A recording must never get lost to a lock.
+      if page.locked(layer) { layer = layers.last { !page.locked($0) } ?? "Aufnahmen" }
     } else if let i = lib.trash?.firstIndex(where: { $0.id == recPage }) {
       lib.trash![i].items.append(recording)
       changed()
@@ -181,6 +183,7 @@ extension Board {
   // A coloured card and a text above it, held together as a group.
   func stickyNote(_ color: String) {
     if readOnly { return refuse() }
+    if layerClosed(hidden: false) { return }
     finishInline()
     annotationID = nil
     let group = UUID(), p = middle
@@ -225,7 +228,7 @@ extension Board {
     let count = affected.reduce(0) { sum, i in
       sum
         + lib.pages[i].items.filter {
-          !$0.locked && Self.types[type]?.contains($0.kind) == true
+          !lib.pages[i].fixed($0) && Self.types[type]?.contains($0.kind) == true
         }.count
     }
     guard count > 0 else {
@@ -236,7 +239,8 @@ extension Board {
     stop()
     selection = []
     for i in affected {
-      lib.pages[i].items.removeAll { !$0.locked && Self.types[type]?.contains($0.kind) == true }
+      let s = lib.pages[i]
+      lib.pages[i].items.removeAll { !s.fixed($0) && Self.types[type]?.contains($0.kind) == true }
     }
     changed()
     notice = "\(type) · \(count) \(count == 1 ? "Objekt" : "Objekte") entfernt"
@@ -260,15 +264,10 @@ extension Board {
       if hidden.contains(layer) { layer = layers.first { !hidden.contains($0) } ?? "Neue Notizen" }
     }
   }
-  var layers: [String] {
-    Array(
-      Set(page.items.map { $0.layer ?? "Notizen" } + ["Material", "Notizen", "Lösungen", layer])
-    ).sorted()
-  }
   func pin() {
     if tabs.contains(page.id) { tabs.removeAll { $0 == page.id } } else { tabs.append(page.id) }
   }
 }
 extension Sheet {
-  func visible(_ t: Item) -> Bool { off?.contains(t.layer ?? "Notizen") != true }
+  func visible(_ t: Item) -> Bool { off?.contains(t.layerName) != true }
 }

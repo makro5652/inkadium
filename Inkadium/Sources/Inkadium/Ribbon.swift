@@ -159,48 +159,7 @@ extension Desk {
       Text("⇧ ziehen · gerade Linie").font(.callout).foregroundStyle(.secondary).lineLimit(1)
     }.padding(.horizontal, 12).frame(height: 52)
   }
-  var layersMenu: some View {
-    Menu {
-      Section("Auf Ebene schreiben") {
-        ForEach(m.layers, id: \.self) { name in
-          Button((name == m.layer ? "✓ " : "") + name) {
-            m.layer = name
-            if m.page.off?.contains(name) == true { m.showLayer(name) }
-          }
-        }
-        Button("Neue Ebene …") {
-          m.prompt("Ebenenname") { s in
-            m.layer = s
-            if m.page.off?.contains(s) == true { m.showLayer(s) }
-          }
-        }
-      }
-      Section("Sichtbarkeit und PDF") {
-        ForEach(m.layers, id: \.self) { name in
-          Button((m.page.off?.contains(name) == true ? "○ " : "● ") + name) { m.showLayer(name) }
-        }
-      }
-      if !m.selection.isEmpty {
-        Menu("Auswahl verschieben") {
-          ForEach(m.layers, id: \.self) { name in
-            Button(name) {
-              m.changeSelected { $0.layer = name }
-              m.selection = []
-            }
-          }
-        }
-      }
-      Button("Objekte entsperren") {
-        m.edit { s in
-          for i in s.items.indices where s.items[i].kind != .pdf || s.items[i].media {
-            s.items[i].locked = false
-          }
-        }
-      }
-    } label: {
-      Label(m.layer, systemImage: "square.3.layers.3d")
-    }.fixedSize()
-  }
+  var layersMenu: some View { LayersButton(m: m) }
   func tile(_ symbol: String, _ text: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       VStack(spacing: 4) {
@@ -463,6 +422,7 @@ extension Desk {
           ForEach(Board.eraserSizes, id: \.self) { Text($0).tag($0) }
         }.pickerStyle(.segmented).fixedSize()
       }
+      Toggle("Nur aktive Ebene", isOn: $m.eraseActive).fixedSize().help("Radiert nur auf „\(m.layer)“")
       if !m.privacy {
         Menu("Nach Typ entfernen") {
           ForEach(Board.types.keys.sorted(), id: \.self) { s in

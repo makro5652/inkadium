@@ -221,6 +221,7 @@ extension Board {
       NSPasteboard.general.string(forType: .init("de.tafelwerk.selection")) == token,
       !copied.isEmpty
     else { return false }
+    if layerClosed(hidden: false) { return true }
     let b = copied.reduce(CGRect.null) { $0.union($1.bounds) }
     let p = middle
     let items = uniqueGroups(copied).map { old -> Item in

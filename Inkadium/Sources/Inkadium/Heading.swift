@@ -87,13 +87,14 @@ extension Board {
   }
   func editTitle() {
     guard let t = page.titleItem, !readOnly, !focusMode, !privacy else { return }
+    if page.locked(t.layerName) { return refuseLocked(t.layerName) }
     let before = (tool, ribbon)
     beginWord(t)
     beforeTitle = before
   }
   // Fingers move the sheet, but a tap on the title opens it.
   func tapTitle(_ p: CGPoint) {
-    if let t = page.titleItem, page.visible(t), !t.locked, t.hit(p, 8 / scale) { editTitle() }
+    if let t = page.titleItem, page.editable(t, privacy), t.hit(p, 8 / scale) { editTitle() }
   }
   // Belongs to the same undo step as the typing.
   func nameFromTitle() {

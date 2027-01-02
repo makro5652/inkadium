@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 // What is drawn of a sheet, independent of the board. The iPad draws it on background threads.
 struct PageScene {
   var paper: Paper, sheets = 1, grid: Grid, tint: String?, items: [Item], playing: UUID?
+  var layers: [LayerStyle]?
   var size: CGSize { Sheet(paper: paper, sheets: sheets).size }
   // Expects sheet coordinates. Draws only what touches the area.
   @discardableResult func draw(_ paint: Paint, _ c: CGContext, _ area: CGRect, _ z: CGFloat) -> Bool
@@ -13,12 +14,13 @@ struct PageScene {
     guard !visible.isNull else { return false }
     c.clip(to: r)
     paint.paper(grid, visible, z, tint)
-    var n = 0
-    for t in items {
-      if t.kind == .frame { n += 1 }
-      guard t.bounds.insetBy(dx: -24, dy: -24).intersects(area) else { continue }
-      paint.draw(t, playing == t.id)
+    let frames = items.filter { $0.kind == .frame }.map(\.id)
+    paint.stack(items, layers, c, area, margin: 24) { t in
+      if t.kind != .frame { paint.draw(t, playing == t.id) }
+    } after: { t in
       if t.kind == .frame {
+        paint.draw(t)
+        let n = frames.firstIndex(of: t.id)! + 1
         paint.label(
           "A4  ·  \(n)", CGPoint(x: t.box.minX + 5, y: t.box.minY + 4), 13 / z, .systemTeal, true)
       }
@@ -300,7 +302,7 @@ final class Canvas: NSView {
       return t
     }
     return PageScene(
-      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing)
+      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing, layers: s.layers)
   }
   // Selection, guides and the unfinished stroke, on top of the sheet.
   func paintOverlay(_ c: CGContext, forClass: Bool) {
@@ -320,7 +322,7 @@ final class Canvas: NSView {
       paintCrop(c, crop.item, crop.unit)
     } else if !forClass, m.tool == .select, !m.selection.isEmpty {
       let chosen = s.items.compactMap { item -> Item? in
-        guard m.selection.contains(item.id), !item.locked, s.visible(item),
+        guard m.selection.contains(item.id), s.visible(item), !s.fixed(item),
           item.id != m.editingID
         else { return nil }
         let t = moving.isEmpty ? item : target(item, world(last))
@@ -359,9 +361,11 @@ final class Canvas: NSView {
       let copies = self.copies(t)
       paint.drafting = copies.count <= 4  // Many copies share one image.
       defer { paint.drafting = false }
-      for var item in copies {
-        item.id = t.id  // Mirrored previews share one cached geometry.
-        paint.draw(item)
+      paint.lifted(m.annotated == nil ? m.layer : nil, of: s, forClass, c, view) {
+        for var item in copies {
+          item.id = t.id  // Mirrored previews share one cached geometry.
+          paint.draw(item)
+        }
       }
     }
     if !forClass, shift, snapped == nil {
@@ -404,7 +408,7 @@ final class Canvas: NSView {
   }
   func hit(_ p: CGPoint) -> Item? {
     m.page.items.last {
-      m.page.visible($0) && (!m.privacy || !$0.hidden) && !$0.locked && $0.hit(p, 6 / m.scale)
+      m.page.editable($0, m.privacy) && $0.hit(p, 6 / m.scale)
     }
   }
   func erase(_ p: CGPoint) {
@@ -433,7 +437,8 @@ final class Canvas: NSView {
     let radius = (partly ? m.eraserRadius : 8) / m.scale
     // A wide eraser touches several strokes at once. Whole objects go one by one, the topmost first.
     let hits = m.page.items.filter {
-      m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && m.erases($0, p, radius)
+      m.page.editable($0, m.privacy) && (!m.eraseActive || $0.layerName == m.layer)
+        && m.erases($0, p, radius)
     }
     guard let top = hits.last else { return }
     if !erasing {
@@ -494,12 +499,10 @@ final class Canvas: NSView {
       m.refuse()
       return
     }
-    if m.page.off?.contains(m.layer) == true
-      && [.text, .pen, .marker, .line, .arrow, .rect, .oval, .felt].contains(m.tool)
-    {
-      m.error = "Die aktive Ebene ist ausgeblendet. Wähle eine sichtbare Ebene."
-      return
-    }
+    // Notes on a picture belong to the picture, a text may lie on another layer.
+    let writes = m.tool == .text ? hit(p)?.kind != .text : m.annotated == nil && (m.tool == .warp || m.tool.sides != nil
+      || [.pen, .marker, .felt, .line, .arrow, .rect, .oval].contains(m.tool) || m.tool == .erase && m.eraseActive)
+    if writes && m.layerClosed() { return }
     switch m.tool {
     case .pipette:
       if let color = sample(at: last) {
@@ -800,7 +803,7 @@ final class Canvas: NSView {
       path.closeSubpath()
       m.selection = Set(
         m.page.items.filter { t in
-          guard m.page.visible(t) && !t.locked && (!m.privacy || !t.hidden) else { return false }
+          guard m.page.editable(t, m.privacy) else { return false }
           if t.isStroke {
             return t.points.contains {
               path.contains(
@@ -817,7 +820,7 @@ final class Canvas: NSView {
       let dy = p.y - start.y
       m.edit { s in
         for i in s.items.indices
-        where !s.items[i].locked && s.items[i].box.minY >= start.y
+        where !s.fixed(s.items[i]) && s.items[i].box.minY >= start.y
           && (!m.privacy || !s.items[i].hidden)
         { s.items[i].box.origin.y += dy }
       }
@@ -860,7 +863,7 @@ final class Canvas: NSView {
     } else if let b = marquee, !b.isEmpty {
       m.selection = Set(
         m.page.items.filter {
-          m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) && b.intersects($0.bounds)
+          m.page.editable($0, m.privacy) && b.intersects($0.bounds)
         }.map { $0.id })
       m.selection = m.expandGroups(m.selection)
     } else if !moving.isEmpty, p != start {
@@ -1001,7 +1004,7 @@ final class Canvas: NSView {
   override func selectAll(_ sender: Any?) {
     m.tool = .select
     m.selection = Set(
-      m.page.items.filter { m.page.visible($0) && !$0.locked && (!m.privacy || !$0.hidden) }.map {
+      m.page.items.filter { m.page.editable($0, m.privacy) }.map {
         $0.id
       })
   }

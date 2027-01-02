@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Vision
 
 // Renders the real interface in an off-screen window and drives the canvas with input events.
 // The optimised build drops the message of a failed check, this one names the line.
@@ -232,6 +233,107 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     }
     let crowd: [JSON] = (0..<60).map { ["id": "s\($0)", "name": "Kind\($0) Müller", "login": "kind\($0).mueller", "class": $0 < 30 ? "7a" : "7b", "role": "student"] }
     try await picture("Schuelersuche", CGSize(width: 720, height: 520), false, PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding())
+  }
+  // The layer panel alone and as a popover of the real layouts, light and dark.
+  @MainActor static func layerPanels(_ out: URL) async throws {
+    let m = Board(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    m.page = Sheet(name: "Ebenen", paper: .portrait, grid: .dots)
+    for (n, layer) in ["Skizze", "Notizen", "Schatten mit einem ziemlich langen Namen", "Lösungen"].enumerated() {
+      for k in 0..<(n + 2) {
+        var t = Item(kind: k % 2 == 0 ? .oval : .rect, box: CGRect(x: 60 + 70 * k, y: 90 + 130 * n, width: 160, height: 120))
+        t.ink = Ink(color: ["214076", "CE5F31", "00715F", "9936BF"][n], width: 6)
+        (t.fill, t.layer) = (k % 2 == 0 ? "F4C542" : nil, layer)
+        m.page.items.append(t)
+      }
+    }
+    m.layer = "Schatten mit einem ziemlich langen Namen"
+    m.updateLayer(m.layer) { ($0.opacity, $0.blend, $0.clip) = (0.6, LayerBlend.multiply.rawValue, true) }
+    m.updateLayer("Skizze") { $0.locked = true }
+    m.page.off = ["Lösungen"]
+    func shot(_ view: NSView, _ name: String) throws {
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    for dark in [false, true] {
+      let suffix = dark ? "-dunkel" : "-hell"
+      for (name, content) in [("Ebenen", AnyView(LayerPanel(m: m))), ("Ebenen-Radierer", AnyView(Desk(m: m).eraserSettings))] {
+        let host = NSHostingView(
+          rootView: content.tint(teal).environment(\.colorScheme, dark ? .dark : .light).background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        w.contentView = host
+        try await Task.sleep(nanoseconds: 900_000_000)
+        precondition(host.fittingSize.height < 720 && host.fittingSize.width <= 340, "\(name) \(host.fittingSize)")
+        try shot(host, name + suffix)
+      }
+    }
+    // Far outside of every screen, a popover needs a window that is open.
+    final class Far: NSWindow { override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r } }
+    let window = Far(
+      contentRect: NSRect(x: -9000, y: -9000, width: 1100, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    UserDefaults.standard.set(true, forKey: "NWKompaktStart")
+    m.showSide = false
+    // The way a user takes: the button "Ansicht", then the row with the layers. Found by their words.
+    func click(_ w: NSWindow, _ word: String) throws -> Bool {
+      let view = w.contentView!.superview ?? w.contentView!
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      let request = VNRecognizeTextRequest()
+      request.recognitionLanguages = ["de-DE"]
+      try VNImageRequestHandler(cgImage: rep.cgImage!).perform([request])
+      guard let box = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.contains(word) == true })?.boundingBox else { return false }
+      let p = CGPoint(x: box.midX * w.frame.width, y: box.midY * w.frame.height)
+      press(w, p)
+      return true
+    }
+    func press(_ w: NSWindow, _ p: CGPoint) {
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        NSApp.postEvent(
+          NSEvent.mouseEvent(
+            with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+      }
+    }
+    func pops() -> [NSWindow] { NSApp.windows.filter { $0.isVisible && String(describing: type(of: $0)).contains("Popover") } }
+    for (design, dark) in [("Kompakt", false), ("Kompakt", true), ("macOS", false), ("macOS", true)] {
+      let name = "Ebenen-" + design + (dark ? "-dunkel" : "-hell")
+      UserDefaults.standard.set(design, forKey: "NWDesign")
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      window.contentView = NSHostingView(rootView: Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light))
+      window.orderFrontRegardless()
+      try await Task.sleep(nanoseconds: 1_500_000_000)
+      if let view = window.toolbar?.items.first(where: { $0.label == "Ansicht" })?.view {
+        press(window, view.convert(view.bounds.center, to: nil))
+      } else {
+        let there = try click(window, "Ansicht")
+        precondition(there, name + ": Ansicht")
+      }
+      // Slow computers get more time.
+      func opened(_ what: String, not old: NSWindow? = nil) async throws -> NSWindow {
+        for _ in 0..<150 where pops().count != 1 || pops()[0] === old { try await Task.sleep(nanoseconds: 100_000_000) }
+        precondition(pops().count == 1 && pops()[0] !== old, "\(name): \(what) geht nicht auf")
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        return pops()[0]
+      }
+      let first = try await opened("Ansicht")
+      let row = try click(first, "Ebenen")
+      precondition(row, name + ": Zeile")
+      let pop = try await opened("Ebenen", not: first)
+      // The material behind the content is not part of the picture.
+      let content = pop.contentView!
+      content.wantsLayer = true
+      content.layer?.backgroundColor = NSColor(hex: dark ? "2A2A2E" : "F4F4F6").cgColor
+      try shot(content, name)
+      pop.close()
+      window.contentView = nil
+    }
+    window.orderOut(nil)
+    UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
+    print("Ebenenfenster OK")
   }
   // Crop mode, stickers and the check of recognised handwriting, wide and narrow, light and dark.
   @MainActor static func drawingTools(_ out: URL) async throws {
@@ -605,6 +707,7 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     let part = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 0
     func runs(_ n: Int) -> Bool { part == 0 || part == n }
     if runs(1) {
+      try await layerPanels(out)
       try await drawingTools(out)
       try await drawingAids(out)
     }
