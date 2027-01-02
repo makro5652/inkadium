@@ -1,4 +1,6 @@
 // Marking with a rubric, and a pupil's solution without a name in the class window.
+import { visible } from "./format.js";
+
 const comma = (x) => String(x).replace(".", ",");
 
 // One criterion per line, the highest number of points at its end: "Beobachtung 3".
@@ -94,11 +96,14 @@ export async function editRubric({ api, ask, esc, id }) {
 const channelName = (user) => "inkadium-anon-" + user;
 let channel, shown, bar;
 
+function forget() {
+  shown = null;
+  bar?.remove();
+}
 export function endShow() {
   if (!shown) return;
-  shown = null;
-  channel.postMessage({ end: true });
-  bar.remove();
+  channel.postMessage({ end: shown.id });
+  forget();
 }
 if (typeof addEventListener === "function") addEventListener("pagehide", () => endShow());
 
@@ -107,10 +112,11 @@ function show(user, picture) {
   window.open("/app/#klasse", "notizwerk-klasse");
   if (!channel) {
     channel = new BroadcastChannel(channelName(user));
-    channel.onmessage = ({ data }) => data.hello && shown && channel.postMessage({ show: shown });
+    // Another course tab that shows something takes over.
+    channel.onmessage = ({ data }) => (data.show ? forget() : data.hello && shown && channel.postMessage(shown));
   }
-  shown = picture;
-  channel.postMessage({ show: picture });
+  shown = { show: picture, id: Math.random().toString(36).slice(2) };
+  channel.postMessage(shown);
   bar?.remove();
   bar = document.createElement("button");
   bar.type = "button";
@@ -163,19 +169,15 @@ export function previewShow(user, sheet) {
     ctx.fillStyle = "#222";
     for (const r of live ? [...covers, live] : covers) ctx.fillRect(...r);
   };
-  const point = (e) => {
-    const b = canvas.getBoundingClientRect();
-    return [(e.clientX - b.left) * canvas.width / b.width, (e.clientY - b.top) * canvas.height / b.height];
-  };
-  canvas.onpointerdown = (e) => { start = point(e); canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointerdown = (e) => { start = e; canvas.setPointerCapture(e.pointerId); };
   canvas.onpointermove = (e) => {
     if (!start) return;
-    const [x, y] = point(e);
-    live = [Math.min(x, start[0]), Math.min(y, start[1]), Math.abs(x - start[0]), Math.abs(y - start[1])];
+    // A tap is no cover.
+    live = Math.abs(e.clientX - start.clientX) > 3 && Math.abs(e.clientY - start.clientY) > 3 ? coverRect(canvas, start, e) : null;
     draw();
   };
   canvas.onpointerup = canvas.onpointercancel = () => {
-    if (live?.[2] > 8 && live[3] > 8) covers.push(live);
+    if (live) covers.push(live);
     start = live = null;
     draw();
   };
@@ -193,15 +195,47 @@ export function previewShow(user, sheet) {
   draw();
 }
 
-// In the class tab: the shown solution lies over everything else. True while it does.
-export function classView(user, resume) {
-  const listen = new BroadcastChannel(channelName(user)), img = new Image();
-  img.alt = "Anonym gezeigte Lösung";
-  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#e3e9ed;z-index:2";
+// The dragged rectangle in pixels of the picture, measured inside the border of the preview.
+// One screen point wider on every side: rather too much covered than too little.
+export function coverRect(canvas, from, to) {
+  const b = canvas.getBoundingClientRect();
+  const span = (a, z, start, room, size) => {
+    const scale = size / room;
+    const low = Math.max(0, Math.floor((Math.min(a, z) - start - 1) * scale)), high = Math.min(size, Math.ceil((Math.max(a, z) - start + 1) * scale));
+    return [low, high - low];
+  };
+  const [x, w] = span(from.clientX, to.clientX, b.left + canvas.clientLeft, canvas.clientWidth, canvas.width);
+  const [y, h] = span(from.clientY, to.clientY, b.top + canvas.clientTop, canvas.clientHeight, canvas.height);
+  return [x, y, w, h];
+}
+
+// Hears what course tabs show. Only the end of the shown solution counts.
+export function anonState(user, change) {
+  const listen = new BroadcastChannel(channelName(user));
+  let id = null;
   listen.onmessage = ({ data }) => {
-    if (data.show) { img.src = data.show; document.body.append(img); }
-    else if (data.end) { img.remove(); resume(); }
+    if (data.show) { id = data.id; change(data.show); }
+    else if (data.end && data.end === id) { id = null; change(null); }
   };
   listen.postMessage({ hello: true });
-  return () => img.isConnected;
+  return { shown: () => id !== null, close: () => listen.close() };
+}
+
+// In the class tab: the shown solution lies over everything else. True while it does.
+export function classView(user, resume) {
+  const img = new Image();
+  img.alt = "Anonym gezeigte Lösung";
+  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#e3e9ed;z-index:2";
+  return anonState(user, (picture) => {
+    if (picture) { img.src = picture; document.body.append(img); }
+    else { img.remove(); resume(); }
+  }).shown;
+}
+
+// What the class tab gets of a page: what is visible there, and nothing else. No title, no private objects.
+export function classPage(page) {
+  const clean = (items) => items.filter((t) => !t.hidden && visible(page, t)).map(({ recordingID, second, marks, ...t }) =>
+    (marks ? { ...t, marks: Object.fromEntries(Object.entries(marks).map(([k, list]) => [k, clean(list)])) } : t));
+  const { id, paper, sheets, grid, tint, layers } = page;
+  return { id, paper, sheets, grid, tint, layers, items: clean(page.items ?? []) };
 }

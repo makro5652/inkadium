@@ -736,21 +736,27 @@ extension School {
     }
   }
   struct Assessment {
-    let draft: Int
+    var draft: Int
     var maximum: Double?, points: Double?
     var rubric = [Criterion](), scores = [Score]()
+    var confirmed = false  // The teacher has seen what this replaces.
   }
   func saveDraft(_ id: UUID, _ text: String, _ grade: Assessment) async throws -> Int {
     // With a rubric the server adds up. Without one, points per criterion that are left over go.
     let result = try await call("draftFeedback", [
       "id": remote(id), "rev": grade.draft, "text": text, "points": grade.points as Any? ?? NSNull(),
-      "scores": grade.rubric.isEmpty ? NSNull() : grade.scores.map(\.json) as Any])
+      "scores": grade.rubric.isEmpty ? NSNull() : grade.scores.map(\.json) as Any, "confirmed": grade.confirmed])
     guard let rev = result["rev"] as? Int else { throw SchoolError("Entwurf nicht bestätigt.") }
     return rev
   }
-  func review(_ board: Board, _ state: String, _ feedback: String, grade: Assessment? = nil, then: @escaping () -> Void = {}) {
+  // "saved" gets the new revision of the draft, also if returning it fails afterwards.
+  func review(
+    _ board: Board, _ state: String, _ feedback: String, grade: Assessment? = nil,
+    saved: @escaping (Int) -> Void = { _ in }, failed: @escaping (String) -> Void = { _ in }, then: @escaping () -> Void = {}
+  ) {
     let id = board.page.id  // Now, not when its turn comes: somebody may turn the page meanwhile.
     act { [self] in
+     do {
       board.finishInline()
       try await push(board, force: true)
       guard let s = spot(board, id).map({ board.lib.pages[$0] }), let c = s.course else { return }
@@ -759,6 +765,7 @@ extension School {
       }
       if let grade {
         let rev = try await saveDraft(id, feedback, grade)
+        saved(rev)
         let page: JSON = ["id": remote(id), "rev": c.rev, "draft": rev, "maximum": grade.maximum as Any? ?? NSNull()]
         _ = try await call("returnFeedback", ["state": state, "pages": [page]])
       } else {
@@ -769,6 +776,10 @@ extension School {
       }
       try await sync(board)
       then()
+     } catch {
+       failed(error.localizedDescription)
+       throw error
+     }
     }
   }
   // Takes back a submission that nobody has started to correct.

@@ -227,9 +227,16 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     mac.anonymousPicture = covered
     mac.still = covered
     mac.toggleStill()
-    check(!mac.anonymousShown && mac.still != nil, "Nach dem Beenden ein leeres Blatt, nicht die Schülerseite")
+    check(!mac.anonymousActive && mac.still != nil && mac.still !== covered, "Nach dem Beenden ein leeres Blatt")
+    let blank = mac.still
     mac.toggleStill()
-    check(mac.still == nil, "Danach wieder live")
+    mac.toggleStill()
+    check(mac.still === blank, "„Live fortsetzen“ zeigt keine Schülerseite")
+    let pupilPage = mac.page.id
+    mac.open(board1.id)
+    mac.toggleStill()
+    check(mac.still == nil, "Auf einer eigenen Seite wieder live")
+    mac.open(pupilPage)
 
     try await sync(anna, tablet)
     check(tablet.page.items.filter(\.locked).contains { $0.asset.hasSuffix(".png") }, "Korrektur beim Kind sichtbar")
@@ -275,8 +282,29 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     marked.scores[0].comment = "Genau"
     marked.scores[1].points = "4"
     check(marked.scores.allSatisfy(\.valid) && !Score(name: "x", max: 3, points: "3,5").valid, "Werte prüfen")
-    teacher.review(mac, "reviewed", "Gut", grade: marked)
+    // Returned without all points: the draft is saved, the form learns its revision and stays open.
+    var half = marked
+    half.scores[1].points = ""
+    var saved = 0, closed = false, failure = ""
+    teacher.review(mac, "reviewed", "Gut", grade: half, saved: { saved = $0 }, failed: { failure = $0 }) { closed = true }
     try await settle(teacher)
+    check(saved == half.draft + 1 && !closed && failure.contains("Anna"), "Abgelehnt \(saved) \(failure)")
+    mac.error = nil
+    marked.draft = saved
+    // A changed rubric or a total without parts must be confirmed.
+    let draftNow = try await teacher.call("page", ["id": work.id.uuidString.lowercased()])["draft"] as! JSON
+    check(Rubric.conflict(rubric, draft: draftNow, typed: [:]).isEmpty, "Passt zum Raster")
+    let renamed = Rubric.parse("Beobachten 3\nDeutung 4")!
+    check(Rubric.conflict(renamed, draft: draftNow, typed: [:]).joined().contains("Genau"), "Umbenanntes Kriterium")
+    check(Rubric.conflict([], draft: draftNow, typed: [:]).joined().contains("Genau"), "Raster entfernt")
+    var older = draftNow
+    older["stale"] = true
+    check(!Rubric.conflict(rubric, draft: older, typed: [:]).isEmpty, "Von älterem Server geändert")
+    check(!Rubric.conflict(rubric, draft: ["points": 6], typed: [:]).isEmpty, "Alte Gesamtpunkte")
+    check(Rubric.conflict(renamed, draft: [:], typed: ["Beobachtung": ["2", "Offline notiert", "3"]]).joined().contains("Offline notiert"), "Lokal getippt")
+    teacher.review(mac, "reviewed", "Gut", grade: marked) { closed = true }
+    try await settle(teacher)
+    check(closed, "Nach Erfolg schließt das Formular \(teacher.notice)")
     try await sync(anna, tablet)
     let latest = tablet.page.course?.responses?.first ?? ""
     check(latest.contains("6,5 von 7") || latest.contains("6.5 von 7"), "Summe sichtbar \(latest) \(teacher.notice)")

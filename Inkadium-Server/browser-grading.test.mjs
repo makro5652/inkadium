@@ -47,6 +47,15 @@ test("Bewertungsraster und anonym zeigen im Browser", { skip: missing }, async (
   await teacher.see("fehlen noch Punkte", "#notice");
 
   // Anonymous: the preview, a cover, then the class tab with the picture only.
+  // The own notebook is open as well. While the solution is shown, it sends no page at all.
+  const book = crypto.randomUUID(), page = crypto.randomUUID();
+  const item = { kind: "Rechteck", box: [[90, 90], [200, 100]], points: [], ink: { color: "000000", width: 2 }, value: "", asset: "", index: 1, locked: false };
+  const { born } = await teacher.call("bookOn", { book, title: "Privat" });
+  const push = (id, kind, body) => teacher.call("push", { book, born, entries: [{ id, kind, base: 0, files: [], body: JSON.stringify(body) }] });
+  await push(book, "node", { v: 1, node: { id: book.toUpperCase(), title: "Privat", kind: "Heft" } });
+  await push(page, "page", { v: 3, page: { id: page.toUpperCase(), book: "", name: "Geheimer Titel", node: book.toUpperCase(), paper: "A4 Hoch", grid: "Blanko",
+    items: [{ ...item, id: crypto.randomUUID().toUpperCase(), hidden: false }, { ...item, id: crypto.randomUUID().toUpperCase(), hidden: true }] } });
+  await teacher.js("window.open('/app/', 'nb'); true");
   await teacher.press("Anonym zeigen …");
   await teacher.until("document.querySelector('dialog canvas')");
   await teacher.press("Kopfzeile abdecken", "dialog");
@@ -71,15 +80,42 @@ test("Bewertungsraster und anonym zeigen im Browser", { skip: missing }, async (
   assert.equal(await there("document.title"), "Präsentationsmodus");
   await wait("document.querySelector('img[alt^=Anonym]').naturalWidth === 1600");
   assert.ok(!(await there("document.body.innerText")).includes("Anna"));
+  const ask = `window.got ??= []; window.ear ??= new BroadcastChannel("notizwerk-${id("lehrer")}"); ear.onmessage = (e) => e.data.page && got.push(e.data); ear.postMessage({ hello: true }); true`;
+  await new Promise((ok) => setTimeout(ok, 2500));
+  await there(ask);
+  await new Promise((ok) => setTimeout(ok, 700));
+  assert.equal(await there("got.length"), 0, "Nichts von der eigenen Seite");
   // A fixed button, which press() does not find.
   await teacher.js("[...document.querySelectorAll('body > button')].find(b=>b.textContent==='Anonym zeigen beenden').click()");
   await wait("!document.querySelector('img[alt^=Anonym]')");
+  await there(ask);
+  await wait("got.length > 0");
+  assert.ok(await there("got.every((m) => !('name' in m.page) && m.page.items.length === 1)"), "Nur Sichtbares, kein Titel");
+
+  // Typed without a connection, then another teacher renames a criterion: nothing is taken over unasked.
+  await teacher.js("window.real = window.fetch; window.fetch = (u, o) => o?.body?.includes('draftFeedback') ? Promise.reject(new TypeError('offline')) : real(u, o); true");
+  await set(teacher, "#grid [data-comment]", "Nur offline notiert");
+  await teacher.see("Offline", "#noteStatus");
+  const before = [{ name: "Beobachtung", max: 3 }, { name: "Deutung", max: 4 }];
+  await teacher.call("setRubric", { id: sheet, before, criteria: [{ name: "Beobachten", max: 3 }, before[1]] });
+  await teacher.js("window.oldPage = true; location.reload()");
+  await teacher.until("!window.oldPage && !!document.querySelector('#clash:not([hidden])')");
+  await teacher.see("Nur offline notiert", "#clash");
+  await new Promise((ok) => setTimeout(ok, 1500));
+  assert.ok(await teacher.js("Object.values(localStorage).some((v) => v.includes('Nur offline notiert'))"), "Lokale Fassung bleibt");
+  assert.equal((await teacher.call("page", { id: work.id })).draft.scores[0].comment, "Genau beschrieben");
+  await teacher.press("Zurückgeben");
+  await teacher.see("Nicht zurückgegeben", "#notice");
+  await teacher.press("Ins aktuelle Raster übernehmen", "#clash");
+  await teacher.see("Nur offline notiert", "#clash");
+  await set(teacher, "#grid [data-points]", "2,5");
+  await set(teacher, "#grid [data-comment]", "Genau beschrieben");
 
   await set(teacher, "#grid .criterion:nth-child(2) [data-points]", "4");
   await teacher.press("Zurückgeben");
   await teacher.see("Alle Abgaben dieser Aufgabe sind korrigiert.", "#notice");
   await anna.open("#" + course + "/" + work.id);
-  await anna.see("Beobachtung: 2,5 von 3", "#view");
+  await anna.see("Beobachten: 2,5 von 3", "#view");
   await anna.see("Genau beschrieben", "#view");
   await anna.see("6,5 von 7 Punkten", "#view");
   assert.deepEqual(errors, []);

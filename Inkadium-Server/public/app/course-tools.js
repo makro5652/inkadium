@@ -79,7 +79,7 @@ const clock = (s) => new Date(s * 1000).toLocaleString("de-DE", { day: "2-digit"
 // Written here first, then sent. "send" fails with a status if the server answered, without one if it was not reached.
 export function feedbackDraft({ user, job, draft, legacy, text, score, grid, status, clash, send, fetch }) {
   const key = prefix(user) + job.id;
-  let rev = draft.rev, open = false, unstored = false, conflict = null, timer, running;
+  let rev = draft.rev, open = false, unstored = false, conflict = null, confirmed = false, timer, running;
   const values = () => ({ text: text.value, points: score?.value ?? "", ...(grid && { scores: grid.read() }), rev });
   const show = (v) => { text.value = v.text; if (score) score.value = v.points === null ? "" : number(v.points); grid?.show(v.scores); };
   const marked = (list) => list?.some((s) => s.points !== "" && s.points !== null || s.comment);
@@ -107,7 +107,8 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
     const sent = values(), body = payload(sent);
     if (!body) { say("Punkte bitte als Zahl eingeben, zum Beispiel 7 oder 7,5."); return false; }
     try {
-      const done = await send({ id: job.id, rev, ...body });
+      const done = await send({ id: job.id, rev, ...body, ...(confirmed && { confirmed }) });
+      confirmed = false;
       rev = done.rev;
       draft.updated = done.updated;
     } catch (e) {
@@ -140,7 +141,8 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
   let old;
   try { old = localStorage.getItem(legacy); } catch { old = null; }
   const mine = local(key) ?? (old === null ? null : { text: old, points: "", rev: draft.rev });
-  if (mine) {
+  function restore() {
+    if (!mine) return rest();
     open = true;
     text.value = mine.text;
     if (score) score.value = mine.points;
@@ -152,7 +154,39 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
     if (mine.rev === draft.rev) timer = setTimeout(flush, 300);
     else if (mine.text === draft.text && same(values())) { rev = draft.rev; open = false; drop(); rest(); }
     else collide(draft);
-  } else rest();
+  }
+  // Points of another rubric, of an older server or without parts: nothing is taken over or written before the teacher said so.
+  const fits = (list) => {
+    const now = grid?.read();
+    return !!now && now.length === list.length && now.every((c, i) => c.name === list[i].name && c.max === list[i].max);
+  };
+  const theirs = draft.scores ? (draft.stale || !fits(draft.scores) ? draft.scores : null) : grid && draft.points !== null ? [] : null;
+  const ours = mine?.scores?.some((s) => s.comment || s.points !== "") && !fits(mine.scores) ? mine.scores : null;
+  const lock = (on) => {
+    const title = clash.querySelector("strong");
+    if (title) title.textContent = on ? "Bitte prüfen" : "Andere Fassung auf dem Server";
+    text.readOnly = on;
+    if (score) score.readOnly = on;
+    grid?.lock(on);
+    for (const [name, label] of [["theirs", "Andere übernehmen"], ["ours", on ? (grid ? "Ins aktuelle Raster übernehmen" : "Als Gesamtpunkte übernehmen") : "Meine behalten"]]) {
+      const button = clash.querySelector(`[data-do=${name}]`);
+      if (!button) continue;
+      button.textContent = label;
+      button.hidden = on && name === "theirs";
+    }
+  };
+  if (theirs || ours) {
+    conflict = { stale: true };
+    if (mine) text.value = mine.text;
+    lock(true);
+    say("Das Bewertungsraster oder der Entwurf hat sich geändert. Bitte prüfen und bestätigen.");
+    const part = (s) => `${s.name}: ${s.points === null || s.points === "" ? "–" : number(s.points)} von ${number(s.max)}${s.comment ? " · " + s.comment : ""}`;
+    clash.hidden = false;
+    clash.querySelector("p").textContent = "Bisher: " + [
+      ...(theirs ? (theirs.length ? theirs.map(part) : ["Gesamtpunkte ohne Aufschlüsselung: " + number(draft.points)]) : []),
+      ...(ours ? ["Auf diesem Gerät:", ...ours.map(part)] : []),
+    ].join(" | ");
+  } else restore();
   text.oninput = input;
   if (score) score.oninput = input;
   if (grid) grid.oninput = input;
@@ -163,6 +197,16 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
     flush,
     choose(theirs) {
       if (!conflict) return;
+      if (conflict.stale) {
+        conflict = null;
+        confirmed = true;
+        lock(false);
+        restore();
+        if (!mine) input();
+        // The old points stay in sight, to copy them over.
+        if (!conflict) for (const button of clash.querySelectorAll("button")) button.hidden = true;
+        return;
+      }
       rev = conflict.rev;
       draft.updated = conflict.updated;
       if (theirs) { show(conflict); open = false; drop(); }
