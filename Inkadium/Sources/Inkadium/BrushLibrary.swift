@@ -46,7 +46,7 @@ enum BrushVariant: String, CaseIterable {
     case .oil: return ("Ölpinsel", .paint, .bristle, 30, 1, 0.17, 0)
     case .watercolor: return ("Aquarell nass", .paint, .wash, 42, 0.62, 0.15, 0)
     case .pastel: return ("Pastell", .paint, .chalk, 24, 1, 0.17, 0)
-    case .sponge: return ("Schwamm", .paint, .spray, 42, 0.9, 0.5, 0)
+    case .sponge: return ("Schwamm", .paint, .spray, 42, 0.9, 0.36, 0)
     case .splatter: return ("Farbspritzer", .effect, .spray, 42, 1, 0.55, 0)
     case .smoke: return ("Rauch", .effect, .air, 46, 0.9, 0.09, 0)
     case .halftone: return ("Rasterpunkte", .effect, .spray, 40, 1, 0.17, 0)
