@@ -39,20 +39,18 @@ import AppKit
   let loose = m.page
   m.setPaper(.portrait)
   precondition(m.error == nil && m.page.paper == .portrait && m.page.items[0].bounds.minX >= -1 && m.page.items[0].bounds.minY >= -1)
-  precondition(m.page.items.allSatisfy { CGRect(origin: .zero, size: m.page.size).insetBy(dx: -24, dy: -24).contains($0.bounds) })
+  precondition(m.page.items.allSatisfy { CGRect(origin: .zero, size: m.page.size).insetBy(dx: -0.5, dy: -0.5).contains($0.bounds) })
   m.undo()
   precondition(m.page == loose)
-  // Too wide for the upright sheet: the switch takes the other orientation, too wide for both stays endless.
+  // Wide content: the switch takes the orientation in which it can stay where it is. Wider than any
+  // single object may be stays endless.
   m.formerPaper = [:]
   m.newPaper = .portrait
   m.edit { $0.items = [block(0, 0), block(700, 10)] }
-  m.setPaper(.portrait)
-  precondition(m.error != nil && m.page.paper == .free && m.page.items.count == 2)
-  m.error = nil
   m.setEndless(false)
   precondition(m.page.paper == .landscape && m.error == nil)
   m.setEndless(true)
-  m.edit { $0.items = [block(0, 0), block(2000, 10)] }
+  m.edit { $0.items = [Item(kind: .rect, box: CGRect(x: 0, y: 0, width: 2000, height: 40), ink: Ink())] }
   let (wide, steps) = (m.page, m.past.count)
   m.setEndless(false)
   precondition(m.error != nil && m.page == wide && m.past.count == steps)
@@ -64,6 +62,96 @@ import AppKit
   precondition(m.error == nil && m.page.paper == .portrait && m.page.count == 1)
   m.headings = false
   print("Papierwechsel ohne Verlust OK")
+
+  // No change of paper leaves anything outside the sheets or drops empty ones.
+  func onSheets() -> Bool {
+    m.page.items.allSatisfy { t in (0..<m.page.count).contains { m.page.rect($0).insetBy(dx: -0.5, dy: -0.5).contains(t.bounds) } }
+  }
+  m.error = nil
+  m.formerPaper = [:]
+  m.newPage(.portrait)
+  m.edit { $0.items = [block(50, 100), block(50, 750)] }
+  m.setPaper(.landscape)
+  precondition(m.error == nil && m.page.paper == .landscape && onSheets() && m.page.count == 2, "Hoch zu Quer: unten")
+  m.undo()
+  m.setPaper(.landscape)
+  m.edit { $0.items = [block(700, 100), block(20, 100)] }
+  m.setPaper(.portrait)
+  precondition(m.error == nil && m.page.paper == .portrait && onSheets(), "Quer zu Hoch: rechts")
+  // A group stays together.
+  m.newPage(.portrait)
+  let group = UUID()
+  m.edit { s in
+    s.items = [block(50, 540), block(50, 590)]
+    for i in s.items.indices { s.items[i].group = group }
+  }
+  m.setPaper(.landscape)
+  precondition(onSheets() && abs(m.page.items[1].box.minY - m.page.items[0].box.minY - 50) < 0.01, "Gruppe")
+  // Too high or too wide for one sheet: refused, nothing changes.
+  for (paper, next, size) in [(Paper.portrait, Paper.landscape, CGSize(width: 60, height: 700)), (.landscape, .portrait, CGSize(width: 700, height: 60))] {
+    m.newPage(paper)
+    m.edit { $0.items = [Item(kind: .rect, box: CGRect(origin: CGPoint(x: 20, y: 20), size: size), ink: Ink())] }
+    let (same, steps) = (m.page, m.past.count)
+    m.setPaper(next)
+    precondition(m.error != nil && m.page == same && m.past.count == steps, "zu groß für \(next.rawValue)")
+    m.error = nil
+  }
+  // Empty sheets survive every change, also by way of endless paper.
+  for (from, to) in [(Paper.portrait, Paper.portrait), (.portrait, .landscape), (.landscape, .portrait)] {
+    m.newPage(from)
+    m.edit { $0.count = 4; $0.items = [block(50, 100)] }
+    m.setPaper(.free)
+    m.setPaper(to)
+    precondition(m.page.count >= 4 && onSheets(), "leere Blätter \(from) \(to): \(m.page.count)")
+    m.setPaper(to == .portrait ? .landscape : .portrait)
+    precondition(m.page.count >= 4 && onSheets())
+  }
+  // A printout across the edge of two sheets gets a sheet, in its size. Print frames stay with their content.
+  m.newPage(.free)
+  m.edit { $0.items = [Item(kind: .image, box: CGRect(x: 40, y: 600, width: 446, height: 631), asset: "a.png", locked: true)] }
+  m.setPaper(.portrait)
+  precondition(m.error == nil && onSheets() && m.page.items[0].box.size == CGSize(width: 446, height: 631), "Ausdruck")
+  m.newPage(.free)
+  m.edit { $0.items = [block(700, 10), Item(kind: .frame, box: CGRect(origin: .zero, size: a4))] }
+  let framed = m.page
+  m.setPaper(.portrait)
+  precondition(m.error != nil && m.page == framed, "Druckrahmen")
+  m.error = nil
+  print("Papierwechsel bleibt auf den Blättern OK")
+
+  // Zooming and swiping on a large page.
+  do {
+    let canvas = Canvas(m)
+    canvas.frame = CGRect(x: 0, y: 0, width: 800, height: 900)
+    m.canvas = canvas
+    let strokes = (0..<2500).map { i -> Item in
+      var t = Item(kind: .pen, ink: Ink(), points: (0..<20).map { CGPoint(x: Double(i % 50) * 11 + Double($0), y: Double(i / 50) * 16) })
+      t.finish()
+      return t
+    }
+    for paper in [Paper.portrait, .free] {
+      m.newPage(paper)
+      m.edit { $0.items = strokes }
+      let start = Date()
+      for k in 0..<300 {
+        m.zoom(k % 2 == 0 ? 1.01 : 1 / 1.01)
+        m.panBegan()
+        m.pan(5, 5)
+        m.pan(-5, -5)
+        m.panEnded()
+      }
+      print("MESSUNG \(paper.rawValue): 300 Schritte in \(Int(-start.timeIntervalSinceNow * 1000)) ms")
+    }
+    m.canvas = nil
+  }
+
+  // The extent follows every change.
+  m.newPage(.free)
+  m.edit { $0.items = [block(10, 10)] }
+  precondition(m.contentExtent.maxX < 80)
+  m.page.items.append(block(900, 10))
+  precondition(m.contentExtent.maxX > 900)
+  print("Ausdehnung zwischengespeichert OK")
 
   // Endless paper ends at its first A4 sheet and its content until a second swipe.
   let canvas = Canvas(m)

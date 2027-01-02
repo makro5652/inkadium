@@ -259,7 +259,6 @@ extension Board {
 // within a second, lets the view go on.
 struct PanEdge {
   var openX = false, openY = false, endX = false, endY = false
-  var extent: CGRect?  // Of the content, once per gesture.
   fileprivate var armedX = false, armedY = false, atX = false, atY = false
   fileprivate var armedEndX = false, armedEndY = false, atEndX = false, atEndY = false
   fileprivate var pulled = CGPoint.zero, last = 0.0, armedAt = 0.0
@@ -271,9 +270,9 @@ extension Board {
     let width = page.paper.size.width
     var limit = CGPoint(
       x: max(18, (canvas.bounds.width - width * z) / 2), y: max(50, canvas.coveredTop + 18))
-    // Going through all objects is only needed at the edge.
-    if p.x > limit.x - 1 || p.y > limit.y - 1 {
-      let b = edge.extent ?? page.extent
+    // A4 sheets clip what lies outside them. Only endless paper has content to keep in reach.
+    if page.paper == .free && (p.x > limit.x - 1 || p.y > limit.y - 1) {
+      let b = contentExtent
       if !b.isNull {
         limit.x = max(limit.x, 18 - min(0, b.minX) * z)
         limit.y = max(limit.y, max(50, canvas.coveredTop + 18) - min(0, b.minY) * z)
@@ -285,14 +284,13 @@ extension Board {
   func panFloor(_ z: CGFloat) -> CGPoint {
     let none = CGPoint(x: -CGFloat.infinity, y: -.infinity)
     guard page.paper == .free, let canvas, canvas.bounds.width > 1 else { return none }
-    let area = CGRect(origin: .zero, size: a4).union(edge.extent ?? page.extent)
+    let area = CGRect(origin: .zero, size: a4).union(contentExtent)
     let limit = panLimit(z, for: CGPoint(x: CGFloat.infinity, y: .infinity))
     return CGPoint(
       x: min(limit.x, canvas.bounds.width - 18 - area.maxX * z),
       y: min(limit.y, canvas.bounds.height - max(50, canvas.coveredBottom + 18) - area.maxY * z))
   }
   func panBegan() {
-    edge.extent = page.extent
     let limit = panLimit(scale, for: offset), low = panFloor(scale)
     let again = ProcessInfo.processInfo.systemUptime - edge.armedAt < 1
     edge.openX = (edge.openX && offset.x > limit.x + 0.5) || (again && edge.armedX)

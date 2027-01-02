@@ -502,7 +502,15 @@ final class Inking: ObservableObject {
 }
 final class Board: ObservableObject {
   @Published var equation: EquationDraft?
-  @Published var lib = Library()
+  @Published var lib = Library() { didSet { extentCache = nil } }
+  private var extentCache: (page: UUID, rect: CGRect)?
+  // The extent of the open page, computed again only after a change.
+  var contentExtent: CGRect {
+    if let c = extentCache, c.page == page.id { return c.rect }
+    let rect = page.extent
+    extentCache = (page.id, rect)
+    return rect
+  }
   @Published var collapsed = Set<String>()
   @Published var pinnedBooks = [String]()
   @Published var recentBooks = [String]()
@@ -648,7 +656,7 @@ final class Board: ObservableObject {
   @Published var newSheets = NewPages.storedSheets {
     didSet { UserDefaults.standard.set(newSheets, forKey: NewPages.sheets) }
   }
-  var formerPaper = [UUID: Paper]()  // What an endless page was before, for the way back.
+  var formerPaper = [UUID: (paper: Paper, count: Int)]()  // What an endless page was before, for the way back.
   var beforeTitle: (tool: Tool, ribbon: String)?  // Drawing goes on after the title.
   @Published var autoShapes = UserDefaults.standard.bool(forKey: "FormenErkennen") {
     didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }
@@ -967,8 +975,8 @@ final class Board: ObservableObject {
     scale = min(1.5, max(0.1, (space - 36) / width))
     var start = CGPoint.zero
     // Endless pages may have everything far away from the origin.
-    if free, !page.extent.isNull {
-      let b = page.extent
+    if free, !contentExtent.isNull {
+      let b = contentExtent
       if !CGRect(x: 0, y: 0, width: width, height: 500).intersects(b) { start = b.origin }
     }
     offset = CGPoint(
@@ -1008,7 +1016,6 @@ final class Board: ObservableObject {
     let z = min(12, max(0.001, scale * factor))
     let moved = CGPoint(x: p.x + (offset.x - p.x) * z / scale, y: p.y + (offset.y - p.y) * z / scale)
     // Zooming must not slip past the edges of the page either.
-    edge.extent = page.extent
     let before = panLimit(scale, for: offset), low = panFloor(scale)
     let after = panLimit(z, for: moved), floor = panFloor(z)
     var next = CGPoint(

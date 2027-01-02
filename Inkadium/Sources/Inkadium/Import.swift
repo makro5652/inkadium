@@ -193,13 +193,13 @@ extension Board {
   func setPaper(_ paper: Paper) {
     finishInline()
     var next = page
-    guard next.change(to: paper, fixed: fixedSheets) else {
-      error = "Der Inhalt passt nicht auf \(paper.rawValue). Die Seite bleibt Endlospapier."
+    let before = (id: page.id, paper: page.paper, count: page.count)
+    guard next.change(to: paper, fixed: fixedSheets, keeping: before.paper == .free ? formerPaper[before.id]?.count ?? 1 : 1) else {
+      error = "Nicht alles passt ohne Verkleinern auf \(paper.rawValue). Am Papier wurde nichts geändert."
       return
     }
-    let before = (page.id, page.paper)
     edit { $0 = next }
-    if paper == .free && before.1 != .free && page.paper == .free { formerPaper[before.0] = before.1 }
+    if paper == .free && before.paper != .free && page.paper == .free { formerPaper[before.id] = (before.paper, before.count) }
     standardView()
   }
   func paste() {
@@ -358,7 +358,7 @@ extension Sheet {
     return result
   }
   // Groups, and strokes that touch, stay together unless that would tie several printouts to each other.
-  private func pieces(_ without: Set<Int>, _ frames: [CGRect]) -> [(members: [Int], box: CGRect)] {
+  func pieces(_ without: Set<Int>, _ frames: [CGRect], limit: CGFloat = 600) -> [(members: [Int], box: CGRect)] {
     let list = items.indices.filter { !without.contains($0) }
     let boxes = list.map { items[$0].bounds.insetBy(dx: -3, dy: -3) }
     let sorted = list.indices.sorted { boxes[$0].minY < boxes[$1].minY }
@@ -391,7 +391,7 @@ extension Sheet {
     }
     let single = gather(false)
     return gather(true).flatMap { piece -> [(members: [Int], box: CGRect)] in
-      if piece.box.height <= 600 && frames.filter({ $0.intersects(piece.box) }).count < 2 { return [piece] }
+      if piece.box.height <= limit && frames.filter({ $0.intersects(piece.box) }).count < 2 { return [piece] }
       let inside = Set(piece.members)
       return single.filter { inside.contains($0.members[0]) }
     }
