@@ -119,6 +119,43 @@ import AppKit
   m.error = nil
   print("Papierwechsel bleibt auf den Blättern OK")
 
+  // Shared cases, the same in paper.test.mjs.
+  func endless(_ items: [Item], sheets: Int? = nil) -> Sheet { Sheet(paper: .free, grid: .plain, items: items, sheets: sheets) }
+  func area(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ kind: Tool = .rect) -> Item {
+    Item(kind: kind, box: CGRect(x: x, y: y, width: w, height: h), ink: Ink())
+  }
+  // 6: a wide heading neither decides the format nor covers the date.
+  var title = area(40, 30, 762, 17, .text), date = area(40, 55, 150, 12, .text)
+  (title.role, title.textWidth, title.value, date.role, date.value) = (Heading.title, 762, String(repeating: "Neutralisation ", count: 5), Heading.date, "Heute")
+  title.ink.width = 12
+  m.formerPaper = [:]
+  m.newPaper = .portrait
+  m.newPage(.free)
+  m.edit { $0.items = [title, date] }
+  m.setEndless(false)
+  precondition(m.page.paper == .portrait && abs(m.page.items[0].box.width - (a4.width - 80)) < 0.01, "Titel: \(m.page.paper) \(m.page.items[0].box.width)")
+  precondition(m.page.items[0].box.height > 17 && m.page.items[1].box.minY >= m.page.items[0].box.maxY, "Datum darunter")
+  // 7: the number of sheets stays with the endless page, also after a restart.
+  var three = Sheet(paper: .portrait, items: [area(10, 10, 50, 20)], sheets: 3)
+  precondition(three.change(to: .free, fixed: false) && three.sheets == 3, "Blattzahl bleibt")
+  var back = endless([area(10, 10, 50, 20)], sheets: 3)
+  precondition(back.change(to: .portrait, fixed: false) && back.count == 3, "Blattzahl nach Neustart")
+  // 8: print frames move with their content, or nothing changes.
+  var framedNote = endless([area(0, 842, 595, 842, .frame), area(50, 900, 60, 40)])
+  let note = framedNote.items
+  precondition(framedNote.change(to: .portrait, fixed: false) && framedNote.items == note && framedNote.count == 2, "8a")
+  var sheet = area(40, 600, 446, 631, .image)
+  sheet.locked = true
+  var framedPrint = endless([area(0, 0, 595, 842, .frame), sheet])
+  let printed = framedPrint
+  precondition(!framedPrint.change(to: .portrait, fixed: false) && framedPrint == printed, "8b: Rahmen und Ausdruck")
+  var across = Sheet(paper: .landscape, items: [area(0, 400, 500, 300, .frame), area(50, 600, 60, 40)], sheets: 2)
+  let crossed = across
+  precondition(!across.change(to: .portrait, fixed: false) && across == crossed, "8c: Rahmen über die Blattgrenze")
+  let order = Board.printRects(Sheet(paper: .portrait, items: [area(10, 10, 100, 100, .frame)], sheets: 2))
+  precondition(order == [CGRect(x: 10, y: 10, width: 100, height: 100)], "Rahmen vor Blättern")
+  print("Gemeinsame Papierfälle OK")
+
   // Zooming and swiping on a large page.
   do {
     let canvas = Canvas(m)

@@ -1,11 +1,11 @@
 // Search, cards, archive, versions, overview and output.
 import { ask, btn, confirmed, fail, guard, h, menu, saveFile, say, sheet, toast } from "./dom.js";
 import { addPage, archive, cards, change, erase, library, low, own, page, restore, setOwn, state, sync, title, tree, uid } from "./store.js";
-import { sheetCount } from "./format.js";
 import { bounds, drawPage, gridOf } from "./render.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
+import { printRects } from "./paper.js";
 import { fit } from "./canvas.js";
 const { board } = T;
 
@@ -224,17 +224,7 @@ export function overview() {
 
 // MARK: Output. Private objects are left out, like in the app.
 
-export function rects(p) {
-  if (sheetCount(p) > 1) {
-    const [w, h] = g.sizes[p.paper];
-    return Array.from({ length: p.sheets }, (_, i) => [0, i * h, w, h]);
-  }
-  const frames = p.items.filter((t) => t.kind === "Druckrahmen" && g.visible(p, t) && !t.hidden).map(bounds);
-  if (frames.length) return frames;
-  if (g.paperBox(p)) return [g.paperBox(p)];
-  const b = g.extent(p);
-  return [b ? [b[0] - 18, b[1] - 18, b[2] + 36, b[3] + 36] : [0, 0, ...g.a4]];
-}
+export const rects = printRects;
 async function pictures(ids, type, dpi, each) {
   for (const id of ids) {
     const p = page(id);

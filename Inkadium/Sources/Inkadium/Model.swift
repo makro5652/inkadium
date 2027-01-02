@@ -657,7 +657,7 @@ final class Board: ObservableObject {
   @Published var newSheets = NewPages.storedSheets {
     didSet { UserDefaults.standard.set(newSheets, forKey: NewPages.sheets) }
   }
-  var formerPaper = [UUID: (paper: Paper, count: Int)]()  // What an endless page was before, for the way back.
+  var formerPaper = [UUID: Paper]()  // What an endless page was before, for the way back.
   var beforeTitle: (tool: Tool, ribbon: String)?  // Drawing goes on after the title.
   @Published var autoShapes = UserDefaults.standard.bool(forKey: "FormenErkennen") {
     didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }

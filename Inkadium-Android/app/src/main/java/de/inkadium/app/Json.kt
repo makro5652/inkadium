@@ -145,7 +145,10 @@ fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: Strin
             val off = hidden(bo?.strings().orEmpty(), mo?.strings().orEmpty(), to?.strings().orEmpty())
             if (off.isEmpty()) inner.remove("off") else inner.put("off", array(off))
         }
-        return Combined(body.put("page", inner).pageVersion(), clash || torn(b, m, t))
+        val merged = body.put("page", inner).pageVersion()
+        // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
+        if ((m.text("paper") != t.text("paper") || m.optInt("sheets", 1) != t.optInt("sheets", 1)) && !Page(merged).onSheets) return Combined(theirs, true)
+        return Combined(merged, clash || torn(b, m, t))
     }
     return Combined(body.with { put(kind, inner) }, clash)
 }

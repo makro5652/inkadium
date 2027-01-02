@@ -1,6 +1,6 @@
 // Tools, selection and everything that changes the objects of the open page.
 import { change, editPage, entries, learn, page, lock, names, rename, state, tree, uid, undo as step } from "./store.js";
-import { around, hull, isStroke, isText, make, middle, molecule, shape, shifted, sizes, visible } from "./geo.js";
+import { around, hull, isStroke, isText, make, middle, molecule, shape, dateBelow, shifted, sizes, visible } from "./geo.js";
 import { blends, fixed, isMedia, isTape, layerOf, style } from "./format.js";
 import { stored, toast } from "./dom.js";
 import { newPaper } from "./paper.js";
@@ -375,15 +375,7 @@ export function sheetFor(node, { name, paper = board.paper, sheets = board.sheet
   };
 }
 export const titleOf = (p) => p.items.find((t) => t.role === "title");
-// The date moves out of the way of a long title.
-export function dateBelow(list) {
-  const t = list.find((x) => x.role === "title");
-  return list.map((d) => {
-    if (d.role !== "date" || !t) return d;
-    const low_ = t.box[0][1] + t.box[1][1], y = d.box[0][1];
-    return y < low_ + 8 && y + d.box[1][1] > t.box[0][1] ? { ...d, box: [[d.box[0][0], low_ + 8], d.box[1]] } : d;
-  });
-}
+export { dateBelow };
 export function renamePage(id, name, measure) {
   rename(id, name, (p) => {
     const t = titleOf(p);

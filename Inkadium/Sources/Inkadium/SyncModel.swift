@@ -199,6 +199,7 @@ final class SyncScan {
     let t = try read(theirs)
     var result = fields(b, m, t)
     var clash = false
+    var repapered = false  // The two versions have other paper or another number of sheets.
     if let mi = m[kind] as? [String: NSObject], let ti = t[kind] as? [String: NSObject] {
       let bi = b?[kind] as? [String: NSObject]
       var inner = fields(bi, mi, ti)
@@ -254,10 +255,14 @@ final class SyncScan {
           if bt[id] == nil || bt[id] != own { items.append(own) }
         }
         inner["items"] = items as NSArray
+        repapered = mi["paper"] != ti["paper"] || mi["sheets"] != ti["sheets"]
       }
       result[kind] = inner as NSDictionary
     }
-    return (try JSONSerialization.data(withJSONObject: result), clash)
+    let merged = try JSONSerialization.data(withJSONObject: result)
+    // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
+    if repapered, let page = try? SyncBody.decode(merged).page, !page.onSheets { return (theirs, true) }
+    return (merged, clash)
   }
 }
 

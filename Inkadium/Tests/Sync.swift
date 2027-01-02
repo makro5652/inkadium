@@ -730,6 +730,26 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     let merged = try SyncBody.decode(both).page!
     check(!none && merged.items.count == 2 && merged.items[0] == cut.items[0], "Zuschnitt und Strich zusammengeführt")
     check(try SyncScan.merge(try body(photo), try body(cut), try body(other), kind: "page").1, "Zwei Zuschnitte sind ein Konflikt")
+    // Another paper in one place, writing in the other: never anything outside the new sheet.
+    // The same cases in handbook.test.mjs and CoreTest.kt.
+    func paged(_ paper: Paper, _ y: Double?) throws -> Data {
+      var s = base
+      s.paper = paper
+      s.items = y.map { [Item(kind: .rect, box: CGRect(x: 10, y: $0, width: 50, height: 20))] } ?? []
+      s.items.indices.forEach { s.items[$0].id = base.items[0].id }
+      return try body(s)
+    }
+    let empty = try paged(.portrait, nil)
+    let turnedThere = (try paged(.portrait, 750), try paged(.landscape, nil))
+    // Without a common origin the paper of the server counts, so only the second pair leaves something outside.
+    for (from, (mine, theirs)) in [(empty, (try paged(.landscape, nil), try paged(.portrait, 750))), (empty, turnedThere), (nil, turnedThere)] {
+        let (d, clash) = try SyncScan.merge(from, mine, theirs, kind: "page")
+        let (got, sent) = (try SyncBody.decode(d).page, try SyncBody.decode(theirs).page)
+        check(clash && got == sent, "Außerhalb des neuen Blatts: Kopie statt Mischung")
+    }
+    let (turned, copyNeeded) = try SyncScan.merge(empty, try paged(.landscape, nil), try paged(.portrait, 100), kind: "page")
+    let turnedPage = try SyncBody.decode(turned).page!
+    check(!copyNeeded && turnedPage.paper == .landscape && turnedPage.items.count == 1, "Passt alles: wie bisher")
     // The same results as `joined` in store.js and Json.kt.
     func layers(_ b: String?, _ m: String, _ t: String) throws -> String {
       func page(_ l: String) -> Data { Data(#"{"v":4,"page":{"items":[],"layers":\#(l)}}"#.utf8) }
