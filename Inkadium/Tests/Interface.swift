@@ -187,6 +187,16 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
       let suffix = dark ? "-dunkel" : ""
       try await picture("Aufgaben-Lehrkraft" + suffix, tasks, dark, TasksView(m: m, school: s, done: {}, expanded: [first]))
       try await picture("Aufgaben-Personen" + suffix, tasks, dark, TasksView(m: m, school: s, done: {}, expanded: ["p2"], people: true))
+      let criteria = Rubric.parse("Beobachtung 3\nDeutung 4\nFachsprache 2")!
+      var marked = Rubric.scores(criteria, [])
+      marked[0].points = "2,5"
+      marked[0].comment = "Genau beschrieben"
+      try await picture("Bewertungsraster" + suffix, CGSize(width: 420, height: 380), dark, ScoreGrid(scores: .constant(marked)).padding())
+      try await picture("Bewertungsraster-Bearbeiten" + suffix, CGSize(width: 420, height: 420), dark, RubricEditor(school: s, page: "", old: criteria, done: { _ in }).padding())
+      let paper = Board.anonymousImage(
+        CGContext(data: nil, width: 1190, height: 1684, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!, covers: [], answer: "Es schäumt.")!
+      try await picture("Anonym-Vorschau" + suffix, CGSize(width: 560, height: 700), dark, AnonymousPreview(m: m, target: AnonymousTarget(sheets: [paper], answers: ["C6H6"])))
       let plan: JSON = ["count": 3, "blocked": ["Ethan"], "recipients": names.enumerated().map { ["id": "p\($0)", "name": $1, "newCount": [2, 1, 0, 0, 0, 0][$0]] as JSON }]
       try await picture("Verteilen-Vorschau" + suffix, CGSize(width: 520, height: 400), dark, DistributeView(m: m, school: s, source: library, done: {}, embedded: true, plan: plan))
     }

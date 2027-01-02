@@ -636,6 +636,7 @@ final class Board: ObservableObject {
   @Published var projector: NSWindow?
   // Picture the audience keeps seeing while the page here goes on. Made of what it may see only.
   @Published var still: CGImage? { didSet { projector?.contentView?.needsDisplay = true } }
+  var anonymousPicture: CGImage?  // While this is the still, a pupil's solution is shown without a name.
   @Published var peeled = Set<UUID>()  // Tape that is open right now. Never saved.
   var copied = [Item](), copyToken: String?
   @Published var headings = UserDefaults.standard.object(forKey: Heading.key) as? Bool ?? true {

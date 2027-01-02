@@ -9,6 +9,7 @@ import * as P from "./panels.js";
 import * as U from "./ui.js";
 import { edit as editText, reflow, sized } from "./write.js";
 import * as g from "./geo.js";
+import { classView } from "./grading.js";
 const { board } = T, { state } = S;
 
 const wall = (text, action, run) => {
@@ -112,10 +113,13 @@ async function watch(channel, me) {
   board.privacy = true;
   V.start();
   document.title = "Präsentationsmodus";
+  // A solution shown anonymously from the course page. Afterwards the own page comes back.
+  const held = classView(me.user.id, () => channel.postMessage({ hello: true }));
   channel.onmessage = ({ data }) => {
     if (data.dark) { $(".blackout").hidden = false; return; }
     if (!data.page) return;
     $(".blackout").hidden = true;
+    if (held()) return;
     for (const [n, hash] of data.names) S.names.set(n, hash);
     const id = S.low(data.page.id);
     S.entries.set(id, { id, kind: "page", body: { v: data.version, page: data.page } });

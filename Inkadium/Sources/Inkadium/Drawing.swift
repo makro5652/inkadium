@@ -350,7 +350,10 @@ final class Audience: NSView {
   }
 }
 extension Board {
-  func toggleStill() { still = still == nil ? (projector?.contentView as? Audience)?.picture() : nil }
+  func toggleStill() {
+    if anonymousShown { return endAnonymous() }
+    still = still == nil ? (projector?.contentView as? Audience)?.picture() : nil
+  }
 }
 
 struct PenPreset {

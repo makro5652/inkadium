@@ -15,6 +15,9 @@ struct CourseBar: View {
   @State private var grade: School.Assessment?
   @State private var score = ""
   @State private var maximum = ""
+  @State private var raster = false  // The server knows rubrics.
+  @State private var editingRubric = false
+  @State private var anonymous: AnonymousTarget?
   @State private var history = false
   @State private var reviewing: UUID?
   @State var copies = false
@@ -125,6 +128,7 @@ struct CourseBar: View {
           Text("Rückmeldung: " + c.feedback).font(.callout).foregroundStyle(teal).textSelection(.enabled)
         }
       }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.09))
+        .sheet(item: $anonymous) { AnonymousPreview(m: m, target: $0) }
     }
   }
   private func report() {
@@ -154,6 +158,11 @@ struct CourseBar: View {
             .help("Zur nächsten offenen Abgabe wechseln")
         }
         Spacer(minLength: 0)
+        if m.anonymousShown {
+          Button("Anonym zeigen beenden") { m.endAnonymous() }.buttonStyle(.borderedProminent).tint(.orange)
+        } else if let c = m.page.course, c.loaded != nil {
+          Button("Anonym zeigen …") { openAnonymous(c) }
+        }
         if let due = list[i].due {
           Text("Fällig " + ShortDate.text(due) + (list[i].late ? " · verspätet" : ""))
             .font(.caption).foregroundStyle(list[i].late || list[i].overdue() ? Color.red : Color.secondary).lineLimit(1)
@@ -219,30 +228,77 @@ struct CourseBar: View {
       let draft = data["draft"] as? JSON
       grade = (draft?["rev"] as? Int).map { School.Assessment(draft: $0, maximum: data.number("maximum")) }
       maximum = grade?.maximum?.formatted(.number.grouping(.never)) ?? ""
+      raster = data["rubric"] != nil
+      editingRubric = false
       draftKey = key + (grade.map { "|Entwurf-\($0.draft)" } ?? "")
       let local = UserDefaults.standard
       score = local.string(forKey: draftKey + "|Punkte") ?? draft?.number("points")?.formatted(.number.grouping(.never)) ?? ""
       let previous = grade?.draft == 0 ? local.string(forKey: key) : nil
       feedback = local.string(forKey: draftKey) ?? previous ?? draft?.text("text") ?? c.feedback
+      grade?.rubric = Rubric.list(data.rows("rubric"))
+      if let rubric = grade?.rubric {
+        var scores = Rubric.scores(rubric, draft?.rows("scores") ?? [])
+        if let typed = local.dictionary(forKey: draftKey + "|Raster") as? [String: [String]] {
+          for i in scores.indices {
+            if let t = typed[scores[i].name], t.count == 2 { (scores[i].points, scores[i].comment) = (t[0], t[1]) }
+          }
+        }
+        grade?.scores = scores
+      }
       copies = true
     }
   }
-  private func amount(_ value: String) -> Double? {
-    let text = value.replacingOccurrences(of: ",", with: ".")
-    guard text.range(of: #"^[0-9]+(\.[0-9]{1,2})?$"#, options: .regularExpression) != nil else { return nil }
-    return Double(text)
+  private func amount(_ value: String) -> Double? { Rubric.amount(value) }
+  private func openAnonymous(_ c: CoursePage) {
+    m.finishInline()
+    do {
+      let sheets = try m.anonymousSheets(m.page)
+      if !sheets.isEmpty { anonymous = AnonymousTarget(sheets: sheets, answers: c.answers) }
+    } catch { m.error = error.localizedDescription }
+  }
+  // Typed points stay on this device until the draft is saved.
+  private var scores: Binding<[Score]> {
+    Binding(
+      get: { grade?.scores ?? [] },
+      set: {
+        grade?.scores = $0
+        UserDefaults.standard.set(
+          Dictionary($0.map { ($0.name, [$0.points, $0.comment]) }, uniquingKeysWith: { a, _ in a }), forKey: draftKey + "|Raster")
+      })
   }
   private var valid: Bool {
     guard let grade else { return true }
+    if !grade.rubric.isEmpty { return grade.scores.allSatisfy(\.valid) }
     return maximum == (grade.maximum?.formatted(.number.grouping(.never)) ?? "")
       && (score.isEmpty || (amount(score) ?? .infinity) <= (grade.maximum ?? -1))
   }
-  var review: some View {
+  @ViewBuilder var review: some View {
+    if editingRubric, let grade, let id = reviewing {
+      RubricEditor(school: school, page: id.uuidString.lowercased(), old: grade.rubric) { list in
+        if let list {
+          self.grade?.rubric = list
+          self.grade?.scores = Rubric.scores(list, grade.scores.map(\.json))
+          if !list.isEmpty {
+            self.grade?.maximum = list.map(\.max).reduce(0, +)
+            maximum = self.grade?.maximum?.formatted(.number.grouping(.never)) ?? ""
+          }
+        }
+        editingRubric = false
+      }.padding().frame(width: 400)
+    } else {
+      ScrollView { reviewForm }.frame(width: 420).frame(minHeight: (grade?.rubric.isEmpty == false) ? 560 : 380)
+    }
+  }
+  var reviewForm: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack { Text("Rückmeldung").font(.headline); Spacer(); GuideButton(topic: "Korrektur") }
       TextField("Text für die Schülerin oder den Schüler", text: Binding(get: { feedback }, set: editFeedback), axis: .vertical)
         .lineLimit(4...10).textFieldStyle(.roundedBorder)
       if let grade, let id = reviewing {
+        if raster { Button("Raster …") { editingRubric = true }.frame(minHeight: 44) }
+        if !grade.rubric.isEmpty {
+          ScoreGrid(scores: scores)
+        } else {
         HStack {
           TextField("Punkte", text: Binding(get: { score }, set: {
             score = $0
@@ -265,6 +321,7 @@ struct CourseBar: View {
           }.disabled(!maximum.isEmpty && !(1...1000).contains(amount(maximum) ?? 0))
         }.textFieldStyle(.roundedBorder)
         Text("Die Höchstpunktzahl gilt für alle Kopien. Entwürfe sehen nur Lehrkräfte des Kurses.").font(.caption)
+        }
         Button("Entwurf speichern") {
           var value = grade
           value.points = amount(score)
@@ -273,6 +330,7 @@ struct CourseBar: View {
             _ = try await school.saveDraft(id, text, value)
             UserDefaults.standard.removeObject(forKey: key)
             UserDefaults.standard.removeObject(forKey: key + "|Punkte")
+            UserDefaults.standard.removeObject(forKey: key + "|Raster")
             copies = false
           }
         }.disabled(!valid)
@@ -310,6 +368,7 @@ struct CourseBar: View {
     school.review(m, state, sent, grade: grade) {
       if UserDefaults.standard.string(forKey: key) == sent { UserDefaults.standard.removeObject(forKey: key) }
       UserDefaults.standard.removeObject(forKey: key + "|Punkte")
+      UserDefaults.standard.removeObject(forKey: key + "|Raster")
       // On to the next one that waits.
       if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
     }

@@ -201,6 +201,7 @@ export function signup({ db, get, all, run, atomic, directory, hash, valid, guar
       devices: all("select name,created,used from tokens where user=?", me.id),
       courses: all("select c.id,c.title from courses c where c.owner=? or c.id in (select course from members where user=?)", me.id, me.id),
       books: all("select id,title,born,updated from sync_books where owner=?", me.id),
+      rubrics: all("select name,criteria from rubric_templates where user=?", me.id),
       files: all("select hash,size from sync_blobs where owner=?", me.id),
     }),
     async deleteAccount(a) {

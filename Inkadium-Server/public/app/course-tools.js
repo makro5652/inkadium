@@ -77,13 +77,14 @@ export const number = (x) => String(x).replace(".", ",");
 const clock = (s) => new Date(s * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 // Written here first, then sent. "send" fails with a status if the server answered, without one if it was not reached.
-export function feedbackDraft({ user, job, draft, legacy, text, score, status, clash, send, fetch }) {
+export function feedbackDraft({ user, job, draft, legacy, text, score, grid, status, clash, send, fetch }) {
   const key = prefix(user) + job.id;
   let rev = draft.rev, open = false, unstored = false, conflict = null, timer, running;
-  const values = () => ({ text: text.value, points: score?.value ?? "", rev });
-  const show = (v) => { text.value = v.text; if (score) score.value = v.points === null ? "" : number(v.points); };
+  const values = () => ({ text: text.value, points: score?.value ?? "", ...(grid && { scores: grid.read() }), rev });
+  const show = (v) => { text.value = v.text; if (score) score.value = v.points === null ? "" : number(v.points); grid?.show(v.scores); };
+  const marked = (list) => list?.some((s) => s.points !== "" && s.points !== null || s.comment);
   const say = (t) => { status.textContent = t; };
-  const rest = () => say(draft.updated && (text.value || score?.value) ? "Entwurf gespeichert · " + clock(draft.updated) : "Für Lernende erst nach dem Zurückgeben sichtbar");
+  const rest = () => say(draft.updated && (text.value || score?.value || marked(grid?.read())) ? "Entwurf gespeichert · " + clock(draft.updated) : "Für Lernende erst nach dem Zurückgeben sichtbar");
   const drop = () => { try { localStorage.removeItem(key); } catch {} };
   function store() {
     try { localStorage.setItem(key, JSON.stringify(values())); unstored = false; } catch { unstored = true; }
@@ -103,10 +104,10 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
   }
   // True if the server has what the fields show.
   async function once() {
-    const sent = values(), value = points(sent.points);
-    if (Number.isNaN(value)) { say("Punkte bitte als Zahl eingeben, zum Beispiel 7 oder 7,5."); return false; }
+    const sent = values(), body = payload(sent);
+    if (!body) { say("Punkte bitte als Zahl eingeben, zum Beispiel 7 oder 7,5."); return false; }
     try {
-      const done = await send({ id: job.id, rev, text: sent.text, points: value });
+      const done = await send({ id: job.id, rev, ...body });
       rev = done.rev;
       draft.updated = done.updated;
     } catch (e) {
@@ -116,11 +117,11 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
       } else say(e.status ? e.message : "Offline · Entwurf auf diesem Gerät gesichert");
       return false;
     }
-    if (text.value !== sent.text || (score?.value ?? "") !== sent.points) { store(); return once(); }
+    if (JSON.stringify(values()) !== JSON.stringify({ ...sent, rev: values().rev })) { store(); return once(); }
     open = unstored = false;
     // Another window may have written on meanwhile. Its version stays and asks later.
     const kept = local(key);
-    if (kept?.text === sent.text && kept.points === sent.points) drop();
+    if (kept && JSON.stringify([kept.text, kept.points, kept.scores]) === JSON.stringify([sent.text, sent.points, sent.scores])) drop();
     rest();
     return true;
   }
@@ -132,6 +133,9 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
     running = once().finally(() => { running = null; });
     return running;
   }
+  // Does the server show the same already?
+  const same = (v) => !grid ? points(v.points) === draft.points :
+    JSON.stringify(payload(v)?.scores) === JSON.stringify(draft.scores ?? v.scores.map((s) => ({ name: s.name, max: s.max, points: null, comment: "" })));
   show(draft);
   let old;
   try { old = localStorage.getItem(legacy); } catch { old = null; }
@@ -140,16 +144,18 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
     open = true;
     text.value = mine.text;
     if (score) score.value = mine.points;
+    grid?.show(mine.scores ?? draft.scores);
     // Until somebody chose, the old number keeps the server from taking this version.
     rev = mine.rev;
     store();
     if (old !== null && !unstored) localStorage.removeItem(legacy);
     if (mine.rev === draft.rev) timer = setTimeout(flush, 300);
-    else if (mine.text === draft.text && points(mine.points) === draft.points) { rev = draft.rev; open = false; drop(); rest(); }
+    else if (mine.text === draft.text && same(values())) { rev = draft.rev; open = false; drop(); rest(); }
     else collide(draft);
   } else rest();
   text.oninput = input;
   if (score) score.oninput = input;
+  if (grid) grid.oninput = input;
   return {
     pending: () => open || !!running,
     conflict: () => !!conflict,
@@ -169,14 +175,24 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, status, c
 }
 // Drafts of other pages that were written without a connection. A newer one on the server stays, the page asks then.
 export const unsent = (user, id) => !!local(prefix(user) + id);
+// What the server gets. Null while something is not a number.
+export function payload({ text, points: total, scores }) {
+  if (!scores) {
+    const value = points(total);
+    // Without a rubric on screen, points per criterion that are left over must go.
+    return Number.isNaN(value) ? null : { text, points: value, scores: null };
+  }
+  const list = scores.map((s) => ({ ...s, points: points(String(s.points ?? "")) }));
+  return list.some((s) => Number.isNaN(s.points)) ? null : { text, scores: list };
+}
 export async function sendDrafts(user, except, send) {
   let keys = [];
   try { keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix(user))); } catch {}
   for (const key of keys) {
-    const id = key.slice(prefix(user).length), v = local(key), value = v && points(v.points);
-    if (!v || id === except || Number.isNaN(value)) continue;
+    const id = key.slice(prefix(user).length), v = local(key), body = v && payload(v);
+    if (!body || id === except) continue;
     try {
-      await send({ id, rev: v.rev, text: v.text, points: value });
+      await send({ id, rev: v.rev, ...body });
       if (JSON.stringify(local(key)) === JSON.stringify(v)) localStorage.removeItem(key);
     } catch (e) {
       if (!e.status) return;

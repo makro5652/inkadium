@@ -213,6 +213,24 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     mac.undo(true)
     check(mac.page.course?.correction == 1 && mac.page.items.filter { !$0.locked }.count == 1, "Rückgängig behält den Serverstand")
 
+    // Shown anonymously: only the work of the pupil, never the correction. Covers are part of the picture.
+    func pixel(_ image: CGImage, _ x: CGFloat, _ y: CGFloat) -> [UInt8] {
+      let c = NSBitmapImageRep(cgImage: image).colorAt(x: Int(x * 2), y: Int(y * 2))!
+      return [c.redComponent, c.greenComponent, c.blueComponent].map { UInt8($0 * 255) }
+    }
+    let sheets = try mac.anonymousSheets(mac.page)
+    check(sheets.count == 1, "Ein Blatt")
+    check(pixel(sheets[0], 200, 450)[1] > 200, "Korrektur fehlt im Klassenbild")
+    let covered = Board.anonymousImage(sheets[0], covers: [CGRect(x: 0, y: 0, width: 1, height: 0.1)], answer: "C6H6")!
+    check(pixel(covered, 200, 40)[0] < 60 && pixel(covered, 200, 400)[1] > 130, "Abdeckung oben, Arbeit sichtbar")
+    check(covered.height > sheets[0].height, "Antwort unter dem Blatt")
+    mac.anonymousPicture = covered
+    mac.still = covered
+    mac.toggleStill()
+    check(!mac.anonymousShown && mac.still != nil, "Nach dem Beenden ein leeres Blatt, nicht die Schülerseite")
+    mac.toggleStill()
+    check(mac.still == nil, "Danach wieder live")
+
     try await sync(anna, tablet)
     check(tablet.page.items.filter(\.locked).contains { $0.asset.hasSuffix(".png") }, "Korrektur beim Kind sichtbar")
     check(tablet.page.items.contains { $0.isStroke && !$0.locked }, "Eigener Strich bleibt")
@@ -242,6 +260,27 @@ func check(_ ok: Bool, _ text: String, line: Int = #line) {
     try await settle(teacher)
     try await sync(anna, tablet)
     check(tablet.page.course?.responses?.count == 2 && !tablet.readOnly, "Neue Rückmeldung ohne neue Abgabe")
+
+    // A rubric: parts add up, the pupil sees them once given back.
+    check(Rubric.parse("Beobachtung 3\n\nDeutung: 4,5 ") == [Criterion(name: "Beobachtung", max: 3), Criterion(name: "Deutung", max: 4.5)], "Raster lesen")
+    check(Rubric.parse("Ohne Punkte") == nil && Rubric.parse("") == [], "Zeilen ohne Punkte")
+    let rubric = Rubric.parse("Beobachtung 3\nDeutung 4")!
+    _ = try await teacher.call("setRubric", ["id": work.id.uuidString.lowercased(), "criteria": rubric.map(\.json)])
+    let shownRubric = try await teacher.call("page", ["id": work.id.uuidString.lowercased()])
+    check(Rubric.list(shownRubric.rows("rubric")) == rubric, "Raster geladen")
+    var marked = School.Assessment(draft: (shownRubric["draft"] as! JSON)["rev"] as! Int, maximum: 7, points: nil)
+    marked.rubric = rubric
+    marked.scores = Rubric.scores(rubric, [])
+    marked.scores[0].points = "2,5"
+    marked.scores[0].comment = "Genau"
+    marked.scores[1].points = "4"
+    check(marked.scores.allSatisfy(\.valid) && !Score(name: "x", max: 3, points: "3,5").valid, "Werte prüfen")
+    teacher.review(mac, "reviewed", "Gut", grade: marked)
+    try await settle(teacher)
+    try await sync(anna, tablet)
+    let latest = tablet.page.course?.responses?.first ?? ""
+    check(latest.contains("6,5 von 7") || latest.contains("6.5 von 7"), "Summe sichtbar \(latest) \(teacher.notice)")
+    check(latest.contains("Beobachtung: 2,5 von 3 · Genau") && latest.contains("Deutung: 4 von 4"), "Kriterien sichtbar \(latest)")
     // Conflict: changed in the browser and on the tablet.
     let state = (try await anna.call("page", ["id": work.id.uuidString.lowercased()]))["page"] as! JSON
     _ = try await anna.call(

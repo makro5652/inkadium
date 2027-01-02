@@ -239,11 +239,11 @@ extension Board {
     return Data(SHA256.hash(data: try encoder.encode(plain))).base64EncodedString()
   }
   // One picture for each printed sheet. Without paper it is a transparent layer.
-  func coursePictures(_ s: Sheet, paper: Bool) throws -> [(image: String, landscape: Bool)] {
+  func coursePictures(_ s: Sheet, paper: Bool, of some: [Item]? = nil) throws -> [(image: String, landscape: Bool)] {
     let rects = printRects(s)
     guard rects.count <= 40 else { throw SchoolError("Maximal 40 Blätter je Seite.") }
     let paint = Paint(assets)
-    let items = ownItems(s).filter {
+    let items = (some ?? ownItems(s)).filter {
       s.visible($0) && !$0.hidden && $0.kind != .frame && $0.asset != Self.linkMark
     }
     return try rects.map { b in
