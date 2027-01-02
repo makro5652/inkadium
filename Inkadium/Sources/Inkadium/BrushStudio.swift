@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class BrushSampleView: NSView {
   override var isFlipped: Bool { true }
@@ -37,20 +38,218 @@ struct WidthSlider: View {
 }
 struct BrushStudio: View {
   @ObservedObject var m: Board
-  @State private var category = 0
   @State private var edit = false
   @State private var name = ""
   @State private var flash = ""
-  private var tips: [BrushTip] {
-    switch category {
-    case 0: return [.nib, .reed, .bristle, .charcoal, .chalk, .wash, .air, .spray]
-    default: return [.dot, .dash, .hatch, .wave, .ribbon, .cross, .star, .glow]
+  @State private var search = ""
+  @State private var shown = BrushStudio.everything
+  @State private var renaming: String?
+  @State private var newName = ""
+  // Brush ids, one per line. They belong to the device, not to the library.
+  @AppStorage("NWPinselFavoriten") private var favourites = ""
+  @AppStorage("NWPinselZuletzt") private var recent = ""
+  private static let everything = "Alle Pinsel"
+  private static let own = "Eigene", liked = "Favoriten", lately = "Zuletzt benutzt"
+  private static let fileType = UTType(filenameExtension: "inkpinsel", conformingTo: .data) ?? .data
+  struct Entry: Identifiable {
+    var id: String, title: String, style: Ink
+    var own: Bool { id.hasPrefix("eigen:") }
+  }
+  private var mine: [Entry] {
+    m.lib.presets.filter { $0.value.tip != nil }.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+      .map { Entry(id: "eigen:" + $0.key, title: $0.key, style: $0.value) }
+  }
+  private static let library: [(BrushGroup, [Entry])] = BrushGroup.allCases.map { group in
+    (group, StudioBrush.all.filter { $0.group == group }.map { brush in
+      var style = brush.style
+      style.color = style.tip == .glow ? "7754CF" : "184E66"
+      return Entry(id: brush.id, title: brush.title, style: style)
+    })
+  }
+  private var sections: [(title: String, entries: [Entry])] {
+    let groups = Self.library.map { (title: $0.0.rawValue, entries: $0.1) } + [(title: Self.own, entries: mine)]
+    let known = Dictionary(groups.flatMap(\.entries).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    func pick(_ list: String) -> [Entry] { list.split(separator: "\n").compactMap { known[String($0)] } }
+    let word = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !word.isEmpty {
+      return groups.map { group in
+        (group.title, group.entries.filter { group.title.localizedStandardContains(word) || $0.title.localizedStandardContains(word) })
+      }.filter { !$0.entries.isEmpty }
+    }
+    let personal = [(title: Self.lately, entries: pick(recent)), (title: Self.liked, entries: pick(favourites))]
+    if shown == Self.everything {
+      return (personal.map { ($0.title, Array($0.entries.prefix($0.title == Self.lately ? 4 : 99))) } + groups)
+        .filter { !$0.entries.isEmpty || $0.title == Self.own }
+    }
+    return (personal + groups).filter { $0.title == shown }
+  }
+  private func choose(_ entry: Entry) {
+    if entry.own {
+      m.usePen(entry.style)
+    } else if let brush = StudioBrush.all.first(where: { $0.id == entry.id }) {
+      m.activateStudio(brush.style)
+    }
+    recent = ([entry.id] + recent.split(separator: "\n").map(String.init).filter { $0 != entry.id }).prefix(8)
+      .joined(separator: "\n")
+  }
+  private func isFavourite(_ id: String) -> Bool { favourites.split(separator: "\n").contains { $0 == id } }
+  private func toggleFavourite(_ id: String) {
+    var list = favourites.split(separator: "\n").map(String.init)
+    if isFavourite(id) { list.removeAll { $0 == id } } else { list.append(id) }
+    favourites = list.joined(separator: "\n")
+  }
+  // Keeps favourites and recent brushes in step with a renamed or deleted brush.
+  private func replace(_ key: String, by new: String?) {
+    func swap(_ list: String) -> String {
+      list.split(separator: "\n").compactMap { $0 == "eigen:" + key ? new.map { "eigen:" + $0 } : String($0) }
+        .joined(separator: "\n")
+    }
+    favourites = swap(favourites)
+    recent = swap(recent)
+  }
+  private func rename(_ key: String, to text: String) {
+    let new = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !new.isEmpty, new != key, let ink = m.lib.presets[key] else { return }
+    guard m.lib.presets[new] == nil else {
+      m.error = "Der Name „\(new)“ ist schon vergeben."
+      return
+    }
+    m.checkpoint()
+    m.lib.presets.removeValue(forKey: key)
+    m.lib.presets[new] = ink
+    m.changed()
+    replace(key, by: new)
+  }
+  private func delete(_ key: String) {
+    m.checkpoint()
+    m.lib.presets.removeValue(forKey: key)
+    m.changed()
+    replace(key, by: nil)
+  }
+  private func export(_ entry: Entry) {
+    let file = entry.title.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+    m.saveFile(file + ".inkpinsel", type: Self.fileType) {
+      try BrushFile.data(entry.title, entry.style).write(to: $0, options: .atomic)
+    }
+  }
+  private func importBrushes() {
+    m.pickFiles([Self.fileType], multiple: true) { urls in
+      var problems = [String]()
+      var files = [BrushFile]()
+      for url in urls {
+        do { files.append(try BrushFile.read(url)) } catch {
+          problems.append("\(url.lastPathComponent): \(error.localizedDescription)")
+        }
+      }
+      if !files.isEmpty {
+        m.checkpoint()
+        for file in files {
+          flash = m.lib.freePreset(file.name)
+          m.lib.presets[flash] = file.ink
+        }
+        m.changed()
+        search = ""
+        shown = Self.own
+      }
+      if !problems.isEmpty { m.error = problems.joined(separator: "\n") }
+    }
+  }
+  @ViewBuilder private func actions(_ entry: Entry) -> some View {
+    Button(isFavourite(entry.id) ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen") { toggleFavourite(entry.id) }
+    if entry.own {
+      Button("Umbenennen …") {
+        newName = entry.title
+        renaming = entry.title
+      }
+      Button("Exportieren …") { export(entry) }
+      Button("Pinsel löschen", role: .destructive) { delete(entry.title) }
+    }
+  }
+  private func cell(_ entry: Entry, _ selected: Bool) -> some View {
+    Button {
+      choose(entry)
+    } label: {
+      VStack(spacing: 2) {
+        BrushSample(ink: entry.style).frame(height: 36)
+        Text(entry.title).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(
+          Color(nsColor: NSColor(hex: entry.style.color == "FFFFFF" ? "FFFFFF" : "213743")))
+      }.padding(5).background(
+        entry.style.color == "FFFFFF" ? Color.gray : Color.white, in: RoundedRectangle(cornerRadius: 8)
+      ).overlay(
+        RoundedRectangle(cornerRadius: 8).stroke(
+          selected ? Color.accentColor : Color.secondary.opacity(0.18), lineWidth: selected ? 2 : 1)
+      ).overlay(alignment: .topLeading) {
+        if isFavourite(entry.id) {
+          Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.orange).padding(5)
+        }
+      }.padding(2)
+    }.buttonStyle(.plain).contextMenu { actions(entry) }
+      .accessibilityLabel(entry.title + (isFavourite(entry.id) ? ", Favorit" : ""))
+      .accessibilityAddTraits(selected ? .isSelected : [])
+      .accessibilityAction(named: isFavourite(entry.id) ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen") {
+        toggleFavourite(entry.id)
+      }
+      .overlay(alignment: .topTrailing) {
+        if entry.own {
+          Menu {
+            actions(entry)
+          } label: {
+            Image(systemName: "ellipsis.circle").foregroundStyle(Color(nsColor: NSColor(hex: "213743")))
+              .frame(width: 30, height: 30).contentShape(Rectangle())
+          }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Aktionen für " + entry.title)
+        }
+      }
+  }
+  private var bookshelf: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        TextField("Pinsel suchen", text: $search).textFieldStyle(.roundedBorder)
+        Picker("Gruppe", selection: $shown) {
+          ForEach([Self.everything, Self.lately, Self.liked], id: \.self) { Text($0) }
+          Divider()
+          ForEach(BrushGroup.allCases.map(\.rawValue) + [Self.own], id: \.self) { Text($0) }
+        }.pickerStyle(.menu).labelsHidden().frame(width: 124).disabled(!search.isEmpty)
+      }
+      if !flash.isEmpty && m.lib.presets[flash] != nil {
+        Label(flash + " gespeichert", systemImage: "checkmark.circle.fill").font(.caption)
+      }
+      let list = sections
+      let selected = StudioBrush.of(m.ink)?.id
+      if list.isEmpty { Text("Kein Pinsel gefunden.").font(.callout).foregroundStyle(.secondary).padding(.vertical) }
+      ForEach(list, id: \.title) { section in
+        HStack {
+          Text(section.title).font(.caption.bold()).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+          Spacer()
+          if section.title == Self.own {
+            Button("Importieren …") { importBrushes() }.font(.caption).buttonStyle(.plain).foregroundStyle(teal)
+              .frame(minHeight: 28).contentShape(Rectangle())
+          }
+        }
+        if section.entries.isEmpty {
+          Text(
+            section.title == Self.own
+              ? "Unter Einstellungen kannst du deinen Pinsel speichern."
+              : section.title == Self.liked
+                ? "Markiere einen Pinsel mit dem Stern neben seinem Namen." : "Noch kein Pinsel benutzt."
+          ).font(.callout).foregroundStyle(.secondary)
+        }
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+          ForEach(section.entries) { entry in
+            cell(entry, entry.own ? entry.style == m.savedPen : entry.id == selected)
+          }
+        }
+      }
     }
   }
   private func parameter(_ key: WritableKeyPath<Ink, Double?>, _ fallback: Double) -> Binding<
     Double
   > {
     Binding(get: { m.ink[keyPath: key] ?? fallback }, set: { m.ink[keyPath: key] = $0 })
+  }
+  // Nil means off. Pages without these values stay readable for older apps.
+  private func jitter(_ key: WritableKeyPath<Ink, Double?>) -> Binding<Double> {
+    Binding(get: { m.ink[keyPath: key] ?? 0 }, set: { m.ink[keyPath: key] = $0 < 0.005 ? nil : $0 })
   }
   private func slider(
     _ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ percent: Bool = true
@@ -130,9 +329,18 @@ struct BrushStudio: View {
           }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex)).accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
         }
       }
-      if let tip = m.ink.tip, m.tool == .pen {
+      if let brush = StudioBrush.of(m.ink), m.tool == .pen {
         HStack {
-          Text(tip.rawValue).font(.callout.bold())
+          Text(brush.title).font(.callout.bold())
+          Button {
+            toggleFavourite(brush.id)
+          } label: {
+            Image(systemName: isFavourite(brush.id) ? "star.fill" : "star").foregroundStyle(
+              isFavourite(brush.id) ? Color.orange : Color.secondary
+            ).frame(width: 30, height: 28).contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityLabel("Favorit")
+            .accessibilityAddTraits(isFavourite(brush.id) ? .isSelected : [])
+            .help(isFavourite(brush.id) ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
           Spacer()
 
           Text("#" + m.ink.color).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -156,68 +364,20 @@ struct BrushStudio: View {
       ScrollView {
         VStack(spacing: 8) {
         if !edit {
-          Picker("Gruppe", selection: $category) {
-            Text("Malen").tag(0)
-            Text("Muster").tag(1)
-            Text("Eigene").tag(2)
-          }.pickerStyle(.segmented).labelsHidden()
-          if category == 2 {
-            if !flash.isEmpty && m.lib.presets[flash] != nil {
-              Label(flash + " gespeichert", systemImage: "checkmark.circle.fill").font(.caption)
-            }
-            let own = m.lib.presets.keys.sorted().filter { m.lib.presets[$0]?.tip != nil }
-            if own.isEmpty {
-              Text("Unter Einstellungen kannst du deinen Pinsel speichern.").font(.callout)
-                .foregroundStyle(.secondary).padding()
-            }
-            ForEach(own, id: \.self) { key in
-              if let preset = m.lib.presets[key] {
-                Button {
-                  m.usePen(preset)
-                } label: {
-                  HStack {
-                    Text(key).lineLimit(1)
-                    Spacer()
-                    BrushSample(ink: preset).frame(width: 106, height: 44).background(
-                      Color.white, in: RoundedRectangle(cornerRadius: 6))
-                  }
-                }.buttonStyle(.plain).contextMenu {
-                  Button("Pinsel löschen", role: .destructive) {
-                    m.checkpoint()
-                    m.lib.presets.removeValue(forKey: key)
-                    m.changed()
-                  }
-                }
-              }
-            }
-          } else {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
-              ForEach(tips, id: \.self) { tip in
-                Button {
-                  m.activateStudio(tip)
-                } label: {
-                  VStack(spacing: 2) {
-                    BrushSample(ink: sample(tip)).frame(height: 36)
-                    Text(tip.rawValue).font(.caption.weight(.medium)).foregroundStyle(
-                      Color(nsColor: NSColor(hex: "213743")))
-                  }.padding(5).background(Color.white, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                      RoundedRectangle(cornerRadius: 8).stroke(
-                        m.ink.tip == tip ? Color.accentColor : Color.secondary.opacity(0.18),
-                        lineWidth: m.ink.tip == tip ? 2 : 1)
-                    ).padding(2)
-                }.buttonStyle(.plain).accessibilityLabel(tip.rawValue).accessibilityAddTraits(
-                  m.ink.tip == tip ? .isSelected : [])
-              }
-            }
-          }
-        } else if let tip = m.ink.tip {
+          bookshelf
+        } else if let brush = StudioBrush.of(m.ink) {
           VStack(alignment: .leading, spacing: 10) {
-            Button("Pinsel zurücksetzen") { m.activateStudio(tip) }.buttonStyle(.plain).foregroundStyle(teal)
+            Button("Pinsel zurücksetzen") { m.activateStudio(brush.style) }.buttonStyle(.plain).foregroundStyle(teal)
             slider("Abstand", parameter(\.spacing, 0.17), 0.06...3)
             slider("Verjüngung", parameter(\.taper, 0), 0...1)
-            if [.bristle, .wash, .spray, .chalk, .charcoal].contains(tip) {
+            if m.ink.usesTexture {
               slider("Körnung", parameter(\.texture, 0.58), 0...1)
+            }
+            if m.ink.stamps {
+              slider("Streuung", jitter(\.scatter), 0...1)
+              slider("Größe variieren", jitter(\.sizeJitter), 0...1)
+              if m.ink.turns { slider("Winkel variieren", jitter(\.angleJitter), 0...1) }
+              slider("Farbe variieren", jitter(\.hueJitter), 0...1)
             }
             Toggle("Stiftdruck", isOn: $m.pressure).onChange(of: m.pressure) { _, v in
               m.ink.pressure = v
@@ -243,7 +403,8 @@ struct BrushStudio: View {
                 m.changed()
                 flash = key
                 name = ""
-                category = 2
+                shown = Self.own
+                search = ""
                 edit = false
               }.disabled(
                 name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -259,10 +420,10 @@ struct BrushStudio: View {
       DrawingAidButtons(m: m)
     }.padding(.horizontal, 12).padding(.bottom, 12).frame(width: 292).background(
       Color(nsColor: .windowBackgroundColor))
-  }
-  private func sample(_ tip: BrushTip) -> Ink {
-    var style = tip.style
-    style.color = tip == .glow ? "7754CF" : "184E66"
-    return style
+      .alert("Pinsel umbenennen", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        TextField("Pinselname", text: $newName)
+        Button("Umbenennen") { [renaming] in if let renaming { rename(renaming, to: newName) } }
+        Button("Abbrechen", role: .cancel) {}
+      }
   }
 }
