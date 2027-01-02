@@ -160,13 +160,13 @@ extension BrushVariant {
     case .gouache: return ([Coat(), Coat(alpha: 0.55, tone: 0.22), Coat(alpha: 0.5, tone: -0.2)], [])
     case .oil: return ([Coat(), Coat(alpha: 0.6, tone: -0.42), Coat(alpha: 0.7, tone: 0.5)], [])
     case .watercolor:
-      return ([Coat()] + [CGFloat](repeating: 0.08, count: 7).map { Coat(alpha: $0, lift: true) }, [1, 0.965, 0.93, 0.89, 0.84, 0.77, 0.68, 0.56])
+      return ([Coat()] + [0.15, 0.14, 0.13].map { Coat(alpha: $0, lift: true) }, [1, 0.95, 0.87, 0.74])
     case .pastel:
       return ([Coat(alpha: 0.85, paper: 0.72 * more), Coat(alpha: 0.9, paper: 0.52 * more), Coat(alpha: 0.75, paper: 0.26 * more, tone: 0.38)], [1, 0.82, 0.9])
     case .sponge: return ([Coat(paper: 0.62 * more), Coat(alpha: 0.9, lift: true)], [])
     case .smoke: return ([], [])
     case .halftone: return ([0.16, 0.36, 0.62].map { Coat(paper: $0 * more) }, [1, 0.8, 0.5])
-    case .neon: return ([Coat(), Coat(tone: 0.75), Coat(white: true)], [0.5, 0.34, 0.14])
+    case .neon: return ([Coat(), Coat(tone: 0.8)], [0.23, 0.1])
     case .glitter: return ([Coat(), Coat(tone: 0.6)], [])
     case .leaves: return ([Coat(), Coat(tone: 0.5)], [])
     case .grass: return ([Coat(tone: -0.3), Coat(), Coat(tone: 0.28)], [])
@@ -371,7 +371,7 @@ final class BrushGeometry {
     }
     var broad: (CGPoint, CGPoint)?
     for (number, sample) in samples.enumerated() {
-      section = number > 0 && number % 40 == 0
+      section = number > 0 && number % (variant == .sponge ? 8 : 40) == 0
       if section {
         for k in paths.indices where !paths[k].isEmpty {
           sections[k].append(paths[k])
@@ -444,12 +444,12 @@ final class BrushGeometry {
         case .oil:
           strand(ground, 0, s.p, r * 0.9)
           // Ridges of thick paint: every furrow has a lit edge beside it.
-          for i in 0..<8 {
-            let place = (CGFloat(i) - 3.5) * 0.24 + (curve(0.45, i + 40) - 0.5) * 0.22
+          for i in 0..<7 {
+            let place = (CGFloat(i) - 3) * 0.27 + (curve(0.45, i + 40) - 0.5) * 0.22
             let deep = 0.018 + 0.075 * curve(0.5, i)
             strand(i, 1, point(0, place), r * deep)
             strand(i + 10, 2, point(0, place - deep - 0.035), r * (0.012 + 0.05 * curve(0.7, i + 10)))
-            strand(i + 20, 0, point(0, (CGFloat(i) - 3.5) * 0.27), r * (0.03 + 0.06 * curve(0.6, i + 20)))
+            strand(i + 20, 0, point(0, (CGFloat(i) - 3) * 0.31), r * (0.03 + 0.06 * curve(0.6, i + 20)))
           }
         case .watercolor:
           let p = point(0, (curve(0.5, 3) - 0.5) * 0.3)
@@ -461,11 +461,11 @@ final class BrushGeometry {
           }
         case .sponge:
           // Patches of foam, then pores that stay open.
-          for k in 0..<24 {
-            let pore = k >= 9
+          for k in 0..<16 {
+            let pore = k >= 7
             let (far, a) = (sqrt(random.next()) * (pore ? 0.9 : 0.7), random.next() * 2 * .pi)
             let size = random.next()
-            disk(pore ? 1 : 0, point(far * cos(a), far * sin(a)), r * (pore ? 0.02 + 0.1 * size * size : 0.16 + 0.2 * size))
+            disk(pore ? 1 : 0, point(far * cos(a), far * sin(a)), r * (pore ? 0.03 + 0.12 * size * size : 0.18 + 0.2 * size))
           }
         case .splatter:
           for _ in 0..<9 {
@@ -486,7 +486,12 @@ final class BrushGeometry {
           }
         case .smoke: break
         case .neon:
-          for k in scales.indices { strand(k, k, sample.p, sample.radius * scales[k]) }
+          // Two tubes side by side. They stay calm, only their shine is jittered.
+          for side in [0, 1] {
+            let away = sample.radius * (side == 0 ? -0.46 : 0.46)
+            let p = CGPoint(x: sample.p.x - sin(sample.angle) * away, y: sample.p.y + cos(sample.angle) * away)
+            for k in scales.indices { strand(side * 2 + k, k, p, sample.radius * scales[k]) }
+          }
         case .glitter:
           for k in 0..<5 {
             let center = point((random.next() - 0.5) * 1.3, (random.next() - 0.5) * 1.9)
