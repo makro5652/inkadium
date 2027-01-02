@@ -54,6 +54,8 @@ extension Desk {
           selectionBar
         } else if m.tool == .erase {
           eraserBar
+        } else if m.tool == .tape {
+          tapeBar
         } else if !m.studio && (m.ribbon == "Zeichnen" || m.ribbon == "Start") {
           options
         }
@@ -306,6 +308,11 @@ extension Desk {
             m.study = true
           }
         }
+        if let t = m.selected.first(where: \.isTape) {
+          let open = m.peeled.contains(t.id)
+          Button(open ? "Zudecken" : "Aufdecken") { m.peel(!open, m.selected.filter(\.isTape).map(\.id)) }
+          tapeColor
+        }
         if m.grouped { Button("Gruppe lösen") { m.groupSelection(false) } }
         if m.units.count > 1 {
           Button("Gruppieren") { m.groupSelection(true) }
@@ -366,7 +373,7 @@ extension Desk {
           m.selection = []
         }
         if !m.privacy {
-          icon("eye.slash", "Privat ein/aus") { m.changeSelected { $0.hidden.toggle() } }
+          icon("eye.slash", "Privat ein/aus") { m.changeSelected { if !$0.isTape { $0.hidden.toggle() } } }
         }
         Menu("Anordnen") {
           Button("Nach vorne") {
@@ -388,7 +395,7 @@ extension Desk {
           Button("Aktuellen Stift anwenden") {
             let style = m.ink
             m.changeSelected { t in
-              if t.isStroke || [.arrow, .line, .rect, .oval].contains(t.kind) {
+              if t.isStroke || [.arrow, .line, .rect, .oval].contains(t.kind) && !t.isTape {
                 t.ink = style
                 if t.kind == .marker { t.ink.width *= 5 }
               }
@@ -409,6 +416,29 @@ extension Desk {
           .secondary)
       }.fixedSize().padding(.horizontal, 14).frame(height: 46)
     }.frame(height: 46)
+  }
+  // For new tape, and for the chosen one.
+  var tapeColor: some View {
+    PaletteButton(
+      title: "Farbe des Klebebands",
+      hex: Binding(
+        get: { m.selected.first(where: \.isTape)?.fill ?? Tape.color },
+        set: { hex in
+          Tape.color = hex
+          m.objectWillChange.send()
+          if m.selected.contains(where: \.isTape) {
+            m.changeSelected { if $0.isTape { ($0.fill, $0.ink.color) = (hex, hex) } }
+          }
+        }))
+  }
+  var tapeBar: some View {
+    HStack(spacing: 12) {
+      Button("Alle aufdecken") { m.peel(true) }.disabled(m.tapes.isEmpty)
+      Button("Alle zudecken") { m.peel(false) }.disabled(m.tapes.isEmpty)
+      tapeColor
+      Text("Ziehen klebt ab, Antippen deckt auf und wieder zu").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+      Spacer()
+    }.padding(.horizontal, 15).frame(height: 46)
   }
   var eraserBar: some View {
     HStack {

@@ -395,6 +395,8 @@ function opened(page, data) {
   if (body.v === 4) return { ...e, locked: "Diese Seite nutzt Ebenen oder Pinsel, die es hier nicht gibt. Zum Schreiben die Web-App oder Inkadium auf Mac oder iPad öffnen." };
   if (!(body.v <= 3) || !Array.isArray(body.page?.items) || !sizes[body.page.paper]) return { ...e, locked: "Diese Seite lässt sich nur in der App beschreiben." };
   if (body.page.assignment || body.page.course) return { ...e, locked: "Aufgaben lassen sich hier nur ansehen." };
+  // Its picture is flat, so objects cannot be left out of it one by one.
+  if (body.page.items.some((t) => t.role === "klebeband")) return { ...e, locked: "Auf dieser Seite klebt Klebeband. Zum Schreiben die Web-App oder Inkadium auf Mac oder iPad öffnen." };
   if (body.page.off?.includes("Notizen")) return { ...e, locked: "Die Ebene „Notizen“ ist ausgeblendet. Zum Schreiben in der App einblenden." };
   if (data.picture && !data.shown) return { ...e, locked: app };
   e.base = body.page.items;

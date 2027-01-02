@@ -114,6 +114,7 @@ final class Paint {
   func draw(_ t: Item, _ active: Bool = false) {
     let c = NSGraphicsContext.current!.cgContext
     let b = t.box
+    if t.isTape { return tape(t) }
     c.saveGState()
     defer { c.restoreGState() }
     c.concatenate(t.transform)
@@ -270,6 +271,16 @@ extension Paint {
     item: (Item) -> Void, after: (Item) -> Void = { _ in }
   ) {
     func near(_ t: Item) -> Bool { t.bounds.insetBy(dx: -margin, dy: -margin).intersects(area) }
+    // Above everything else and never see-through, whatever the layers look like.
+    let tapes = items.filter(\.isTape)
+    if !tapes.isEmpty {
+      stack(items.filter { !$0.isTape }, styles, c, area, margin: margin, item: item, after: after)
+      for t in tapes where near(t) {
+        item(t)
+        after(t)
+      }
+      return
+    }
     func plain(_ list: [Item]) {
       for t in list where near(t) {
         item(t)
@@ -407,12 +418,17 @@ extension Board {
     }
     let paint = Paint(assets)
     for s in pages {
+      let tapes = s.items.filter { $0.isTape && !$0.hidden }.map(\.bounds)
+      let below = s.items.filter { t in t.isTape || tapes.contains { $0.intersects(t.bounds) } }.map(\.bounds)
       // In the browser an endless page keeps its size and starts with room to write.
       let endless = picture != nil && s.paper == .free
         && !s.items.contains { s.visible($0) && $0.kind == .frame && !$0.hidden }
       for (n, area) in printRects(s).enumerated() {
         let b = endless ? area.union(CGRect(origin: .zero, size: a4)) : area
         let shrink = min(1, 14_000 / max(b.width, b.height))
+        // What lies below tape must not be in the file. An object may reach onto this sheet from another one.
+        let wanted = flat
+        let flat = flat || !tapes.isEmpty && below.contains { $0.insetBy(dx: -12, dy: -12).intersects(b) }
         var drawn = [UUID]()
         let size =
           endless ? CGSize(width: b.width * shrink, height: b.height * shrink)
@@ -447,9 +463,10 @@ extension Board {
           c.restoreGState()
         }
         if flat {
+          let f = min(3, sqrt(60e6 / (size.width * size.height)))  // Endless pages can be very long.
           guard
             let bitmap = CGContext(
-              data: nil, width: Int(ceil(size.width * 3)), height: Int(ceil(size.height * 3)),
+              data: nil, width: Int(ceil(size.width * f)), height: Int(ceil(size.height * f)),
               bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
           else { throw CocoaError(.fileWriteUnknown) }
@@ -463,10 +480,10 @@ extension Board {
         } else {
           renderPage(c)
         }
-        if !flat {
+        if !wanted {
           let factor = min(size.width / b.width, size.height / b.height)
           for t in s.items
-          where t.kind == .link && !t.hidden && s.visible(t) && t.bounds.intersects(b) {
+          where t.kind == .link && !t.hidden && s.visible(t) && t.bounds.intersects(b) && !tapes.contains(where: { $0.intersects(t.bounds) }) {
             let part = t.bounds.intersection(b)
             let area = CGRect(
               x: size.width / 2 + (part.minX - b.midX) * factor,

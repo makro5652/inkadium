@@ -44,7 +44,7 @@ extension Sheet {
     return s.filter(\.isLetter).count > 2 ? s : nil
   }
   // Nothing on it but an unchanged heading.
-  var onlyHeading: Bool { items.allSatisfy { $0.role != nil } }
+  var onlyHeading: Bool { items.allSatisfy { $0.role != nil && !$0.isTape } }
   mutating func setTitle(_ text: String) {
     guard let i = items.firstIndex(where: { $0.role == Heading.title }), items[i].value != text else { return }
     items[i].value = text

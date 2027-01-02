@@ -42,7 +42,14 @@ extension Desk {
     ]
     #if os(macOS)
       a.append(Jump("Präsentationsfenster", "display", "Organisation") { m.present() })
+      if m.projector != nil {
+        a.append(Jump(m.still == nil ? "Standbild für Zuschauer" : "Live fortsetzen", "pause.rectangle", "Ansicht") { m.toggleStill() })
+      }
     #endif
+    if !m.tapes.isEmpty {
+      a.append(Jump("Klebeband: alle aufdecken", "eye", "Ansicht") { m.peel(true) })
+      a.append(Jump("Klebeband: alle zudecken", "eye.slash", "Ansicht") { m.peel(false) })
+    }
     for kind in Chemistry.allCases {
       a.append(Jump(kind.rawValue, "atom", "Chemie") { m.addChemistry(kind) })
     }

@@ -139,12 +139,15 @@ extension Desk {
         case .marker: compactTool(.marker, .pen)
         case .erase: compactTool(.erase, .erase)
         case .text: compactTool(.text, .text)
+        case .tape: compactTool(.tape, .tape)
         case .laser: if showLaser { compactTool(.laser) }
         default: compactTool(t)
         }
       }
       if showShapes { shapeMenu }
       if showInsert { insertMenu }
+      // Only while there is something to uncover.
+      if !bar.tools.contains(.tape) && (m.tool == .tape || !m.tapes.isEmpty) { compactTool(.tape, .tape) }
 
       if let ink = bar.ink {
         Button { m.usePen(ink) } label: {

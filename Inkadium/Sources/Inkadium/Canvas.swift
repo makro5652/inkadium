@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct PageScene {
   var paper: Paper, sheets = 1, grid: Grid, tint: String?, items: [Item], playing: UUID?
   var layers: [LayerStyle]?
+  var peeled = Set<UUID>()
   var size: CGSize { Sheet(paper: paper, sheets: sheets).size }
   // Expects sheet coordinates. Draws only what touches the area.
   @discardableResult func draw(_ paint: Paint, _ c: CGContext, _ area: CGRect, _ z: CGFloat) -> Bool
@@ -16,7 +17,7 @@ struct PageScene {
     paint.paper(grid, visible, z, tint)
     let frames = items.filter { $0.kind == .frame }.map(\.id)
     paint.stack(items, layers, c, area, margin: 24) { t in
-      if t.kind != .frame { paint.draw(t, playing == t.id) }
+      if peeled.contains(t.id) { paint.tape(t, open: true) } else if t.kind != .frame { paint.draw(t, playing == t.id) }
     } after: { t in
       if t.kind == .frame {
         paint.draw(t)
@@ -60,6 +61,7 @@ struct Surface: NSViewRepresentable {
 }
 final class Canvas: NSView {
   var middleDrag: CGPoint?
+  private var tapped: CGPoint?, press = CGPoint.zero  // Put down with the hand and not moved yet.
   private var grab: CGPoint?, follow: Timer?, wheelTime = 0.0
   var warpStart: CGPoint?
   var needsWarpCheckpoint = true
@@ -100,10 +102,11 @@ final class Canvas: NSView {
         if m.editingInline { return nil }
         let list = spoken.map { item -> UIAccessibilityElement in
           let e = SpokenItem(accessibilityContainer: self)
-          e.accessibilityLabel = item.spokenName
+          e.accessibilityLabel = name(item)
           e.accessibilityTraits = item.media ? .image : .staticText
           e.accessibilityFrameInContainerSpace = onScreen(item.bounds)
           e.pick = { [weak self] in
+            if item.isTape { return self?.m.peel(self?.m.peeled.contains(item.id) == false, [item.id]) ?? () }
             self?.m.selection = [item.id]
             self?.needsDisplay = true
           }
@@ -134,8 +137,14 @@ final class Canvas: NSView {
     }
   #endif
   // Handwriting has no words, its strokes are only counted.
+  private func name(_ t: Item) -> String {
+    t.isTape ? "Klebeband, " + (m.peeled.contains(t.id) ? "aufgedeckt" : "zugedeckt") : t.spokenName
+  }
   var spoken: [Item] {
-    m.page.items.filter {
+    let tapes = m.privacy ? m.coveringTapes.map(\.bounds) : []
+    return m.page.items.filter { t in
+      t.isTape || !tapes.contains { $0.intersects(t.bounds) }
+    }.filter {
       m.page.visible($0) && !(m.privacy && $0.hidden) && !$0.isStroke && $0.kind != .frame && $0.bounds.width > 0
     }.sorted { ($0.bounds.minY, $0.bounds.minX) < ($1.bounds.minY, $1.bounds.minX) }
   }
@@ -154,7 +163,7 @@ final class Canvas: NSView {
         let inWindow = convert(onScreen(item.bounds), to: nil)
         return NSAccessibilityElement.element(
           withRole: item.media ? .image : .staticText, frame: window?.convertToScreen(inWindow) ?? inWindow,
-          label: item.spokenName, parent: self)
+          label: name(item), parent: self)
       }
       return list + (super.accessibilityChildren() ?? [])
     }
@@ -283,7 +292,8 @@ final class Canvas: NSView {
   // Everything that belongs to the sheet itself. Without lifted objects while they are dragged.
   func scene(forClass: Bool, lifted: Bool = true) -> PageScene {
     let s = m.page
-    let cropping = self === m.canvas ? m.cropping?.item.id : nil
+    // The class keeps the confirmed part, also while the whole picture is open for cropping here.
+    let cropping = self === m.canvas && !forClass ? m.cropping?.item.id : nil
     let items = s.items.compactMap { item -> Item? in
       var t = item
       if self === m.canvas && t.id == m.editingID { return nil }
@@ -302,7 +312,7 @@ final class Canvas: NSView {
       return t
     }
     return PageScene(
-      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing, layers: s.layers)
+      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing, layers: s.layers, peeled: m.peeled)
   }
   // Selection, guides and the unfinished stroke, on top of the sheet.
   func paintOverlay(_ c: CGContext, forClass: Bool) {
@@ -354,7 +364,10 @@ final class Canvas: NSView {
       c.closePath()
       c.strokePath()
     }
-    if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
+    // Notes on a private picture stay as private as the picture.
+    if let t = draft, t.isTape {
+      paint.tape(t)
+    } else if var t = draft, !forClass || m.annotated.map({ !$0.hidden }) ?? !((s.off ?? []).contains(m.layer)) {
       if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
       if !shift && t.isStroke && aligning { t.align(along: aids.directions(at: start)) }
       if snapped == nil && m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
@@ -408,10 +421,13 @@ final class Canvas: NSView {
   }
   func hit(_ p: CGPoint) -> Item? {
     m.page.items.last {
-      m.page.editable($0, m.privacy) && $0.hit(p, 6 / m.scale)
+      // Open tape lets through to what lies below, only its edge can be taken.
+      let open = m.peeled.contains($0.id)
+      return m.page.editable($0, m.privacy) && (open ? $0.outlined : $0).hit(p, 6 / m.scale)
     }
   }
   func erase(_ p: CGPoint) {
+    if m.covered(p) { return }  // Nothing disappears unseen.
     if let t = m.annotated {
       let pt = p.applying(t.mediaMatrix.inverted())
       var marks = t.marks?[t.index] ?? []
@@ -474,6 +490,7 @@ final class Canvas: NSView {
     panning = space || m.tool == .hand
     if panning {
       m.panBegan()
+      (tapped, press) = (start, last)
       return
     }
     let p = start
@@ -486,15 +503,17 @@ final class Canvas: NSView {
         || CGRect(origin: .zero, size: m.page.size).contains(p)
     else { return }
     if m.tool != .select { m.selection = [] }
-    if [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {
+    let covered = m.covered(p)
+    if !covered, [.select, .hand].contains(m.tool), m.readOnly || e.clickCount == 2, let id = m.courseLink(at: p) {
       m.follow(id)
       return
     }
-    if [.select, .text, .hand].contains(m.tool), !e.modifierFlags.contains(.shift),
+    if !covered, [.select, .text, .hand].contains(m.tool), !e.modifierFlags.contains(.shift),
       m.textClick(p, open: m.tool == .hand || e.modifierFlags.contains(.command))
     {
       return
     }
+    if m.readOnly && [.select, .tape].contains(m.tool) && m.tapTape(p) { return }
     if m.readOnly && ![.select, .lasso, .laser, .pipette, .hand].contains(m.tool) {
       m.refuse()
       return
@@ -538,6 +557,10 @@ final class Canvas: NSView {
         }
       }
       if let t = hit(p) {
+        if t.isTape && e.clickCount == 2 {
+          m.peel(!m.peeled.contains(t.id), [t.id])
+          return
+        }
         if t.kind == .audio
           && (p.applying(t.transform.inverted()).x < t.box.minX + 44 || e.clickCount == 2)
         {
@@ -603,6 +626,7 @@ final class Canvas: NSView {
     case .laser:
       laser = p
       trail.begin(p, on: m.page.id)
+    case .tape: draft = Tape.strip(from: p, to: p)
     case .frame: m.insert(Item(kind: .frame, box: CGRect(origin: p, size: a4)))
     case .triangle, .square, .pentagon, .hexagon:
       draft = Polygons.outline(m.tool.sides!, p, p, m.ink)
@@ -629,6 +653,7 @@ final class Canvas: NSView {
     let p = world(pos)
     if panning {
       m.pan(pos.x - last.x, pos.y - last.y)
+      if hypot(pos.x - press.x, pos.y - press.y) > 4 { tapped = nil }
       last = pos
       return
     }
@@ -660,7 +685,10 @@ final class Canvas: NSView {
     } else if marquee != nil {
       marquee = dragRect(p)
     } else if draft != nil {
-      if snapped != nil {
+      if draft!.isTape {
+        last = pos
+        draft = Tape.strip(from: start, to: p)
+      } else if snapped != nil {
         last = pos
         draft = resized(p)
       } else if let n = m.tool.sides {
@@ -767,6 +795,7 @@ final class Canvas: NSView {
     gap = nil
     lasso = []
     panning = false
+    tapped = nil
     laser = nil
     marquee = nil
     moving = []
@@ -786,6 +815,7 @@ final class Canvas: NSView {
       m.updateTextBar()
     }
     if panning { m.panEnded() }
+    if panning, let tapped { m.tapTape(tapped) }
     if panning || m.cropping != nil { return }
     let p = world(local(e))
     if let aiding {
@@ -825,6 +855,14 @@ final class Canvas: NSView {
         { s.items[i].box.origin.y += dy }
       }
       m.tool = .select
+      return
+    }
+    if let t = draft, t.isTape {
+      if hypot(p.x - start.x, p.y - start.y) * m.scale > 6 {
+        m.edit { $0.items.append(Tape.strip(from: start, to: p)) }
+      } else {
+        m.tapTape(start)
+      }
       return
     }
     if var t = draft {

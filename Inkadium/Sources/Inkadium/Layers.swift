@@ -55,9 +55,11 @@ extension Sheet {
   // With layers, the order of the items follows the order of the layers. Every consumer (screen, PDF,
   // browser, Android) then only has to walk through the items. Unknown layers lie on top.
   mutating func arrangeLayers() {
-    guard let layers else { return }
+    guard layers != nil || items.contains(where: \.isTape) else { return }
+    let layers = layers ?? []
     let rank = Dictionary(layers.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a })
-    func place(_ t: Item) -> Int { rank[t.layer ?? "Notizen"] ?? layers.count }
+    // Tape covers whatever is added later too, also in apps that take it for a rectangle.
+    func place(_ t: Item) -> Int { t.isTape ? .max : layers.isEmpty ? 0 : rank[t.layer ?? "Notizen"] ?? layers.count }
     let places = items.map(place)
     guard zip(places, places.dropFirst()).contains(where: { $0 > $1 }) else { return }
     items = zip(places, items.indices).sorted { $0 < $1 }.map { items[$0.1] }
@@ -83,7 +85,7 @@ extension Sheet {
       guard known.insert(name).inserted else { return }
       list.insert(LayerStyle(name: name), at: bottom ? (list.first?.name == Self.background ? 1 : 0) : list.count)
     }
-    for t in items { add(t.layerName) }
+    for t in items where !t.isTape { add(t.layerName) }
     if layers == nil {
       add("Material", bottom: true)
       add("Notizen")
@@ -313,7 +315,7 @@ extension Board {
   }
   func moveSelection(to name: String) {
     if page.locked(name) { return refuseLocked(name) }
-    changeSelected { $0.layer = name }
+    changeSelected { if !$0.isTape { $0.layer = name } }
     selection = []
   }
   func unlockObjects() {

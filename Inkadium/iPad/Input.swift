@@ -232,7 +232,10 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     if let t = pan, touches.contains(t) {
       pan = nil
       m.panEnded()
-      if t.phase == .ended, t.tapCount == 1 { m.tapTitle(canvas.world(t.location(in: canvas))) }
+      if t.phase == .ended, t.tapCount == 1 {
+        let p = canvas.world(t.location(in: canvas))
+        if !m.tapTape(p) { m.tapTitle(p) }
+      }
     }
     if fingers.contains(where: touches.contains) {
       // Remaining fingers of a zoom must not start to draw.

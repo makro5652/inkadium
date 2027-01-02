@@ -5,7 +5,7 @@ import SwiftUI
 
 let compactBar = Color(nsColor: .dynamic(light: "F3F5F7", dark: "30343F"))
 
-enum CompactPop: Equatable { case pen, erase, text, view, overview, tabs, layers }
+enum CompactPop: Equatable { case pen, erase, text, tape, view, overview, tabs, layers }
 
 extension Desk {
   var collapsedTools: Bool { personal.options.hide && m.focusMode && !toolsVisible }
@@ -415,6 +415,7 @@ extension Desk {
           switch settings {
           case .erase: eraserSettings
           case .text: textSettings
+          case .tape: tapeSettings
           default: compactPen
           }
         }
@@ -518,6 +519,7 @@ extension Desk {
         m.tool = .text
       }
       Divider()
+      menuRow("Klebeband", Tool.tape.icon) { m.chooseTool(.tape) }
       menuRow("Platz einfügen", Tool.space.icon) { m.chooseTool(.space) }
       menuRow("Druckrahmen", "printer") { m.chooseTool(.frame) }
     }
@@ -629,6 +631,19 @@ extension Desk {
           pop = nil
           m.write(at: m.middle, prefix: prefix)
         }
+      }
+    }.padding(16).frame(width: 260)
+  }
+  var tapeSettings: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("Ziehen klebt ab, Antippen deckt auf und wieder zu.").font(.callout).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      row("Alle aufdecken", "eye") { m.peel(true) }.disabled(m.tapes.isEmpty)
+      row("Alle zudecken", "eye.slash") { m.peel(false) }.disabled(m.tapes.isEmpty)
+      HStack {
+        Text("Farbe")
+        Spacer()
+        tapeColor.frame(width: 44, height: 44)
       }
     }.padding(16).frame(width: 260)
   }
@@ -781,12 +796,7 @@ extension Desk {
           ).padding(.horizontal, 8)
         }
         if m.copying { ProgressView().controlSize(.small).help("Bibliothek wird kopiert") }
-        if m.projector != nil {
-          Button(m.blackout ? "Einblenden" : "Abdunkeln") {
-            m.blackout.toggle()
-            m.projector?.contentView?.needsDisplay = true
-          }.frame(minHeight: 44)
-        }
+        audienceButtons.frame(minHeight: 44)
         if let job = m.page.assignment {
           Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
         }

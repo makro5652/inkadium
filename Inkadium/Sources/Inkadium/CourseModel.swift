@@ -293,7 +293,10 @@ extension Board {
   func courseLinks(_ s: Sheet) -> [[String: Any]] {
     printRects(s).enumerated().flatMap { i, b -> [[String: Any]] in
       let size = Self.courseSize(s, b)
-      return s.items.filter { $0.kind == .link && !$0.hidden && s.visible($0) }.compactMap { t in
+      let tapes = s.items.filter(\.isTape).map(\.bounds)
+      return s.items.filter { t in
+        t.kind == .link && !t.hidden && s.visible(t) && !tapes.contains { $0.intersects(t.bounds) }
+      }.compactMap { t in
         let part = t.bounds.intersection(b)
         guard let id = NodeLink.target(t.value), !part.isNull, !part.isEmpty else { return nil }
         let r = part.applying(Self.courseMatrix(size, b))

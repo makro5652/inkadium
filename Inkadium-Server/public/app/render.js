@@ -3,7 +3,7 @@
 // media.get(asset, index) returns what the object shows, for a PDF the page with that number, first is 1:
 //   { image } or { pdf, page } with something drawImage accepts, { missing: true } if the file does not exist,
 //   null while it is not there yet. Whoever fills media draws the page again afterwards (media.ready).
-import { StrokeCurve, apply, blends, bounds, closed, color, filtered, inverse, isMedia, isStroke, layerOf, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
+import { StrokeCurve, apply, blends, bounds, closed, color, filtered, inverse, isMedia, isStroke, isTape, layerOf, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
 import { drawBrush, gradient, isBrush, signature } from "./brushes.js";
 import { formula } from "./formula.js";
 import { readRich } from "./rtf.js";
@@ -259,11 +259,24 @@ function shown(c) {
   const p = [[0, 0], [width, 0], [0, height], [width, height]].map((q) => apply(back, q)), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
+// Only its edge, to find it again.
+function openTape(c, t) {
+  within(c, () => {
+    if (t.angle || t.sx != null || t.sy != null) c.transform(...matrix(t));
+    c.setLineDash([6, 4]);
+    for (const [tone, width] of [["#0000004d", 1.6], [color(t.fill), 0.9]]) {
+      c.strokeStyle = tone;
+      c.lineWidth = width;
+      c.strokeRect(...t.box.flat());
+    }
+  });
+}
 // Objects by layer from bottom to top. Only layers with `style` need a picture of their own. `above` are
 // the layers that show only where this one has colour, they are part of its picture.
 export function stacked(page, list) {
-  if (!page.layers) return [{ list }];
-  const groups = Map.groupBy(list, ({ t }) => layerOf(t)), out = [];
+  const tapes = list.filter(({ t }) => isTape(t));
+  if (!page.layers) return [{ list: tapes.length ? [...list.filter(({ t }) => !isTape(t)), ...tapes] : list }];
+  const groups = Map.groupBy(list.filter(({ t }) => !isTape(t)), ({ t }) => layerOf(t)), out = [];
   let base = null;
   for (const { name, opacity = 1, blend, clip } of page.layers) {
     const list = groups.get(name) ?? [], alpha = Math.min(1, Math.max(0, opacity));
@@ -276,7 +289,7 @@ export function stacked(page, list) {
     if (!clip || !base) out.push((base = layer));
     else if (list.length) base.above.push(layer);
   }
-  return [...out.filter((l) => l.list.length).map((l) => (l.fades || l.above.length ? l : { list: l.list })), { list: [...groups.values()].flat() }];
+  return [...out.filter((l) => l.list.length).map((l) => (l.fades || l.above.length ? l : { list: l.list })), { list: [...groups.values(), tapes].flat() }];
 }
 // Empty canvases like the given one, for layers.
 const spare = [];
@@ -287,7 +300,7 @@ function sheetFor(c, i) {
   return s;
 }
 // Paper and objects of a rectangle [left, top, right, bottom] of the sheet.
-function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
+function paintArea(c, page, media, list, [x, y, r, b], { scale, playing, peeled }) {
   const size = pageSize(page), left = size ? Math.max(0, x) : x, top = size ? Math.max(0, y) : y;
   const w = (size ? Math.min(size[0], r) : r) - left, h = (size ? Math.min(size[1], b) : b) - top;
   if (!(w > 0 && h > 0)) return;
@@ -297,7 +310,7 @@ function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
     const seen = list.filter(({ room }) => !(room[0] > r || room[1] > b || room[2] < x || room[3] < y));
     const item = (c, t) => {
       try {
-        drawItem(c, t, media, { playing });
+        peeled?.has(t.id) ? openTape(c, t) : drawItem(c, t, media, { playing });
       } catch (e) {
         console.error(e);
         within(c, () => unknown(c, t));
@@ -401,8 +414,8 @@ function drawTiles(c, page, media, list, area, options, board, m) {
 // Sheet with everything on it. `area` is the visible part, `scale` the zoom on screen: screen points per point.
 // `skip` leaves out objects by id. `plain` is the view for others and for printing: no hidden objects and frames.
 // Use a canvas element, not an OffscreenCanvas: Firefox spaces text differently there.
-export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), scale = 1, plain = false, playing } = {}) {
-  const list = [], area = [x, y, x + w, y + h], options = { scale, playing }, count = sheetCount(page);
+export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), scale = 1, plain = false, playing, peeled } = {}) {
+  const list = [], area = [x, y, x + w, y + h], options = { scale, playing, peeled }, count = sheetCount(page);
   let frames = 0;
   for (const t of page.items ?? []) {
     if (!sound(t) || !visible(page, t)) continue;
@@ -412,7 +425,7 @@ export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), 
     if (count > 1 && (v > area[3] + more || v + h < y - more)) continue;
     list.push({ t, frame, room: [u - more, v - more, u + w + more, v + h + more] });
   }
-  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.sheets, page.grid, page.tint, plain, page.layers]), board = boards.get(c.canvas);
+  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.sheets, page.grid, page.tint, plain, page.layers, ...(peeled ?? [])]), board = boards.get(c.canvas);
   if (board?.mode === mode && !m.b && !m.c && m.a === m.d && m.a > 0) drawTiles(c, page, media, list, area, options, board, m);
   else {
     // First time or zooming: straight to the canvas.

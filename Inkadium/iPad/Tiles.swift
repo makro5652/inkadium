@@ -33,7 +33,7 @@ final class PadTiles {
   }
   // Everything that decides which objects are visible. Comparing it is cheap.
   private struct Source: Equatable {
-    var page: UUID, off: [String]?, forClass: Bool, editing: UUID?, lifted: Set<UUID>
+    var page: UUID, off: [String]?, forClass: Bool, editing: UUID?, lifted: Set<UUID>, peeled: Set<UUID>
     var replay: Double?, cropping: UUID?
   }
 
@@ -88,7 +88,7 @@ final class PadTiles {
     let m = canvas.m
     let now = Source(
       page: m.page.id, off: m.page.off, forClass: m.privacy, editing: m.editingID,
-      lifted: canvas.moving.isEmpty ? [] : m.selection,
+      lifted: canvas.moving.isEmpty ? [] : m.selection, peeled: m.peeled,
       replay: m.replay ? m.player?.currentTime : nil, cropping: m.cropping?.item.id)
     let old = scene
     let same = m.page.items.withUnsafeBufferPointer { a in
@@ -106,7 +106,8 @@ final class PadTiles {
       raw = m.page.items
       source = now
       scene = canvas.scene(forClass: m.privacy, lifted: false)
-      let change = Self.changes(old.items, scene.items)
+      var change = Self.changes(old.items, scene.items)
+      change.new += scene.items.filter { $0.isTape && old.peeled.contains($0.id) != scene.peeled.contains($0.id) }
       // New and changed objects stay on the overlay until their tiles are ready.
       let fresh = Set(change.new.map(\.id))
       let ids = Set(scene.items.map(\.id))
@@ -393,6 +394,7 @@ final class PadOverlay: UIView {
     c.scaleBy(x: m.scale, y: m.scale)
     if m.page.paper != .free { c.clip(to: CGRect(origin: .zero, size: m.page.size)) }
     func front(_ t: Item) {
+      if t.isTape { return canvas.paint.tape(t, open: m.peeled.contains(t.id)) }
       let box = t.bounds.insetBy(dx: -24, dy: -24).intersection(canvas.viewport)
       canvas.paint.lifted(t.layerName, of: m.page, m.privacy, c, box) { canvas.paint.draw(t, m.playing == t.id) }
     }
@@ -401,6 +403,10 @@ final class PadOverlay: UIView {
       for t in m.page.items where m.selection.contains(t.id) && m.page.visible(t) {
         front(canvas.target(t, canvas.world(canvas.last)))
       }
+    }
+    // What is moved or not in the tiles yet must not show on top of tape.
+    if !held.isEmpty || !canvas.moving.isEmpty {
+      for t in m.coveringTapes where canvas.moving.isEmpty || !m.selection.contains(t.id) { canvas.paint.tape(t) }
     }
     canvas.paintOverlay(c, forClass: m.privacy)
     c.restoreGState()

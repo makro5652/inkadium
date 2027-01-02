@@ -227,7 +227,7 @@ extension Board {
     let items = uniqueGroups(copied).map { old -> Item in
       var t = old
       t.id = UUID()
-      t.layer = layer
+      if !t.isTape { t.layer = layer }
       t.box = t.box.offsetBy(dx: p.x - b.midX, dy: p.y - b.midY)
       return t
     }
@@ -274,6 +274,12 @@ extension Board {
       w.center()
     }
     projector = w
+    still = nil
+    NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self, weak w] _ in
+      guard let self, projector === w else { return }
+      projector = nil
+      still = nil
+    }
     w.makeKeyAndOrderFront(nil)
   }
   #endif
@@ -298,6 +304,17 @@ final class Audience: NSView {
       bounds.fill()
       return
     }
+    if let still = m.still {
+      let f = min(bounds.width / CGFloat(still.width), bounds.height / CGFloat(still.height))
+      let size = CGSize(width: CGFloat(still.width) * f, height: CGFloat(still.height) * f)
+      NSImage(cgImage: still, size: size).draw(
+        in: CGRect(origin: CGPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), size: size),
+        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+      return
+    }
+    live(editor)
+  }
+  private func live(_ editor: Canvas) {
     let f = min(bounds.width / editor.bounds.width, bounds.height / editor.bounds.height)
     let c = NSGraphicsContext.current!.cgContext
     c.saveGState()
@@ -307,6 +324,33 @@ final class Audience: NSView {
     c.clip(to: editor.bounds)
     editor.paintContent(c, forClass: true)
   }
+  // The live view as it would be drawn now, also while the window is dark.
+  func picture() -> CGImage? {
+    guard let editor = board?.canvas, editor.bounds.width > 1, bounds.width > 1, bounds.height > 1 else { return nil }
+    #if os(macOS)
+      let density = window?.backingScaleFactor ?? 1
+    #else
+      let density = 1.0
+    #endif
+    let z = min(density, 4096 / max(bounds.width, bounds.height))
+    guard
+      let c = CGContext(
+        data: nil, width: max(1, Int(bounds.width * z)), height: max(1, Int(bounds.height * z)), bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    c.translateBy(x: 0, y: CGFloat(c.height))
+    c.scaleBy(x: CGFloat(c.width) / bounds.width, y: -CGFloat(c.height) / bounds.height)
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+    NSColor(hex: "E3E9ED").setFill()
+    bounds.fill()
+    live(editor)
+    return c.makeImage()
+  }
+}
+extension Board {
+  func toggleStill() { still = still == nil ? (projector?.contentView as? Audience)?.picture() : nil }
 }
 
 struct PenPreset {
