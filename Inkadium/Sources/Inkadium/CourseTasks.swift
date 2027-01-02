@@ -188,6 +188,7 @@ extension School {
     for s in pages.map({ board.lib.pages[$0] }) {
       text += "\u{1}" + s.name + s.paper.rawValue + s.grid.rawValue + (s.tint ?? "") + (s.sheets.map { "\($0)" } ?? "")
       text += (try? String(data: encoder.encode(s.items), encoding: .utf8)) ?? ""
+      if let layers = s.layers { text += (try? String(data: encoder.encode(layers), encoding: .utf8)) ?? "" }
     }
     return Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString()
   }

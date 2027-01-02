@@ -133,6 +133,174 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
   for id in [a, b] { try await c.sync.turnOff(id, everywhere: true) }
   print("✓ Ein Heft nach dem anderen")
 }
+// Pages with layers and brush dynamics, changed on two devices.
+@MainActor func layered(_ password: String) async throws {
+  let a = Device("Mac"), b = Device("iPad")
+  defer { for x in [a, b] { try? FileManager.default.removeItem(at: x.dir) } }
+  try await a.login("lehrer", password)
+  try await b.login("lehrer", password)
+  let book = a.m.newNode(.book, "Ebenen", in: nil)!
+  let id = a.add("Bild", in: book)
+  func on(_ layer: String, _ y: CGFloat) -> Item {
+    var t = stroke(y)
+    t.layer = layer
+    return t
+  }
+  a.edit("Bild") {
+    $0.items = [on("Unten", 1), on("Oben", 2)]
+    $0.items[0].ink.scatter = 0.4
+    $0.items[0].ink.extra = ["neu": .double(0.5)]
+    $0.layers = [LayerStyle(name: "Unten"), LayerStyle(name: "Oben")]
+    $0.layers![0].extra = ["maske": .text("m")]
+    $0.extra = ["neu": .object(["x": .null])]
+  }
+  try await a.sync.turnOn(book, "Ebenen")
+  try await b.sync.turnOn(book, "Ebenen")
+  func raw() async throws -> JSON {
+    let d = try await a.school.call("pull", ["books": [["id": book.uuidString.lowercased(), "since": 0, "born": a.m.lib.sync![book.uuidString]!.born]]])
+    let e = d.rows("books")[0].rows("entries").first { $0.text("id") == id.uuidString.lowercased() }!
+    return try JSONSerialization.jsonObject(with: Data(e.text("body").utf8)) as! JSON
+  }
+  check(try await raw()["v"] as? Int == 4, "Fassung 4")
+  func same(line: Int = #line) {
+    let (x, y) = (a.page("Bild")!, b.page("Bild")!)
+    check(x.items == y.items && x.layers == y.layers && x.extra == y.extra && x.extra != nil, "Gleich auf beiden", line: line)
+  }
+  same()
+  // After that two more rounds change nothing.
+  func settle(line: Int = #line) async {
+    for d in [a, b, a, b] { await d.run(line: line) }
+    let quiet = (a.m.lib.sync!.mapValues(\.marks), b.m.lib.sync!.mapValues(\.marks))
+    for d in [a, b, a, b] { await d.run(line: line) }
+    check(a.m.lib.sync!.mapValues(\.marks) == quiet.0 && b.m.lib.sync!.mapValues(\.marks) == quiet.1 && quiet.0 == quiet.1, "Kommt zur Ruhe", line: line)
+    same(line: line)
+  }
+  a.edit("Bild") { $0.layers![0].opacity = 0.5 }
+  b.edit("Bild") { $0.items.insert(on("Unten", 3), at: 1) }
+  await settle()
+  var now = b.page("Bild")!
+  check(now.layers?[0].opacity == 0.5 && now.items.map(\.layer) == ["Unten", "Unten", "Oben"], "Deckkraft und Strich, in der Ordnung der Ebenen")
+  check(now.items[0].ink.scatter == 0.4 && now.layers?[0].extra == ["maske": .text("m")], "Dynamik und Unbekanntes")
+  // The same layer in different ways, and the order by one of them.
+  a.edit("Bild") { $0.layers![0].opacity = 0.3 }
+  b.edit("Bild") {
+    $0.layers![0].blend = "Aufhellen"
+    $0.layers!.append(LayerStyle(name: "Neu"))
+    $0.layers!.swapAt(0, 1)
+  }
+  await settle()
+  now = a.page("Bild")!
+  check(now.layers?.map(\.name) == ["Oben", "Unten", "Neu"] && now.layers?[1].opacity == 0.3 && now.layers?[1].blend == "Aufhellen", "Beide Änderungen an einer Ebene")
+  check(now.items.map(\.layer) == ["Oben", "Unten", "Unten"], "Objekte folgen")
+  // The same property: the server counts, as for the name of a page.
+  a.edit("Bild") { $0.layers![1].opacity = 0.1 }
+  b.edit("Bild") { $0.layers![1].opacity = 0.9 }
+  await settle()
+  check(a.page("Bild")?.layers?[1].opacity == 0.1 && !a.pages(book).contains { $0.contains("Stand vom") }, "Server gilt, ohne Kopie")
+  // The same object: a copy with everything in it.
+  a.edit("Bild") { $0.items[0].ink.color = "FF0000" }
+  b.edit("Bild") {
+    $0.items[0].ink.color = "00FF00"
+    $0.layers![1].blend = "Abdunkeln"
+  }
+  let mine = b.page("Bild")!
+  await settle()
+  for d in [a, b] {
+    let copies = d.m.lib.pages.filter { $0.name == "Bild · Stand vom iPad" }
+    check(copies.count == 1 && copies[0].items == mine.items && copies[0].layers == mine.layers && copies[0].extra == mine.extra, "Kopie vollständig")
+  }
+  check(a.page("Bild")?.items[0].ink.color == "FF0000" && a.page("Bild")?.layers?[1].blend == "Abdunkeln", "Seite vereint")
+  try await a.sync.turnOff(book, everywhere: true)
+  print("✓ Ebenen auf zwei Geräten")
+}
+// A newer app writes what this one cannot read. That waits on the server, everything else goes on.
+@MainActor func newer(_ password: String) async throws {
+  let a = Device("Mac"), b = Device("iPad")
+  defer { for x in [a, b] { try? FileManager.default.removeItem(at: x.dir) } }
+  try await a.login("lehrer", password)
+  try await b.login("lehrer", password)
+  let book = a.m.newNode(.book, "Neueres", in: nil)!, key = book.uuidString
+  let old = a.add("Alt", in: book), plain = a.add("Normal", in: book)
+  a.edit("Alt") { $0.items = [stroke(1)] }
+  try await a.sync.turnOn(book, "Neueres")
+  try await b.sync.turnOn(book, "Neueres")
+  func text(_ body: SyncBody, _ v: Int) throws -> String {
+    var x = try JSONSerialization.jsonObject(with: body.encoded()) as! JSON
+    x["v"] = v
+    return String(decoding: try JSONSerialization.data(withJSONObject: x, options: .sortedKeys), as: UTF8.self)
+  }
+  // All entries of the notebook as the server has them.
+  func server() async throws -> [UUID: (rev: Int, body: String)] {
+    let d = try await a.school.call("pull", ["books": [["id": key.lowercased(), "since": 0, "born": a.m.lib.sync![key]!.born]]])
+    return Dictionary(uniqueKeysWithValues: d.rows("books")[0].rows("entries").map { (UUID(uuidString: $0.text("id"))!, ($0["rev"] as! Int, $0.text("body"))) })
+  }
+  var changed = a.page("Alt")!
+  changed.book = ""
+  changed.items.append(stroke(2))
+  var fresh = Sheet(book: "", name: "Ganz neu")
+  fresh.node = book
+  let section = Node(parent: book, kind: .section, title: "Neue Art")
+  var inside = Sheet(book: "", name: "Darin")
+  inside.node = section.id
+  let orderID = SyncScan.orderID(book)
+  var state = try await server()
+  let order = try SyncBody.decode(Data(state[orderID]!.body.utf8)).order!
+  func entry(_ id: UUID, _ kind: String, _ body: String) -> JSON {
+    ["id": id.uuidString.lowercased(), "kind": kind, "base": state[id]?.rev ?? 0, "body": body, "files": [Any]()]
+  }
+  let v = SyncBody.version + 1
+  _ = try await a.school.call("push", ["book": key.lowercased(), "born": a.m.lib.sync![key]!.born, "entries": [
+    entry(inside.id, "page", try text(SyncBody(page: inside), 1)), entry(old, "page", try text(SyncBody(page: changed), v)),
+    entry(fresh.id, "page", try text(SyncBody(page: fresh), v)), entry(section.id, "node", try text(SyncBody(node: section), v)),
+    entry(orderID, "order", try text(SyncBody(order: order + [section.id, fresh.id, inside.id]), 1)),
+  ]])
+  state = try await server()
+  let waiting = [old, fresh.id, section.id, inside.id]
+  a.edit("Normal") { $0.items = [stroke(3)] }
+  a.edit("Alt") { $0.items.append(stroke(4)) }
+  await a.run()
+  await b.run()
+  check(a.sync.status.contains("4 Einträge stammen aus einem neueren Inkadium"), a.sync.status)
+  check(a.sync.light(book)?.light == .bad && a.m.notice?.contains("aktualisieren") == true, "Hinweis")
+  check(a.page("Alt")?.items.count == 2 && a.page("Ganz neu") == nil && a.page("Darin") == nil, "Hier bleibt alles, wie es ist")
+  check(b.page("Normal")?.items.count == 1, "Der Rest wird abgeglichen")
+  // Moving or deleting here does not reach what waits either.
+  let other = b.m.newNode(.book, "Anderes", in: nil)!
+  try await b.sync.turnOn(other, "Anderes")
+  b.m.rearrange { l in l.pages[l.pages.firstIndex { $0.id == old }!].node = other }
+  await b.run()
+  b.m.rearrange { l in l.pages.removeAll { $0.id == old } }
+  for d in [a, b, a, b] { await d.run() }
+  let quiet = try await server()
+  for id in waiting { check(quiet[id]! == state[id]!, "Auf dem Server unberührt") }
+  for d in [a, b, a, b] { await d.run() }
+  let again = try await server()
+  check(again.mapValues(\.rev) == quiet.mapValues(\.rev), "Kein Hin und Her")
+  a.m.save()
+  check(Board(root: a.dir).lib.sync?[key]?.later?.count == 4, "Nach dem Neustart noch bekannt")
+  // Another app asks again, this one still cannot read it.
+  a.m.lib.sync![key]!.reader = "älter"
+  check(a.m.lib.sync![key]!.from < a.m.lib.sync![key]!.cursor, "Setzt davor an")
+  await a.run()
+  check(a.m.lib.sync![key]!.reader == BookSync.app && a.m.lib.sync![key]!.later?.count == 4, "Erneut versucht")
+  // And one that can: the same entries, now readable, with what was changed here in the meantime.
+  var lib = a.m.lib
+  lib.sync![key]!.reader = "älter"
+  let since = lib.sync![key]!.from
+  let rows = again.filter { $0.value.rev > since }.map { id, e in
+    SyncRow(id: id, rev: e.rev, body: Data(e.body.replacingOccurrences(of: "\"v\":\(v)", with: "\"v\":1").utf8))
+  }
+  check(waiting.allSatisfy { id in rows.contains { $0.id == id } }, "Alles dabei")
+  let plan = try SyncScan().plan(lib, [SyncPull(book: book, since: again.values.map(\.rev).max()!, rows: rows)], device: "Mac") { id in
+    try? Data(contentsOf: a.dir.appendingPathComponent("Abgleich/" + id.uuidString + ".json"))
+  }
+  lib.apply(plan)
+  check(plan.sync[key]?.later == nil && plan.sync[key]?.reader == nil && plan.held == 0 && plan.copies == 0, "Nichts wartet mehr")
+  check(lib.pages.first { $0.id == old }?.items.count == 3 && lib.pages.first { $0.id == inside.id }?.node == section.id, "Nachgeholt und vereint")
+  check(lib.pages.contains { $0.id == fresh.id } && lib.pages.contains { $0.id == plain }, "Neue Seite da")
+  for id in [book, other] { try await b.sync.turnOff(id, everywhere: true) }
+  print("✓ Neuere Einträge warten")
+}
 // What the licence refuses is not asked again and again, and nothing here gets lost.
 @MainActor func farewell(_ password: String) async throws {
   let admin = School(), own = Device("Abschied")
@@ -531,6 +699,8 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     check(!b.sync.isOn(bio) && b.page("Zellkern") != nil && b.m.error == nil, "Überall beendet, Inhalt bleibt")
     print("✓ Schalter")
 
+    try await layered(password)
+    try await newer(password)
     try await everything(password)
     try await oneByOne(password)
     try await licence(a.school, password)
@@ -560,6 +730,20 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     let merged = try SyncBody.decode(both).page!
     check(!none && merged.items.count == 2 && merged.items[0] == cut.items[0], "Zuschnitt und Strich zusammengeführt")
     check(try SyncScan.merge(try body(photo), try body(cut), try body(other), kind: "page").1, "Zwei Zuschnitte sind ein Konflikt")
+    // The same results as `joined` in store.js and Json.kt.
+    func layers(_ b: String?, _ m: String, _ t: String) throws -> String {
+      func page(_ l: String) -> Data { Data(#"{"v":4,"page":{"items":[],"layers":\#(l)}}"#.utf8) }
+      let (d, clash) = try SyncScan.merge(b.map(page), page(m), page(t), kind: "page")
+      check(!clash, "Ebenen machen keine Kopie")
+      let p = (try JSONSerialization.jsonObject(with: d) as! JSON)["page"] as! JSON
+      return String(decoding: try JSONSerialization.data(withJSONObject: p["layers"]!, options: .sortedKeys), as: UTF8.self)
+    }
+    let two = #"[{"name":"A"},{"name":"B"}]"#
+    check(try layers(two, #"[{"name":"A","opacity":1},{"name":"B"}]"#, #"[{"name":"B"},{"maske":[1],"name":"A"}]"#) == #"[{"name":"B"},{"maske":[1],"name":"A","opacity":1}]"#, "Ordnung dort, Werte von beiden")
+    check(try layers(two, #"[{"name":"B"},{"name":"A","neu":1}]"#, #"[{"name":"A"},{"name":"B","neu":2}]"#) == #"[{"name":"B","neu":2},{"name":"A","neu":1}]"#, "Ordnung hier")
+    check(try layers(two, #"[{"name":"B"}]"#, #"[{"name":"A"},{"name":"B"},{"name":"C"}]"#) == #"[{"name":"B"},{"name":"C"}]"#, "Hier gelöscht, dort ergänzt")
+    check(try layers(two, #"[{"name":"B"}]"#, #"[{"name":"A","neu":1},{"name":"B"}]"#) == #"[{"name":"B"},{"name":"A","neu":1}]"#, "Gelöscht, aber dort geändert: bleibt")
+    check(try layers(nil, #"[{"name":"A","neu":1}]"#, #"[{"name":"A","opacity":0.5}]"#) == #"[{"name":"A","neu":1,"opacity":0.5}]"#, "Ohne Ausgangsstand")
     print("Abgleich in Ordnung")
   }
 }

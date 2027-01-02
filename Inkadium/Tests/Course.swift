@@ -385,6 +385,52 @@ extension CourseTest {
     check(!mac.lib.pages.contains { $0.name.contains("eigener Stand") }, "Keine Kopie ohne Widerspruch")
     check(try await open(o, other).items.count == 4, "Privates bleibt weiterhin privat")
 
+    // Layers and brush dynamics for everybody, the layer with the solution and what nobody here understands for nobody else.
+    _ = try await open(a, mac)
+    mac.edit {
+      $0.items[0].layer = "Skizze"
+      $0.items[0].extra = ["geheim": .text("x")]
+      $0.items[0].ink.scatter = 0.3
+      var mark = stroke("0000FF", 5)
+      mark.extra = ["geheim": .bool(true)]
+      $0.items[0].marks = [1: [mark]]
+      let i = $0.items.firstIndex { $0.hidden }!
+      $0.items[i].layer = "Lösung"
+      $0.layers = ["Notizen", "Lösung", "Skizze"].map { LayerStyle(name: $0) }
+      $0.layers![1].blend = "Abdunkeln"
+      $0.layers![2].opacity = 0.5
+      $0.off = ["Lösung"]
+      $0.extra = ["geheim": .int(1)]
+    }
+    try await sync(a, mac)
+    let styled = mac.page
+    now = try await open(o, other)
+    check(now.layers == [LayerStyle(name: "Notizen"), LayerStyle(name: "Skizze", opacity: 0.5)] && now.off == [], "Ebenen ohne die private: \(now.layers ?? [])")
+    check(now.items.last?.ink.scatter == 0.3 && now.items.last?.layer == "Skizze", "Pinseldynamik")
+    check(!String(decoding: try SyncBody(page: now).encoded(), as: UTF8.self).contains("geheim"), "Unbekanntes bleibt beim eigenen Konto")
+    now = try await open(b, pad)
+    check(now.items == styled.items && now.layers == styled.layers && now.off == styled.off && now.extra == styled.extra, "Gleiches Konto: alle Ebenen")
+    other.edit { $0.layers![1].opacity = 0.25 }
+    try await sync(o, other)
+    now = try await open(b, pad)
+    check(now.layers?.map(\.name) == ["Notizen", "Lösung", "Skizze"] && now.layers?[1].blend == "Abdunkeln" && now.layers?[2].opacity == 0.25, "Nur die Deckkraft geändert, private Ebene wieder dazwischen")
+    check(now.items == styled.items && now.off == ["Lösung"] && now.extra == styled.extra, "Privates an seinem Platz")
+    _ = try await open(a, mac)
+    let rev = mac.page.course?.rev
+    for _ in 0..<2 {
+      try await sync(a, mac)
+      try await sync(b, pad)
+    }
+    check(mac.page.course?.rev == rev && pad.page.course?.rev == rev && mac.page.layers == pad.page.layers, "Ruhe danach")
+    mac.edit {
+      $0.layers = nil
+      $0.off = nil
+    }
+    try await sync(a, mac)
+    _ = try await open(b, pad)
+    check(pad.page.layers == nil && pad.page.items == mac.page.items, "Ebenenstile wieder entfernt")
+    print("Ebenen auf Kursseiten OK")
+
     // Both at once: the later one keeps its state as a copy.
     mac.edit { $0.items.append(stroke("111111", 600)) }
     pad.edit { $0.items.append(stroke("222222", 610)) }

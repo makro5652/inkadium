@@ -110,7 +110,11 @@ struct SyncDot: View {
     if board.damaged { return (.bad, "Abgleich pausiert · Speichern gesperrt") }
     if progress != nil || fetching != nil { return (.busy, status) }
     if failed || pictureFailed != nil { return (.bad, status) }
+    if let n = board.lib.sync?[key(id)]?.later?.count { return (.bad, Self.waiting(n)) }
     return pending ? (.busy, "Wird gleich abgeglichen") : (.good, status)
+  }
+  private static func waiting(_ n: Int) -> String {
+    (n == 1 ? "Ein Eintrag stammt" : "\(n) Einträge stammen") + " aus einem neueren Inkadium. Bitte Inkadium auf diesem Gerät aktualisieren"
   }
   private func look() {
     let now = board?.generation != done
@@ -239,11 +243,12 @@ struct SyncDot: View {
       // Whatever was written in the meantime starts the next round.
       done = max(start, applied)
       failed = !refused.isEmpty
+      let later = active.values.reduce(0) { $0 + ($1.later?.count ?? 0) }
       status =
         active.isEmpty
         ? ""
         : refused.isEmpty
-          ? "Abgeglichen · " + Date.now.formatted(date: .omitted, time: .shortened)
+          ? "Abgeglichen · " + Date.now.formatted(date: .omitted, time: .shortened) + (later == 0 ? "" : " · " + Self.waiting(later))
           : "Seiten mit neuen Medien nicht gesendet · " + refusal
     } catch is CancellationError {
       status = "Wartet auf eine Schreibpause"
@@ -360,7 +365,7 @@ struct SyncDot: View {
   }
   private func fetch(_ books: Set<String>, _ title: String) async throws {
     guard let board, let school else { return }
-    var since = active.filter { books.contains($0.key) }.mapValues { ($0.cursor, $0.born) }
+    var since = active.filter { books.contains($0.key) }.mapValues { ($0.from, $0.born) }
     guard !since.isEmpty else { return }
     var pulls = [String: SyncPull]()
     var wanted = [String: (hash: String, page: Bool)]()
@@ -417,6 +422,7 @@ struct SyncDot: View {
   private func apply(_ plan: SyncPlan, _ board: Board) {
     var l = board.lib
     l.sync = plan.sync
+    defer { if plan.held > 0 && plan.copies == 0 { board.notice = Self.waiting(plan.held) } }
     if plan.sets.isEmpty && plan.drops.isEmpty {
       if l != board.lib {
         board.lib = l
@@ -479,9 +485,14 @@ struct SyncDot: View {
     let list = try await Task.detached(priority: .utility) { () throws -> [Outgoing] in
       let o = Outline(lib)
       var list = [Outgoing]()
+      // What waits for a newer app must not be overwritten, not from another notebook either.
+      let held = Set(states.values.flatMap { ($0.later ?? [:]).keys })
       for (book, state) in states {
-        let local = scan.bodies(lib, o, UUID(uuidString: book)!)
-        for (id, body) in local {
+        let root = UUID(uuidString: book)!
+        let local = scan.bodies(lib, o, root)
+        // An order without the missing pages would go back and forth between the devices.
+        let gap = state.later?.keys.contains { UUID(uuidString: $0).flatMap { local[$0] } == nil } == true
+        for (id, body) in local where !held.contains(id.uuidString) && !(gap && id == SyncScan.orderID(root)) {
           let mark = state.marks[id.uuidString]
           let hash = try scan.hash(id, body)
           if hash == mark?.hash { continue }
@@ -490,7 +501,7 @@ struct SyncDot: View {
               book: book, id: id, kind: body.kind, base: mark?.rev ?? 0, body: try body.encoded(), hash: hash,
               media: body.page?.media ?? []))
         }
-        for (id, mark) in state.marks where mark.hash != nil {
+        for (id, mark) in state.marks where mark.hash != nil && !held.contains(id) {
           guard let uuid = UUID(uuidString: id), local[uuid] == nil else { continue }
           list.append(Outgoing(book: book, id: uuid, kind: "page", base: mark.rev, body: nil, hash: nil, media: []))
         }
@@ -684,7 +695,7 @@ struct SyncDot: View {
           try await school.call("webViews", ["book": id]).rows("views").map { ($0.text("id").uppercased(), $0.text("source")) },
           uniquingKeysWith: { a, _ in a })
         // The number in front changes when pages have to be rendered again by a newer app.
-        let list = o.treePages(UUID(uuidString: book)!).map { board.lib.pages[$0] }.compactMap { s in
+        let list = o.treePages(UUID(uuidString: book)!).map { board.lib.pages[$0] }.filter { state.later?[$0.id.uuidString] == nil }.compactMap { s in
           state.marks[s.id.uuidString].flatMap { m in m.hash.map { (sheet: s, source: "2-" + $0, rev: m.rev) } }
         }.filter { there[$0.sheet.id.uuidString] != $0.source }
         for (n, e) in list.enumerated() {

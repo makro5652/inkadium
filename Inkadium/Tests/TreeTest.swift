@@ -362,6 +362,17 @@ import PDFKit
       precondition(b.move(child, to: part, under: first))
       precondition(b.outline.above(grandchild) == [child, first] && b.lib.pages.first { $0.id == grandchild }!.node == part)
       precondition(b.move(child, to: other))
+      // Layer styles and fields of a newer app come along when copying, deleting and undoing.
+      var rich = Sheet(name: "Ebenen", node: other)
+      rich.layers = [LayerStyle(name: "Notizen", opacity: 0.5)]
+      rich.extra = ["neu": .int(1)]
+      b.add(rich)
+      let twin = Library.copies([], [b.page]).pages[0]
+      precondition(b.page.id == rich.id && twin.id != rich.id && twin.layers == rich.layers && twin.extra == rich.extra)
+      b.removePage()
+      precondition(b.lib.trash!.contains { $0.id == rich.id && $0.layers == rich.layers && $0.extra == rich.extra })
+      b.undo()
+      precondition(b.lib.pages.contains { $0.id == rich.id && $0.layers == rich.layers && $0.extra == rich.extra })
       // Titles for pages nobody named.
       precondition(["Ohne Titel", "Neue Seite", Heading.text(.now)].allSatisfy { Sheet(name: $0).untitled })
       precondition(!["Samstag", "Mitose", "Ohne Titel 2"].contains { Sheet(name: $0).untitled })

@@ -27,14 +27,26 @@ struct SourceParts {
       var t = $0
       t.recordingID = nil
       t.second = nil
+      t.extra = nil
+      t.marks = Self.plain(t.marks)
       return t
     }
     let secret = items.filter(Self.personal)
+    // Nobody knows what a newer app keeps in there. The own part has it.
+    shared.extra = nil
+    // The name of a layer can give away what only private objects lie on.
+    let hidden = Self.layers(secret).subtracting(Self.layers(shared.items))
+    shared.layers?.removeAll { hidden.contains($0.name) }
+    shared.off?.removeAll(where: hidden.contains)
     if secret.contains(where: { $0.kind == .pdf }) { shared.pdfText = nil }
     closed = !Set(secret.map(\.asset)).subtracting([""]).isDisjoint(with: shared.media)
     own = shared == full ? nil : full
   }
   static func personal(_ t: Item) -> Bool { t.hidden || t.kind == .audio }
+  private static func plain(_ marks: [Int: [Item]]?) -> [Int: [Item]]? {
+    marks?.mapValues { $0.map { var t = $0; t.extra = nil; return t } }
+  }
+  private static func layers(_ items: [Item]) -> Set<String> { Set(items.map { $0.layer ?? "Notizen" }) }
 
   // Somebody else went on with the page: their state, plus what only this account has.
   static func combine(_ shared: Sheet, _ own: Sheet) -> Sheet {
@@ -42,13 +54,28 @@ struct SourceParts {
     s.star = own.star
     if own.items.contains(where: { personal($0) && $0.kind == .pdf }) { s.pdfText = own.pdfText }
     s.tags = own.tags
+    s.extra = own.extra ?? s.extra
     let mine = Dictionary(own.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     for i in s.items.indices {
-      guard let old = mine[s.items[i].id], let recording = old.recordingID else { continue }
+      guard let old = mine[s.items[i].id] else { continue }
+      s.items[i].extra = old.extra ?? s.items[i].extra
+      if s.items[i].marks == plain(old.marks) { s.items[i].marks = old.marks }
+      guard let recording = old.recordingID else { continue }
       s.items[i].recordingID = recording
       s.items[i].second = old.second
     }
     s.items.removeAll { mine[$0.id].map(personal) == true }
+    // Layers of private objects only, back above the one they lay on.
+    let secret = layers(own.items.filter(personal))
+    if s.layers != nil {
+      for (i, l) in (own.layers ?? []).enumerated() where secret.contains(l.name) && s.style(l.name) == nil {
+        let under = own.layers![..<i].last { s.style($0.name) != nil }
+        let at = s.layers!.firstIndex { $0.name == under?.name }.map { $0 + 1 } ?? 0
+        s.layers!.insert(l, at: at)
+      }
+    }
+    let off = (own.off ?? []).filter { secret.contains($0) && s.off?.contains($0) != true }
+    if !off.isEmpty { s.off = (s.off ?? []) + off }
     // Back to the place above the object that was below it.
     var below: UUID?
     for t in own.items {
@@ -221,6 +248,7 @@ extension School {
     c.loaded = c.version
     c.aside = []
     s.course = c
+    s.arrangeLayers()
     let signature = try board.courseSignature(s)
     s.course?.signature = signature
     board.lib.pages[i] = s

@@ -11,8 +11,14 @@ struct BookSync: Codable, Equatable {
   var account: String, born: Int
   var cursor = 0
   var marks = [String: SyncMark]()
+  // Entries this app cannot read, with their revision. They stay untouched on the server and here.
+  var later: [String: Int]?
+  var reader: String?  // The app that could not read them. Another one tries again.
+  static let app = "\(SyncBody.version)-" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+  var from: Int { reader == Self.app ? cursor : min(cursor, (later?.values.min() ?? .max) - 1) }
 }
-// One entry on the server. Raise the version when a new field must not get lost in older apps.
+// One entry on the server. Unknown fields next to the page are not kept: the library has no place for them.
+// Raise the version when a new field must not get lost in older apps.
 struct SyncBody: Codable {
   static let version = 4
   var v = 1  // 2: a subpage. 3: several sheets. 4: layer styles or brush dynamics. Everything else stays readable for older apps.
@@ -53,6 +59,7 @@ struct SyncPlan {
   var sync: [String: BookSync]
   var bases = [(id: UUID, data: Data)]()
   var copies = 0
+  var held = 0  // Entries that wait for a newer app since this round.
 }
 
 // Finds out what a notebook consists of. Remembers pages, hashing full ones takes a moment.
@@ -101,18 +108,25 @@ final class SyncScan {
     for pull in pulls {
       guard var state = plan.sync[pull.book.uuidString] else { continue }
       let local = bodies(lib, o, pull.book)
-      for row in pull.rows {
+      let (found, held) = Self.read(pull, state, o)
+      for row in pull.rows where held.contains(row.id) {
+        if state.later?[row.id.uuidString] != row.rev { plan.held += 1 }
+        state.later = (state.later ?? [:]).merging([row.id.uuidString: row.rev]) { $1 }
+        state.reader = BookSync.app
+      }
+      for row in pull.rows where !held.contains(row.id) {
         let key = row.id.uuidString
         let mark = state.marks[key]
         guard row.rev > (mark?.rev ?? 0) else { continue }
+        // Readable now. Whatever waited for it has to be fetched once more.
+        if state.later?.removeValue(forKey: key) != nil { state.reader = nil }
         let mine = try local[row.id].map { try hash(row.id, $0) }
-        guard let data = row.body else {
+        guard let body = found[row.id] else {
           state.marks[key] = SyncMark(rev: row.rev, hash: nil)
           // Changed here after it was deleted elsewhere: stays and is sent again.
           if mine != nil && mine == mark?.hash { plan.drops[pull.book, default: []].insert(row.id) }
           continue
         }
-        let body = try SyncBody.decode(data)
         let clean = try body.encoded()
         let theirs = SyncBody.hash(clean)
         state.marks[key] = SyncMark(rev: row.rev, hash: theirs)
@@ -132,10 +146,27 @@ final class SyncScan {
           plan.copies += 1
         }
       }
+      if state.later?.isEmpty == true { state.later = nil }
+      if state.later == nil { state.reader = nil }
       state.cursor = max(state.cursor, pull.since)
       plan.sync[pull.book.uuidString] = state
     }
     return plan
+  }
+
+  // What can be read, and what has to wait: newer entries and everything inside a container that waits.
+  private static func read(_ pull: SyncPull, _ state: BookSync, _ o: Outline) -> ([UUID: SyncBody], Set<UUID>) {
+    var found = [UUID: SyncBody]()
+    var held = Set((state.later ?? [:]).keys.compactMap { UUID(uuidString: $0) })
+    for row in pull.rows where row.rev > (state.marks[row.id.uuidString]?.rev ?? 0) {
+      found[row.id] = row.body.flatMap { try? SyncBody.decode($0) }
+      if row.body != nil && found[row.id] == nil { held.insert(row.id) } else { held.remove(row.id) }
+    }
+    while let id = found.first(where: { id, body in
+      guard !held.contains(id), let home = body.node?.parent ?? body.page?.node else { return false }
+      return held.contains(home) && o.nodes[home] == nil
+    })?.key { held.insert(id) }
+    return (found, held)
   }
 
   // Combines two versions that share an origin. Objects of a page are compared one by one.
@@ -151,6 +182,18 @@ final class SyncScan {
       }
       return r
     }
+    // Layers that were changed in both places, by name. Whoever moved them decides on the order.
+    // The browser and Android do the same. One property changed twice: the server counts.
+    func joined(_ b: [[String: NSObject]], _ m: [[String: NSObject]], _ t: [[String: NSObject]]) -> [[String: NSObject]] {
+      func names(_ l: [[String: NSObject]]) -> [NSObject?] { l.map { $0["name"] } }
+      func find(_ l: [[String: NSObject]], _ name: NSObject?) -> [String: NSObject]? { l.first { $0["name"] == name } }
+      let (first, rest) = names(b) == names(t) ? (m, t) : (t, m)
+      return (first + rest.filter { find(first, $0["name"]) == nil }).compactMap { x in
+        let (old, own, other) = (find(b, x["name"]), find(m, x["name"]), find(t, x["name"]))
+        if let own, let other { return fields(old, own, other) }
+        return old == x ? nil : x  // Deleted in one place, unless the other one changed it.
+      }
+    }
     let b = try base.map(read)
     let m = try read(mine)
     let t = try read(theirs)
@@ -160,6 +203,11 @@ final class SyncScan {
       let bi = b?[kind] as? [String: NSObject]
       var inner = fields(bi, mi, ti)
       if kind == "page" {
+        if let ml = mi["layers"] as? [[String: NSObject]], let tl = ti["layers"] as? [[String: NSObject]],
+          mi["layers"] != bi?["layers"], ti["layers"] != bi?["layers"]
+        {
+          inner["layers"] = joined(bi?["layers"] as? [[String: NSObject]] ?? [], ml, tl) as NSArray
+        }
         func list(_ d: [String: NSObject]?) -> [[String: NSObject]] { d?["items"] as? [[String: NSObject]] ?? [] }
         func table(_ d: [String: NSObject]?) -> [NSObject: [String: NSObject]] {
           Dictionary(list(d).compactMap { i in i["id"].map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
