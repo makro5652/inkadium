@@ -259,9 +259,44 @@ final class SyncScan {
       }
       result[kind] = inner as NSDictionary
     }
-    let merged = try JSONSerialization.data(withJSONObject: result)
+    // What one of the two versions hides is never shown by combining them, whatever was renamed or moved.
+    func conceal(_ d: [String: NSObject]) -> [String: NSObject] {
+      guard kind == "page", var page = d["page"] as? [String: NSObject], var items = page["items"] as? [[String: NSObject]] else { return d }
+      func flag(_ i: [String: NSObject]) -> Bool { i["hidden"] as? Bool == true }
+      func tape(_ i: [String: NSObject]) -> Bool { i["role"] as? String == "klebeband" && i["kind"] as? String == "Rechteck" }
+      func layer(_ i: [String: NSObject]) -> String { i["layer"] as? String ?? "Notizen" }
+      func hidden(_ v: [String: NSObject]?) -> (ids: Set<NSObject>, all: Set<NSObject>) {
+        let p = v?["page"] as? [String: NSObject], off = Set(p?["off"] as? [String] ?? [])
+        let list = p?["items"] as? [[String: NSObject]] ?? []
+        return (Set(list.filter { flag($0) || !tape($0) && off.contains(layer($0)) }.compactMap { $0["id"] }), Set(list.compactMap { $0["id"] }))
+      }
+      let (hb, hm, ht) = (hidden(b), hidden(m), hidden(t))
+      // Shown again in one place counts, as long as the other did not hide it anew.
+      let need = hm.ids.intersection(ht.ids).union(hm.ids.union(ht.ids).subtracting(hb.ids))
+      var off = page["off"] as? [String] ?? []
+      let shown = items.indices.filter { i in
+        items[i]["id"].map(need.contains) == true && !flag(items[i]) && (tape(items[i]) || !off.contains(layer(items[i])))
+      }
+      if shown.isEmpty { return d }
+      // A layer goes off as a whole if all on it was hidden. Else only the objects that were.
+      let whole = Set(shown.map { layer(items[$0]) }).filter { name in
+        items.allSatisfy { tape($0) || layer($0) != name || $0["id"].map(need.contains) == true }
+      }
+      for i in shown {
+        if tape(items[i]) || !whole.contains(layer(items[i])) { items[i]["hidden"] = true as NSNumber } else if !off.contains(layer(items[i])) { off.append(layer(items[i])) }
+      }
+      page["items"] = items as NSArray
+      if !off.isEmpty { page["off"] = off as NSArray }
+      var d = d
+      d["page"] = page as NSDictionary
+      return d
+    }
+    let merged = try JSONSerialization.data(withJSONObject: conceal(result))
     // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
-    if repapered, let page = try? SyncBody.decode(merged).page, !page.onSheets { return (theirs, true) }
+    if repapered, let page = try? SyncBody.decode(merged).page, !page.onSheets {
+      let kept = conceal(t)
+      return (kept == t ? theirs : try JSONSerialization.data(withJSONObject: kept), true)
+    }
     return (merged, clash)
   }
 }

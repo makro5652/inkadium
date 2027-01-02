@@ -103,6 +103,31 @@ class CoreTest {
         assertEquals("A4 Quer", fine.body.getJSONObject("page").getString("paper"))
         assertEquals(1, fine.body.getJSONObject("page").getJSONArray("items").length())
     }
+    // The same cases in Sync.swift and handbook.test.mjs.
+    @Test fun syncNeverShowsWhatWasHidden() {
+        fun t(id: String, layer: String, extra: String = "") = """{"id":"$id","layer":"$layer","kind":"Rechteck","box":[[10,750],[50,20]],"points":[]$extra}"""
+        fun page(layer: String, off: String, vararg items: String = arrayOf(t("1", layer), t("2", layer)), paper: String = "A4 Hoch") =
+            JSONObject("""{"v":4,"page":{"id":"s","paper":"$paper","items":[${items.joinToString(",")}],"off":[$off],"layers":[{"name":"$layer"}]}}""")
+        fun seen(from: JSONObject?, mine: JSONObject, theirs: JSONObject): List<String> {
+            val p = combine(from, mine, theirs, "page").body.getJSONObject("page")
+            val off = p.optJSONArray("off")?.strings().orEmpty()
+            return p.getJSONArray("items").objects().filter { !it.optBoolean("hidden") && it.optString("layer") !in off }.map { it.getString("id") }
+        }
+        val base = page("X", ""); val hid = page("X", "\"X\""); val renamed = page("Y", "")
+        // Hidden here and renamed there, in both orders, with and without a common origin.
+        for ((mine, theirs) in listOf(hid to renamed, renamed to hid)) for (from in listOf(base, null)) assertEquals(emptyList<String>(), seen(from, mine, theirs))
+        // Moved to a layer with other things: only what was hidden stays hidden.
+        fun more(layer: String, off: String) = page("X", off, t("1", layer), t("3", "Z"))
+        val a = more("X", "\"X\""); val b = more("Z", "")
+        for ((mine, theirs) in listOf(a to b, b to a)) assertEquals(listOf("3"), seen(more("X", ""), mine, theirs))
+        // One object hidden here, changed there. And the server version that stays because of the paper.
+        val one = page("X", "", t("1", "X"))
+        val hidden = page("X", "", t("1", "X", ""","hidden":true""")); val changed = page("X", "", t("1", "X", ""","value":"neu""""))
+        for ((mine, theirs) in listOf(hidden to changed, changed to hidden)) assertEquals(emptyList<String>(), seen(one, mine, theirs))
+        assertEquals(emptyList<String>(), seen(one, page("X", "\"X\"", paper = "A4 Quer", items = emptyArray()), one))
+        // Shown again in one place and untouched in the other: that still counts.
+        assertEquals(listOf("1", "2"), seen(hid, page("X", ""), hid))
+    }
     private fun layers(vararg l: String) = JSONArray("[" + l.joinToString { if (it.startsWith("{")) it else """{"name":"$it"}""" } + "]")
     private fun rect(x: Double, w: Double, color: String, layer: String?) = Item.make("Rechteck", Box(x, 0.0, w, 100.0), Ink.base().put("width", 1).put("color", color)) { put("fill", color); layer?.let { put("layer", it) } }
     private fun sheet(items: List<Item>, l: JSONArray?) = Page(JSONObject().put("v", 1).put("page", JSONObject().put("id", newID()).put("paper", "A4 Hoch").put("grid", "Blanko").apply { l?.let { put("layers", it) } })).with(items)

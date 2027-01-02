@@ -582,6 +582,24 @@ function onSheets(page) {
     return x >= -0.5 && y >= -0.5 && x + w <= size[0] + 0.5 && y + h <= size[1] + 0.5;
   });
 }
+// What one of the two versions hides is never shown by combining them, whatever was renamed or moved.
+function conceal(body, b, m, t) {
+  const tape = (x) => x.role === "klebeband" && x.kind === "Rechteck", layer = (x) => x.layer ?? "Notizen";
+  const hidden = (p) => new Set((p?.items ?? []).filter((x) => x.hidden || (!tape(x) && p.off?.includes(layer(x)))).map((x) => x.id));
+  const [hb, hm, ht] = [hidden(b), hidden(m), hidden(t)];
+  // Shown again in one place counts, as long as the other did not hide it anew.
+  const need = new Set([...hm, ...ht].filter((id) => (hm.has(id) && ht.has(id)) || !hb.has(id)));
+  const page = body.page, off = new Set(page.off);
+  const shown = (page.items ?? []).filter((x) => need.has(x.id) && !x.hidden && (tape(x) || !off.has(layer(x))));
+  if (!shown.length) return body;
+  // A layer goes off as a whole if all on it was hidden. Else only the objects that were.
+  const whole = new Set(shown.map(layer).filter((n) => page.items.every((x) => tape(x) || layer(x) !== n || need.has(x.id))));
+  const alone = new Set(shown.filter((x) => tape(x) || !whole.has(layer(x))));
+  for (const x of shown) if (!alone.has(x)) off.add(layer(x));
+  const next = { ...page, items: page.items.map((x) => (alone.has(x) ? { ...x, hidden: true } : x)) };
+  if (off.size) next.off = [...off];
+  return { ...body, page: next };
+}
 // Two versions of one entry with a common origin, like SyncScan.merge of the app.
 export function combine(base, mine, theirs, kind) {
   if (kind === "order") {
@@ -620,9 +638,10 @@ export function combine(base, mine, theirs, kind) {
     }
     for (const x of m.items) if (!tt.has(x.id) && !(bt.has(x.id) && same(bt.get(x.id), x))) inner.items.push(x);
   }
-  const merged = versioned({ ...body, [kind]: inner });
+  let merged = versioned({ ...body, [kind]: inner });
+  if (kind === "page") merged = conceal(merged, b, m, t);
   // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
-  if (kind === "page" && (m.paper !== t.paper || m.sheets !== t.sheets) && !onSheets(merged.page)) return { body: theirs, clash: true };
+  if (kind === "page" && (m.paper !== t.paper || m.sheets !== t.sheets) && !onSheets(merged.page)) return { body: conceal(theirs, b, m, t), clash: true };
   return { body: merged, clash };
 }
 

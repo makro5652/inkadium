@@ -210,6 +210,26 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     check(copies.count == 1 && copies[0].items == mine.items && copies[0].layers == mine.layers && copies[0].extra == mine.extra, "Kopie vollständig")
   }
   check(a.page("Bild")?.items[0].ink.color == "FF0000" && a.page("Bild")?.layers?[1].blend == "Abdunkeln", "Seite vereint")
+  // Hidden on one device and renamed on the other, whoever sends first: never visible, one copy.
+  for (name, hider, renamer) in [("Erst", a, b), ("Dann", b, a)] {
+    _ = a.add(name, in: book)
+    a.edit(name) {
+      $0.items = [on("Unten", 1), on("Unten", 2)]
+      $0.layers = [LayerStyle(name: "Unten")]
+    }
+    for d in [a, b, a] { await d.run() }
+    hider.edit(name) { $0.off = ["Unten"] }
+    renamer.edit(name) {
+      $0.layers![0].name = "Neu"
+      for i in $0.items.indices { $0.items[i].layer = "Neu" }
+    }
+    for d in [a, b, a, b, a, b] { await d.run() }
+    for d in [a, b] {
+      let p = d.page(name)!
+      check(p.items.count == 2 && p.items.allSatisfy { $0.hidden || (p.off ?? []).contains($0.layer ?? "Notizen") }, "\(name): bleibt ausgeblendet")
+      check(d.m.lib.pages.filter { $0.name.hasPrefix(name + " · Stand vom") }.count == 1, "\(name): genau eine Kopie")
+    }
+  }
   try await a.sync.turnOff(book, everywhere: true)
   print("✓ Ebenen auf zwei Geräten")
 }
@@ -750,6 +770,41 @@ func stroke(_ y: CGFloat, _ color: String = "112233") -> Item {
     let (turned, copyNeeded) = try SyncScan.merge(empty, try paged(.landscape, nil), try paged(.portrait, 100), kind: "page")
     let turnedPage = try SyncBody.decode(turned).page!
     check(!copyNeeded && turnedPage.paper == .landscape && turnedPage.items.count == 1, "Passt alles: wie bisher")
+    do {
+    // What was hidden is never shown by a merge. The same cases in handbook.test.mjs and CoreTest.kt.
+    func hidden(_ layer: String, _ off: [String]?, _ items: [(String, Bool)]? = nil, _ paper: Paper = .portrait) throws -> Data {
+      var s = base
+      s.paper = paper
+      s.layers = [LayerStyle(name: layer)]
+      s.off = off
+      let list = items ?? [(layer, false), (layer, false)]
+      s.items = list.enumerated().map { n, x in
+        var t = Item(kind: .rect, box: CGRect(x: 10, y: 750, width: 50, height: 20))
+        t.id = [base.items[0].id, UUID(uuidString: "00000000-0000-0000-0000-000000000002")!][n]
+        (t.layer, t.hidden) = x
+        return t
+      }
+      return try body(s)
+    }
+    func visible(_ from: Data?, _ mine: Data, _ theirs: Data) throws -> [String] {
+      let p = try SyncBody.decode(try SyncScan.merge(from, mine, theirs, kind: "page").0).page!
+      return p.items.filter { !$0.hidden && !(p.off ?? []).contains($0.layer ?? "Notizen") }.map { $0.layer ?? "Notizen" }
+    }
+    let was = try hidden("X", nil), hid = try hidden("X", ["X"]), renamed = try hidden("Y", nil)
+    for (mine, theirs) in [(hid, renamed), (renamed, hid)] {
+      for from in [was, nil] { check(try visible(from, mine, theirs).isEmpty, "Umbenannt und ausgeblendet") }
+    }
+    let split = try hidden("X", nil, [("X", false), ("Z", false)])
+    let (a1, b1) = (try hidden("X", ["X"], [("X", false), ("Z", false)]), try hidden("X", nil, [("Z", false), ("Z", false)]))
+    for (mine, theirs) in [(a1, b1), (b1, a1)] { check(try visible(split, mine, theirs) == ["Z"], "Verschoben: nur das Verborgene bleibt weg") }
+    let one = try hidden("X", nil, [("X", false)]), private1 = try hidden("X", nil, [("X", true)])
+    var moved = try SyncBody.decode(one).page!
+    moved.items[0].value = "neu"
+    let changed = try body(moved)
+    for (mine, theirs) in [(private1, changed), (changed, private1)] { check(try visible(one, mine, theirs).isEmpty, "Privat und geändert") }
+    check(try visible(one, try hidden("X", ["X"], [], .landscape), one).isEmpty, "Serverfassung beim Papier")
+    check(try visible(hid, was, hid) == ["X", "X"], "Wieder eingeblendet gilt")
+    }
     // The same results as `joined` in store.js and Json.kt.
     func layers(_ b: String?, _ m: String, _ t: String) throws -> String {
       func page(_ l: String) -> Data { Data(#"{"v":4,"page":{"items":[],"layers":\#(l)}}"#.utf8) }

@@ -100,6 +100,27 @@ private fun torn(b: JSONObject?, m: JSONObject, t: JSONObject): Boolean {
 
 class Combined(val body: JSONObject, val clash: Boolean)
 
+/** What one of the two versions hides is never shown by combining them, whatever was renamed or moved. Changes the body. */
+private fun conceal(body: JSONObject, b: JSONObject?, m: JSONObject, t: JSONObject): JSONObject {
+    fun layer(x: JSONObject) = x.text("layer") ?: "Notizen"
+    fun hidden(p: JSONObject?): Set<String> {
+        val off = p?.optJSONArray("off")?.strings().orEmpty()
+        return p?.optJSONArray("items")?.objects().orEmpty().filter { it.optBoolean("hidden") || !it.isTape() && layer(it) in off }.map { it.optString("id") }.toSet()
+    }
+    val (hb, hm, ht) = Triple(hidden(b), hidden(m), hidden(t))
+    // Shown again in one place counts, as long as the other did not hide it anew.
+    val need = (hm + ht).filter { it in hm && it in ht || it !in hb }.toSet()
+    val page = body.getJSONObject("page")
+    val items = page.optJSONArray("items")?.objects().orEmpty()
+    val off = LinkedHashSet(page.optJSONArray("off")?.strings().orEmpty())
+    val shown = items.filter { it.optString("id") in need && !it.optBoolean("hidden") && (it.isTape() || layer(it) !in off) }
+    // A layer goes off as a whole if all on it was hidden. Else only the objects that were.
+    val whole = shown.map(::layer).filter { n -> items.all { it.isTape() || layer(it) != n || it.optString("id") in need } }.toSet()
+    for (x in shown) if (x.isTape() || layer(x) !in whole) x.put("hidden", true) else off.add(layer(x))
+    if (shown.isNotEmpty() && off.isNotEmpty()) page.put("off", array(off.toList()))
+    return body
+}
+
 /** Two versions of one entry with a common origin, by the same rules as SyncScan.merge of the Mac app. */
 fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: String): Combined {
     val body = fields(base, mine, theirs)
@@ -145,9 +166,9 @@ fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: Strin
             val off = hidden(bo?.strings().orEmpty(), mo?.strings().orEmpty(), to?.strings().orEmpty())
             if (off.isEmpty()) inner.remove("off") else inner.put("off", array(off))
         }
-        val merged = body.put("page", inner).pageVersion()
+        val merged = conceal(body.put("page", inner).pageVersion(), b, m, t)
         // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
-        if ((m.text("paper") != t.text("paper") || m.optInt("sheets", 1) != t.optInt("sheets", 1)) && !Page(merged).onSheets) return Combined(theirs, true)
+        if ((m.text("paper") != t.text("paper") || m.optInt("sheets", 1) != t.optInt("sheets", 1)) && !Page(merged).onSheets) return Combined(conceal(theirs, b, m, t), true)
         return Combined(merged, clash || torn(b, m, t))
     }
     return Combined(body.with { put(kind, inner) }, clash)

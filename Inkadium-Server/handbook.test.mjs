@@ -42,6 +42,29 @@ test("Abgleich · Nach einem Papierwechsel landet nichts außerhalb des Blatts",
   assert.deepEqual([fine.clash, fine.body.page.paper, fine.body.page.items.length], [false, "A4 Quer", 1]);
 });
 
+// The same cases in Sync.swift and CoreTest.kt.
+test("Abgleich · Ausgeblendetes wird durch den Abgleich nie sichtbar", () => {
+  const page = (layer, off, items = [{ id: "1", layer }, { id: "2", layer }]) => ({ v: 4, page: { id: "s", paper: "A4 Hoch", items, off, layers: [{ name: layer }] } });
+  const seen = (p) => p.items.filter((t) => !t.hidden && !(p.off ?? []).includes(t.layer)).map((t) => t.id);
+  const base = page("X", []), hid = page("X", ["X"]), renamed = page("Y", []);
+  // Hidden here and renamed there, in both orders, with and without a common origin.
+  for (const pair of [[hid, renamed], [renamed, hid]])
+    for (const from of [base, undefined]) assert.deepEqual(seen(combine(from, ...pair, "page").body.page), []);
+  // Moved to a layer with other things: only what was hidden stays hidden.
+  const more = (layer, off) => page("X", off, [{ id: "1", layer }, { id: "3", layer: "Z" }]);
+  for (const pair of [[more("X", ["X"]), more("Z", [])], [more("Z", []), more("X", ["X"])]])
+    assert.deepEqual(seen(combine(more("X", []), ...pair, "page").body.page), ["3"]);
+  // One object hidden here, changed there. And the server version that stays because of the paper.
+  const one = (paper, extra) => page("X", [], [{ id: "1", layer: "X", kind: "Rechteck", box: [[10, 750], [50, 20]], points: [], ...extra }]);
+  const turned = { ...one("A4 Quer"), page: { ...one().page, paper: "A4 Quer", items: [] } };
+  for (const pair of [[one("", { hidden: true }), one("", { value: "neu" })], [one("", { value: "neu" }), one("", { hidden: true })]])
+    assert.deepEqual(seen(combine(one(), ...pair, "page").body.page), []);
+  const onlyHidden = { ...turned, page: { ...turned.page, off: ["X"] } };
+  assert.deepEqual(seen(combine(one(), onlyHidden, one(), "page").body.page), []);
+  // Shown again in one place and untouched in the other: that still counts.
+  assert.deepEqual(seen(combine(hid, page("X", []), hid, "page").body.page), ["1", "2"]);
+});
+
 test("Abgleich · Blattzahl hat Vorrang vor Unterseite", () => {
   const base = { v: 1, page: { items: [] } };
   const local = { v: 3, page: { items: [], sheets: 4, extra: 7 } };
