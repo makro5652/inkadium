@@ -618,6 +618,8 @@ import PDFKit
     let book = m.newNode(.book, "Chemie", in: nil)!
     for paper in [Paper.portrait, .free] {
       m.newPage(paper, in: book)
+      precondition(m.tool == .hand, "neue Seite: Hand")
+      m.tool = .pen
       let date = Heading.text(.now)
       precondition(m.page.items.map(\.role) == [Heading.title, Heading.date] && m.page.items[1].value == date)
       precondition(m.page.name == date && m.page.onlyHeading)
@@ -1324,6 +1326,7 @@ import PDFKit
     try layerTests()
     try penInputTests()
     try boardViewTests()
+      paperTests(tmp)
     try AttachmentTests.run(tmp.appendingPathComponent("Dateien"))
     print("OK", tmp.path)
   }

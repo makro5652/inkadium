@@ -785,7 +785,6 @@ extension Board {
     s.count = parts.count
     s.items = try parts.enumerated().map { n, t in try block(t, CGPoint(x: edge, y: s.rect(n).minY + edge), width) }
     add(s)
-    tool = .select
   }
   func importTable(_ index: Int = 0) {
     guard let r = answerImport() else { return }

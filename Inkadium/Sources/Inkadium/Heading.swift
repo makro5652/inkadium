@@ -70,7 +70,7 @@ extension Board {
   func headed(_ sheet: Sheet, _ now: Date = .now) -> Sheet {
     guard headings else { return sheet }
     var s = sheet
-    let width = s.paper == .free ? 700 : s.paper.size.width - 2 * Heading.left
+    let width = s.paper.size.width - 2 * Heading.left
     var title = Item(kind: .text, box: CGRect(x: Heading.left, y: 30, width: width, height: 17))
     title.role = Heading.title
     title.ink.width = 12
