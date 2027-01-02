@@ -641,6 +641,13 @@ final class Board: ObservableObject {
   @Published var headings = UserDefaults.standard.object(forKey: Heading.key) as? Bool ?? true {
     didSet { UserDefaults.standard.set(headings, forKey: Heading.key) }
   }
+  @Published var newPaper = NewPages.storedPaper {
+    didSet { UserDefaults.standard.set(newPaper.rawValue, forKey: NewPages.paper) }
+  }
+  @Published var newSheets = NewPages.storedSheets {
+    didSet { UserDefaults.standard.set(newSheets, forKey: NewPages.sheets) }
+  }
+  var formerPaper = [UUID: Paper]()  // What an endless page was before, for the way back.
   var beforeTitle: (tool: Tool, ribbon: String)?  // Drawing goes on after the title.
   @Published var autoShapes = UserDefaults.standard.bool(forKey: "FormenErkennen") {
     didSet { UserDefaults.standard.set(autoShapes, forKey: "FormenErkennen") }
@@ -729,6 +736,10 @@ final class Board: ObservableObject {
       } else {
         unplaced = true
         fresh = explicit == nil
+        if fresh {
+          page.paper = newPaper
+          if newPaper != .free { page.count = newSheets }
+        }
       }
       adopt()
       purgeArchive()
@@ -852,7 +863,7 @@ final class Board: ObservableObject {
     if there != nil, let before {
       let old = Dictionary(before.pages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
       let touched = lib.pages.indices.filter { old[lib.pages[$0].id] != lib.pages[$0] }
-      if let first = touched.first, !touched.contains(current) { go(first) }
+      if let first = touched.first, !touched.contains(current) { go(first, hand: false) }
     }
     changed()
   }
@@ -866,7 +877,7 @@ final class Board: ObservableObject {
     }
     return nil
   }
-  func go(_ i: Int) {
+  func go(_ i: Int, hand: Bool = true) {
     finishInline()
     editor = nil
     equation = nil
@@ -883,6 +894,7 @@ final class Board: ObservableObject {
     rememberBook()
     collapsed.remove(page.book)
     showPosition()
+    if hand && page.id != old.id { handAfterTurn() }
   }
   func add(_ s: Sheet) {
     checkpoint()
@@ -908,10 +920,11 @@ final class Board: ObservableObject {
       if canvas != nil { editTitle() }
     #endif
   }
-  // Paper, grid and color of the current page.
+  // Grid and color of the current page. Without a paper of its own, that of the setting "Neue Seiten".
   func like(_ sheet: Sheet, _ paper: Paper? = nil) -> Sheet {
     var s = sheet
-    s.paper = paper ?? page.paper
+    s.paper = paper ?? newPaper
+    if paper == nil && s.paper != .free { s.count = newSheets }
     s.grid = page.grid
     s.tint = page.tint
     return headed(s)
@@ -948,7 +961,7 @@ final class Board: ObservableObject {
     let area = canvas?.bounds.size ?? .zero
     let known = area.width > 1
     let free = page.paper == .free
-    let width = free ? 700 : page.paper.size.width
+    let width = page.paper.size.width  // Endless paper opens like an A4 sheet.
     let space = known ? area.width : 1100
     scale = min(1.5, max(0.1, (space - 36) / width))
     var start = CGPoint.zero
@@ -993,12 +1006,16 @@ final class Board: ObservableObject {
     let p = at ?? CGPoint(x: (canvas?.bounds.midX ?? 400), y: (canvas?.bounds.midY ?? 300))
     let z = min(12, max(0.001, scale * factor))
     let moved = CGPoint(x: p.x + (offset.x - p.x) * z / scale, y: p.y + (offset.y - p.y) * z / scale)
-    // Zooming must not slip past the start of the page either.
-    let before = panLimit(scale, for: offset)
-    let after = panLimit(z, for: moved)
-    offset = CGPoint(
+    // Zooming must not slip past the edges of the page either.
+    edge.extent = page.extent
+    let before = panLimit(scale, for: offset), low = panFloor(scale)
+    let after = panLimit(z, for: moved), floor = panFloor(z)
+    var next = CGPoint(
       x: !edge.openX && offset.x <= before.x + 0.5 ? min(moved.x, after.x) : moved.x,
       y: !edge.openY && offset.y <= before.y + 0.5 ? min(moved.y, after.y) : moved.y)
+    if !edge.endX && offset.x >= low.x - 0.5 { next.x = max(next.x, floor.x) }
+    if !edge.endY && offset.y >= low.y - 0.5 { next.y = max(next.y, floor.y) }
+    offset = next
     scale = z
   }
   func changeSelected(_ f: (inout Item) -> Void) {

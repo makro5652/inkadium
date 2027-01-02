@@ -86,7 +86,6 @@ extension Board {
       let start = lib.pages.count
       lib.pages += batch
       go(start)
-      tool = .pen
       changed()
     } else if type.conforms(to: .audio)
       || ["wav", "mp3", "m4a", "aac", "aiff", "caf", "flac"].contains(u.pathExtension.lowercased())
@@ -162,7 +161,7 @@ extension Board {
     } else {
       add(s)
     }
-    tool = .pen
+    if here { tool = .pen }
   }
   func show(_ sheet: Int) {
     offset.y = max(50, (canvas?.coveredTop ?? 0) + 18) - page.rect(sheet).minY * scale
@@ -193,24 +192,14 @@ extension Board {
   }
   func setPaper(_ paper: Paper) {
     finishInline()
-    let fixed = fixedSheets
-    edit { s in
-      if paper != .free, !fixed, s.spread(paper) { return }
-      let old = s
-      s.paper = paper
-      if paper == .free {
-        s.sheets = nil
-      } else if old.paper == .free {
-        // Everything written on the endless page stays visible.
-        let low = old.extent.isNull ? 0 : old.extent.maxY - 1
-        s.count = fixed ? 1 : min(100, max(1, Int(ceil(low / paper.size.height))))
-      } else {
-        for k in s.items.indices {
-          let i = old.index(at: s.items[k].bounds.midY)
-          s.items[k].box.origin.y += CGFloat(i) * (paper.size.height - old.paper.size.height)
-        }
-      }
+    var next = page
+    guard next.change(to: paper, fixed: fixedSheets) else {
+      error = "Der Inhalt passt nicht auf \(paper.rawValue). Die Seite bleibt Endlospapier."
+      return
     }
+    let before = (page.id, page.paper)
+    edit { $0 = next }
+    if paper == .free && before.1 != .free && page.paper == .free { formerPaper[before.0] = before.1 }
     standardView()
   }
   func paste() {

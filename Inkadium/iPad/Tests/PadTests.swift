@@ -76,6 +76,27 @@ import XCTest
       XCTAssertEqual(m.page.items.count, 1)
     }
   }
+  func testPageTurnTakesTheHandButKeepsAPen() {
+    defer { for key in [NewPages.paper, NewPages.sheets] { UserDefaults.standard.removeObject(forKey: key) } }
+    m.newPaper = .portrait
+    m.newSheets = 2
+    for tool in [Tool.pen, .marker, .felt] {
+      m.tool = tool
+      m.newPage()
+      XCTAssertEqual(m.tool, tool)
+      m.go(0)
+      XCTAssertEqual(m.tool, tool)
+    }
+    XCTAssertEqual(m.page.paper, .portrait)
+    for tool in [Tool.select, .erase, .text, .rect] {
+      m.tool = tool
+      m.go(m.current == 0 ? 1 : 0)
+      XCTAssertEqual(m.tool, .hand, tool.rawValue)
+    }
+    m.tool = .select
+    m.go(m.current)
+    XCTAssertEqual(m.tool, .select)
+  }
   func testClassDisplay() throws {
     let external = UIWindow(frame: canvas.bounds)
     m.startPresenting(on: external)

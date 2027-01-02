@@ -197,7 +197,7 @@ import PDFKit
     print("Sicherungsimport und beschädigter Baum OK")
 
     do {
-      // A new page goes where the user was last and looks like the page before.
+      // A new page goes where the user was last, with grid and colour of the page before.
       let spot = Board(root: tmp.appendingPathComponent("Ort"))
       let physics = spot.newNode(.book, "Physik", in: nil)!
       let chapter = spot.newNode(.section, "Optik", in: physics)!
@@ -211,6 +211,8 @@ import PDFKit
         spot.page.paper == .landscape && spot.page.grid == .squares && spot.page.tint == "FFEECC"
       }
       let empty = spot.newNode(.folder, "Leer", in: physics)!
+      spot.newPaper = .landscape
+      defer { UserDefaults.standard.removeObject(forKey: NewPages.paper) }
       spot.place = empty  // Tapping the row.
       spot.newPage()
       precondition(spot.page.node == empty && spot.page.book == physics.uuidString)
@@ -222,14 +224,14 @@ import PDFKit
       spot.newPage(.portrait)
       precondition(spot.page.node == chapter && spot.page.paper == .portrait && spot.page.grid == .squares)
       spot.newPage()
-      precondition(spot.page.paper == .portrait, "das gewählte Format ist die neue Vorlage")
+      precondition(looks(), "das Format kommt aus der Einstellung")
       let doomed = spot.newNode(.folder, "Weg", in: physics)!
       spot.place = doomed
       precondition(spot.deleteNode(doomed))
       spot.newPage()
       precondition(spot.page.node == chapter)
       let fresh = spot.newNode(.section, "Akustik", in: physics)!
-      precondition(spot.page.node == fresh && spot.page.paper == .portrait && spot.page.grid == .squares)
+      precondition(spot.page.node == fresh && looks())
   
       // Course parts without write access send the page to the own part.
       let tag = CourseTag(account: "s|u", course: "c", staff: false, area: "library")

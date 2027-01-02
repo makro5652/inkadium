@@ -6,6 +6,7 @@ struct PageScene {
   var paper: Paper, sheets = 1, grid: Grid, tint: String?, items: [Item], playing: UUID?
   var layers: [LayerStyle]?
   var peeled = Set<UUID>()
+  var guide = false  // Marks the first A4 sheet of endless paper. Never for the class or on paper.
   var size: CGSize { Sheet(paper: paper, sheets: sheets).size }
   // Expects sheet coordinates. Draws only what touches the area.
   @discardableResult func draw(_ paint: Paint, _ c: CGContext, _ area: CGRect, _ z: CGFloat) -> Bool
@@ -15,6 +16,10 @@ struct PageScene {
     guard !visible.isNull else { return false }
     c.clip(to: r)
     paint.paper(grid, visible, z, tint)
+    if guide && paper == .free {
+      c.setStrokeColor(NSColor(hex: "9AA7B5").cgColor)
+      c.stroke(CGRect(origin: .zero, size: a4), width: 1 / z)
+    }
     let frames = items.filter { $0.kind == .frame }.map(\.id)
     paint.stack(items, layers, c, area, margin: 24) { t in
       if peeled.contains(t.id) { paint.tape(t, open: true) } else if t.kind != .frame { paint.draw(t, playing == t.id) }
@@ -312,7 +317,7 @@ final class Canvas: NSView {
       return t
     }
     return PageScene(
-      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing, layers: s.layers, peeled: m.peeled)
+      paper: s.paper, sheets: s.count, grid: s.grid, tint: s.tint, items: items, playing: m.playing, layers: s.layers, peeled: m.peeled, guide: !forClass)
   }
   // Selection, guides and the unfinished stroke, on top of the sheet.
   func paintOverlay(_ c: CGContext, forClass: Bool) {

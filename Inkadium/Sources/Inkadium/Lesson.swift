@@ -57,7 +57,6 @@ extension Board {
       past.append(before)
       future = []
       go(first)
-      tool = .pen
       changed()
     } catch {
       current = 0

@@ -692,6 +692,8 @@ extension Desk {
           set: { m.setPaper($0) })
       ) { ForEach(Paper.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
         .labelsHidden()
+      Toggle("Endlospapier", isOn: Binding(get: { m.page.paper == .free }, set: { m.setEndless($0) }))
+        .frame(minHeight: 44)
       if m.page.paper != .free {
         VStack(alignment: .leading) {
           Text(m.page.count == 1 ? "1 Blatt" : "\(m.page.count) Blätter")
@@ -725,6 +727,10 @@ extension Desk {
       Divider()
       if !m.privacy {
         Toggle("Einrasten", isOn: $m.snap)
+        VStack(alignment: .leading, spacing: 0) {
+          Text("Neue Seiten").font(.caption).foregroundStyle(.secondary)
+          HStack { NewPagePickers(m: m).labelsHidden() }.frame(minHeight: 44)
+        }
         Toggle("Überschrift mit Datum auf neuen Seiten", isOn: $m.headings)
           .fixedSize(horizontal: false, vertical: true)
         if !mac { Toggle("Seitenspalte anheften", isOn: $sidePinned) }

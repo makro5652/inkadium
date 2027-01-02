@@ -254,23 +254,26 @@ extension Board {
   }
 }
 
-// Above and to the left of its start the page holds still. A second swipe in the same direction,
-// begun there within a second, lets the view go on.
+// Above and to the left of its start the page holds still, endless paper also at the right and lower
+// end of its first A4 sheet and its content. A second swipe in the same direction, begun there
+// within a second, lets the view go on.
 struct PanEdge {
-  var openX = false, openY = false
+  var openX = false, openY = false, endX = false, endY = false
+  var extent: CGRect?  // Of the content, once per gesture.
   fileprivate var armedX = false, armedY = false, atX = false, atY = false
+  fileprivate var armedEndX = false, armedEndY = false, atEndX = false, atEndY = false
   fileprivate var pulled = CGPoint.zero, last = 0.0, armedAt = 0.0
 }
 extension Board {
   // The farthest offset without a second swipe. Content above or left of the page stays in reach.
   func panLimit(_ z: CGFloat, for p: CGPoint) -> CGPoint {
     guard let canvas, canvas.bounds.width > 1 else { return CGPoint(x: CGFloat.infinity, y: .infinity) }
-    let width = page.paper == .free ? 700 : page.paper.size.width
+    let width = page.paper.size.width
     var limit = CGPoint(
       x: max(18, (canvas.bounds.width - width * z) / 2), y: max(50, canvas.coveredTop + 18))
     // Going through all objects is only needed at the edge.
     if p.x > limit.x - 1 || p.y > limit.y - 1 {
-      let b = page.extent
+      let b = edge.extent ?? page.extent
       if !b.isNull {
         limit.x = max(limit.x, 18 - min(0, b.minX) * z)
         limit.y = max(limit.y, max(50, canvas.coveredTop + 18) - min(0, b.minY) * z)
@@ -278,29 +281,48 @@ extension Board {
     }
     return limit
   }
+  // The lowest offset without a second swipe. Only endless paper ends here, at the right and below.
+  func panFloor(_ z: CGFloat) -> CGPoint {
+    let none = CGPoint(x: -CGFloat.infinity, y: -.infinity)
+    guard page.paper == .free, let canvas, canvas.bounds.width > 1 else { return none }
+    let area = CGRect(origin: .zero, size: a4).union(edge.extent ?? page.extent)
+    let limit = panLimit(z, for: CGPoint(x: CGFloat.infinity, y: .infinity))
+    return CGPoint(
+      x: min(limit.x, canvas.bounds.width - 18 - area.maxX * z),
+      y: min(limit.y, canvas.bounds.height - max(50, canvas.coveredBottom + 18) - area.maxY * z))
+  }
   func panBegan() {
-    let limit = panLimit(scale, for: offset)
+    edge.extent = page.extent
+    let limit = panLimit(scale, for: offset), low = panFloor(scale)
     let again = ProcessInfo.processInfo.systemUptime - edge.armedAt < 1
     edge.openX = (edge.openX && offset.x > limit.x + 0.5) || (again && edge.armedX)
     edge.openY = (edge.openY && offset.y > limit.y + 0.5) || (again && edge.armedY)
+    edge.endX = (edge.endX && offset.x < low.x - 0.5) || (again && edge.armedEndX)
+    edge.endY = (edge.endY && offset.y < low.y - 0.5) || (again && edge.armedEndY)
     edge.atX = !edge.openX && offset.x >= limit.x - 0.5
     edge.atY = !edge.openY && offset.y >= limit.y - 0.5
-    (edge.armedX, edge.armedY, edge.pulled) = (false, false, .zero)
+    edge.atEndX = !edge.endX && offset.x <= low.x + 0.5
+    edge.atEndY = !edge.endY && offset.y <= low.y + 0.5
+    (edge.armedX, edge.armedY, edge.armedEndX, edge.armedEndY, edge.pulled) = (false, false, false, false, .zero)
   }
   func pan(_ dx: CGFloat, _ dy: CGFloat) {
     edge.pulled.x += dx
     edge.pulled.y += dy
     edge.last = ProcessInfo.processInfo.systemUptime
     var p = CGPoint(x: offset.x + dx, y: offset.y + dy)
-    let limit = panLimit(scale, for: p)
+    let limit = panLimit(scale, for: p), low = panFloor(scale)
     if !edge.openX && dx > 0 { p.x = min(p.x, max(offset.x, limit.x)) }
     if !edge.openY && dy > 0 { p.y = min(p.y, max(offset.y, limit.y)) }
+    if !edge.endX && dx < 0 { p.x = max(p.x, min(offset.x, low.x)) }
+    if !edge.endY && dy < 0 { p.y = max(p.y, min(offset.y, low.y)) }
     offset = p
   }
   func panEnded() {
     let d = edge.pulled
     edge.armedX = edge.atX && d.x > 20 && d.x * 2 > abs(d.y)
     edge.armedY = edge.atY && d.y > 20 && d.y * 2 > abs(d.x)
+    edge.armedEndX = edge.atEndX && d.x < -20 && -d.x * 2 > abs(d.y)
+    edge.armedEndY = edge.atEndY && d.y < -20 && -d.y * 2 > abs(d.x)
     edge.armedAt = edge.last
   }
 }

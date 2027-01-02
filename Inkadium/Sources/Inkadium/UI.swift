@@ -736,6 +736,7 @@ struct Desk: View {
           }
         }
         Divider()
+        NewPagePickers(m: m)
         Toggle("Überschrift mit Datum auf neuen Seiten", isOn: $m.headings)
       } label: {
         Label("Neue Seite", systemImage: "plus")

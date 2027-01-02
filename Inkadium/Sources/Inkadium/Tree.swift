@@ -295,6 +295,7 @@ extension Board {
     if moved {
       place = page.node
       showPosition()
+      handAfterTurn()
     }
     changed()
   }
