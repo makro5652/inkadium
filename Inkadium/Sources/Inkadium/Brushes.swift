@@ -472,7 +472,7 @@ extension Board {
       status = "Geschlossene Form wählen"
       return
     }
-    let color = clear ? nil : ink.color
+    let color = clear && !page.items[i].isTape ? nil : ink.color
     edit { $0.items[i].fill = color }
   }
 

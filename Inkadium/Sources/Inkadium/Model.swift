@@ -44,6 +44,7 @@ enum Tool: String, Codable, CaseIterable {
     }
   }
   case laser = "Laser"
+  case tape = "Klebeband"  // Makes rectangles, no object has this kind.
   case frame = "Druckrahmen"
   case image = "Bild"
   case pdf = "PDF"
@@ -79,6 +80,7 @@ enum Tool: String, Codable, CaseIterable {
     case .pentagon: return "pentagon"
     case .hexagon: return "hexagon"
     case .laser: return "scope"
+    case .tape: return "rectangle.fill"
     case .frame: return "printer"
     case .image: return "photo"
     case .pdf: return "doc"
@@ -278,7 +280,7 @@ struct Item: Identifiable, Keeping, Equatable {
   var formula: Bool?
   var textWidth: Double?, marks: [Int: [Item]]?, pdfCount: Int?, rich: Data?, cells: CellGrid?
   var group: UUID?
-  var role: String?  // Title or date in the heading of a page.
+  var role: String?  // Title or date in the heading of a page, or tape.
   var crop: CGRect?  // Shown part of a picture in unit coordinates. The file stays whole.
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
     recordingID: String?
@@ -632,6 +634,9 @@ final class Board: ObservableObject {
   let reading = Reading()
   @Published var blackout = false
   @Published var projector: NSWindow?
+  // Picture the audience keeps seeing while the page here goes on. Made of what it may see only.
+  @Published var still: CGImage? { didSet { projector?.contentView?.needsDisplay = true } }
+  @Published var peeled = Set<UUID>()  // Tape that is open right now. Never saved.
   var copied = [Item](), copyToken: String?
   @Published var headings = UserDefaults.standard.object(forKey: Heading.key) as? Bool ?? true {
     didSet { UserDefaults.standard.set(headings, forKey: Heading.key) }
@@ -757,7 +762,7 @@ final class Board: ObservableObject {
       status = "Speichern gesperrt"
       return
     }
-    if page.layers != nil {
+    if page.layers != nil || page.items.contains(where: \.isTape) {
       var s = page
       s.arrangeLayers()
       if s.items != page.items { page = s }
@@ -871,6 +876,7 @@ final class Board: ObservableObject {
     selection = []
     let old = page
     current = i
+    peeled = []
     settleLayer(old)
     place = page.node
     rememberBook()

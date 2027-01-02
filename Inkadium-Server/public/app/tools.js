@@ -1,7 +1,7 @@
 // Tools, selection and everything that changes the objects of the open page.
 import { change, editPage, entries, learn, page, lock, names, rename, state, tree, uid, undo as step } from "./store.js";
 import { around, hull, isStroke, isText, make, middle, molecule, shape, shifted, sizes, visible } from "./geo.js";
-import { blends, fixed, isMedia, layerOf, style } from "./format.js";
+import { blends, fixed, isMedia, isTape, layerOf, style } from "./format.js";
 import { toast } from "./dom.js";
 
 export const pens = {
@@ -103,6 +103,7 @@ export function changeItems(list, f, join) {
 }
 // During a recording every new object remembers its time.
 export const fresh = (t) => {
+  if (isTape(t)) return t;
   const { role, recordingID, second, ...rest } = t;
   return { ...rest, layer: board.layer, ...(board.recording?.page === state.page ? { recordingID: board.recording.name, second: (Date.now() - board.recording.start) / 1000 } : {}) };
 };
@@ -216,14 +217,14 @@ export const eraserSizes = { Klein: 4, Mittel: 10, Groß: 24 };
 // On screen. Only the eraser for parts has a size, the others take whatever they touch.
 export const eraserRadius = () => (board.erase === "Teilstück" && eraserSizes[board.eraserSize]) || 10;
 export const types = { Handschrift: ["Stift", "Marker"], Textmarker: ["Textmarker"], Formen: ["Rechteck", "Ellipse", "Linie", "Pfeil"], Bilder: ["Bild"], Text: ["Text"], Audio: ["Audio"], Tabellen: ["Tabelle"] };
-export const erasable = (t) => (!board.eraseLayer || layerOf(t) === board.layer) &&
+export const erasable = (t) => !isTape(t) && (!board.eraseLayer || layerOf(t) === board.layer) &&
   (["Alles", "Teilstück"].includes(board.erase) ? ["Stift", "Textmarker", "Marker", "Rechteck", "Ellipse", "Linie", "Pfeil"].includes(t.kind) : types[board.erase]?.includes(t.kind));
 export function clearType(type, all) {
   let n = 0;
   const list = [];
   for (const id of all ? tree(state.book).treePages() : [state.page]) {
     if (lock(id)) continue;
-    const p = page(id), left = p.items.filter((t) => fixed(p, t) || !types[type].includes(t.kind) || (board.eraseLayer && layerOf(t) !== board.layer));
+    const p = page(id), left = p.items.filter((t) => fixed(p, t) || isTape(t) || !types[type].includes(t.kind) || (board.eraseLayer && layerOf(t) !== board.layer));
     n += p.items.length - left.length;
     if (left.length < p.items.length) list.push([id, "page", { ...entries.get(id).body, page: { ...p, items: left } }]);
   }
@@ -247,13 +248,13 @@ export function undo(redo) {
 const standard = ["Material", "Notizen", "Lösungen"];
 // With an order of their own from top to bottom, otherwise by name.
 export function layers() {
-  const p = current(), all = new Set([...(p?.items ?? []).map(layerOf), ...standard, board.layer]);
+  const p = current(), all = new Set([...(p?.items ?? []).filter((t) => !isTape(t)).map(layerOf), ...standard, board.layer]);
   return p?.layers ? stack(p).map((l) => l.name).reverse() : [...all].sort((a, b) => a.localeCompare(b, "de"));
 }
 export const styleOf = (name) => style(current(), name) ?? { name };
 // All layers from bottom to top, see layerOrder in Layers.swift.
 function stack(p) {
-  const names = [...new Set(p.items.map(layerOf))], missing = (n) => !names.includes(n);
+  const names = [...new Set(p.items.filter((t) => !isTape(t)).map(layerOf))], missing = (n) => !names.includes(n);
   if (!p.layers) {
     if (missing("Material")) names.splice(names[0] === background ? 1 : 0, 0, "Material");
     names.push(...["Notizen", "Lösungen"].filter(missing));

@@ -155,14 +155,16 @@ extension Board {
     var result = Passage()
     let paint = Paint(assets)
     var drawn = [(item: Item, marksOnly: Bool)]()
+    let tapes = coveringTapes
     for t in items {
       if let area, !t.bounds.intersects(area) { continue }
       var texts = [String]()
+      let seen = Readable(area, tapes, t)
       switch t.kind {
-      case .text where t.formula != true: texts = [Self.inside(area, t)]
-      case .table: texts = Self.cells(area, t)
+      case .text where t.formula != true: texts = [Self.inside(seen, t)]
+      case .table: texts = Self.cells(seen, t)
       case .pdf:
-        if let page = paint.pdf(t.asset)?.page(at: t.index - 1) { texts = [Self.inside(area, t, page)] }
+        if let page = paint.pdf(t.asset)?.page(at: t.index - 1) { texts = [Self.inside(seen, t, page)] }
       default: break
       }
       texts = texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -201,6 +203,7 @@ extension Board {
       for mark in t.marks?[t.index] ?? [] { paint.draw(mark) }
       c.restoreGState()
     }
+    tapes.forEach { paint.tape($0) }
     NSGraphicsContext.restoreGraphicsState()
     if let image = c.makeImage() { result.scan = (image, b) }
     return result
@@ -217,7 +220,7 @@ extension Board {
   }
   // Words of laid out text inside the area. place maps layout coordinates to the sheet.
   private static func words(
-    _ text: NSAttributedString, width: CGFloat, in area: CGRect, place: CGAffineTransform
+    _ text: NSAttributedString, width: CGFloat, in area: Readable, place: CGAffineTransform
   ) -> String {
     let storage = NSTextStorage(attributedString: text)
     let layout = NSLayoutManager()
@@ -232,7 +235,7 @@ extension Board {
       }
     }
   }
-  private static func inside(_ area: CGRect?, _ t: Item) -> String {
+  private static func inside(_ area: Readable?, _ t: Item) -> String {
     guard let area else { return t.value }
     // Signs and emoji have no words. Then the middle of the field decides.
     if t.value.rangeOfCharacter(from: .alphanumerics) == nil {
@@ -242,7 +245,7 @@ extension Board {
       t.styled, width: t.textWidth ?? .greatestFiniteMagnitude, in: area,
       place: CGAffineTransform(translationX: t.box.minX, y: t.box.minY).concatenating(t.transform))
   }
-  private static func cells(_ area: CGRect?, _ t: Item) -> [String] {
+  private static func cells(_ area: Readable?, _ t: Item) -> [String] {
     let grid = t.cells ?? CellGrid(t)
     guard let area else { return grid.data.flatMap { $0.map(\.value) } }
     let heights = grid.heights
@@ -266,7 +269,7 @@ extension Board {
     }
     return result
   }
-  private static func inside(_ area: CGRect?, _ t: Item, _ page: PDFPage) -> String {
+  private static func inside(_ area: Readable?, _ t: Item, _ page: PDFPage) -> String {
     var text = page.string ?? ""
     if let area {
       guard let ref = page.pageRef else { return "" }

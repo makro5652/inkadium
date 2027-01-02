@@ -76,6 +76,8 @@ import SwiftUI
         Group {
           Button("Präsentationsfenster") { m.present() }.keyboardShortcut(
             "p", modifiers: [.command, .shift])
+          Button(m.still == nil ? "Standbild für Zuschauer" : "Live fortsetzen") { m.toggleStill() }
+            .disabled(m.projector == nil)
           Button("Vorige Seite") { m.neighbor(-1) }.keyboardShortcut(
             .leftArrow, modifiers: [.command, .option]).disabled(!m.canStep(-1))
           Button("Nächste Seite") { m.neighbor(1) }.keyboardShortcut(
@@ -649,6 +651,7 @@ struct Desk: View {
     Button("Seite als PDF … (\(m.printRects(m.page).count) Blatt)") { m.export([m.page]) }
     Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
     Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
+    if !m.tapes.isEmpty { Button("Seite ohne Klebeband …") { m.exportWithoutTape(m.page) } }
     Button("Heft als abgeflachtes PDF …") {
       m.export(
         m.treePages(m.page.book).map { m.lib.pages[$0] }, flat: true,
@@ -747,7 +750,7 @@ struct Desk: View {
   var toolOrder: [Tool] {
     [
       .select, .lasso, .hand, .pen, .felt, .marker, .erase, .text, .line, .arrow, .rect, .oval,
-      .hexagon, .space, .laser, .frame,
+      .hexagon, .tape, .space, .laser, .frame,
     ]
   }
   var verticalTools: Bool { design == "Revu" && !fullScreen && !m.focusMode && !m.studio }
@@ -1010,6 +1013,26 @@ struct Desk: View {
         }
     }
   }
+  // For the separate window. What the audience sees is different from this sheet while the button is filled.
+  @ViewBuilder var audienceButtons: some View {
+    if m.projector != nil {
+      Button(m.blackout ? "Einblenden" : "Abdunkeln") {
+        m.blackout.toggle()
+        m.projector?.contentView?.needsDisplay = true
+      }
+      if m.still == nil {
+        Button { m.toggleStill() } label: { Label("Standbild für Zuschauer", systemImage: "pause.rectangle") }
+          .labelStyle(.iconOnly).help("Standbild für Zuschauer").accessibilityLabel("Standbild für Zuschauer")
+      } else {
+        Button { m.toggleStill() } label: {
+          Label("Standbild für Zuschauer · Live fortsetzen", systemImage: "pause.rectangle.fill").fixedSize()
+            .padding(.horizontal, 10).frame(minHeight: 28)
+            .foregroundStyle(.white).background(Color(nsColor: NSColor(hex: "B3460F")), in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(.plain).help("Live fortsetzen").accessibilityLabel("Live fortsetzen")
+          .accessibilityValue("Zuschauer sehen ein Standbild")
+      }
+    }
+  }
   var curtainButton: some View {
     icon("moon.fill", "Präsentationsmodus abdunkeln") { curtain = true }
   }
@@ -1047,12 +1070,7 @@ struct Desk: View {
       }
 
       if m.copying { ProgressView().controlSize(.small).help("Bibliothek wird kopiert") }
-      if m.projector != nil {
-        Button(m.blackout ? "Einblenden" : "Abdunkeln") {
-          m.blackout.toggle()
-          m.projector?.contentView?.needsDisplay = true
-        }
-      }
+      audienceButtons
       if let job = m.page.assignment {
         Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
       }

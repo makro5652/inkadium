@@ -216,6 +216,7 @@ extension Board {
     erasable(t) && t.hit(p, radius) && (eraseMode != "Teilstück" || t.outlined.hit(p, radius))
   }
   func erasable(_ t: Item) -> Bool {
+    if t.isTape { return false }
     if ["Alles", "Teilstück"].contains(eraseMode) {
       return [.pen, .marker, .felt, .rect, .oval, .line, .arrow].contains(t.kind)
     }
@@ -228,7 +229,7 @@ extension Board {
     let count = affected.reduce(0) { sum, i in
       sum
         + lib.pages[i].items.filter {
-          !lib.pages[i].fixed($0) && Self.types[type]?.contains($0.kind) == true
+          !lib.pages[i].fixed($0) && !$0.isTape && Self.types[type]?.contains($0.kind) == true
         }.count
     }
     guard count > 0 else {
@@ -240,12 +241,13 @@ extension Board {
     selection = []
     for i in affected {
       let s = lib.pages[i]
-      lib.pages[i].items.removeAll { !s.fixed($0) && Self.types[type]?.contains($0.kind) == true }
+      lib.pages[i].items.removeAll { !s.fixed($0) && !$0.isTape && Self.types[type]?.contains($0.kind) == true }
     }
     changed()
     notice = "\(type) · \(count) \(count == 1 ? "Objekt" : "Objekte") entfernt"
   }
   func newItem(_ original: Item) -> Item {
+    if original.isTape { return original }
     var t = original
     t.layer = layer
     t.role = nil
@@ -269,5 +271,5 @@ extension Board {
   }
 }
 extension Sheet {
-  func visible(_ t: Item) -> Bool { off?.contains(t.layerName) != true }
+  func visible(_ t: Item) -> Bool { t.isTape || off?.contains(t.layerName) != true }
 }

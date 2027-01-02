@@ -23,12 +23,15 @@ export const blends = { Normal: "source-over", Multiplizieren: "multiply", "Nega
 export const layerOf = (t) => t.layer ?? "Notizen";
 export const style = (page, name) => page?.layers?.find((l) => l.name === name);
 export const fixed = (page, t) => !!(t.locked || style(page, layerOf(t))?.locked);
-// Unknown layers lie on top.
+// A filled rectangle that covers something until it is tapped, see Tape.swift.
+export const isTape = (t) => t.role === "klebeband" && t.kind === "Rechteck";
+// Unknown layers lie on top, tape above everything.
 export function arranged(page) {
-  if (!page.layers || !page.items) return page;
-  const rank = new Map(page.layers.map((l, i) => [l.name, i]).reverse()), place = (t) => rank.get(layerOf(t)) ?? page.layers.length;
+  if (!page.items || (!page.layers && !page.items.some(isTape))) return page;
+  const layers = page.layers ?? [], rank = new Map(layers.map((l, i) => [l.name, i]).reverse());
+  const place = (t) => (isTape(t) ? Infinity : layers.length ? (rank.get(layerOf(t)) ?? layers.length) : 0);
   if (page.items.every((t, i, all) => !i || place(all[i - 1]) <= place(t))) return page;
-  return { ...page, items: page.items.toSorted((a, b) => place(a) - place(b)) };
+  return { ...page, items: page.items.toSorted((a, b) => place(a) - place(b) || 0) };
 }
 export const sheetCount = (p) => papers[p.paper] && Number.isSafeInteger(p.sheets) && p.sheets > 1 ? p.sheets : 1;
 export function pageSize(p) {
@@ -41,7 +44,7 @@ export function majorityLandscape(flags) {
 }
 export const isStroke = (t) => strokes.includes(t.kind);
 export const isMedia = (t) => t.kind === "Bild" || (t.kind === "PDF" && t.pdfCount != null);
-export const visible = (page, t) => !page.off?.includes(t.layer ?? "Notizen");
+export const visible = (page, t) => isTape(t) || !page.off?.includes(t.layer ?? "Notizen");
 export const color = (hex) => (/^[0-9a-f]{6}$/i.test(hex ?? "") ? "#" + hex : "#000000");
 
 // Everything drawing relies on. Damaged objects are left out instead of stopping the page.

@@ -2,7 +2,7 @@
 import { $, toast } from "./dom.js";
 import { state } from "./store.js";
 import { bounds, drawItem, drawPage, finish, hit } from "./render.js";
-import { layerOf, style } from "./format.js";
+import { isTape, layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
@@ -12,6 +12,14 @@ export const view = { x: 0, y: 0, z: 1, w: 1, h: 1 };
 const views = new Map(); // Where every page was left.
 let stage, base, over, bc, oc, dpr = 1;
 let skip = new Set(); // Objects that are drawn on the upper layer for now.
+// Tape that is open right now. Never saved, a page opens with everything covered.
+const peeled = new Set();
+let peeledOn;
+const tapeAt = (p, covered) => T.current().items.findLast((t) => isTape(t) && !(covered && peeled.has(t.id)) && hit({ items: [t] }, p, 0));
+function toggleTape(t) {
+  if (t) peeled.delete(t.id) || peeled.add(t.id), redraw();
+  return !!t;
+}
 let act = null, laser = [], hover = null;
 export const hooks = { text() {}, open() {}, moved() {}, reflow: (t, w) => ({ ...t, textWidth: w }) };
 export const setSkip = (ids) => {
@@ -48,10 +56,11 @@ function render() {
   shown = { ...view };
   base.style.transform = "";
   since = start;
+  if (peeledOn !== state.page) peeled.clear(), (peeledOn = state.page);
   if (!p) return;
   bc.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
   const area = [-view.x / view.z, -view.y / view.z, view.w / view.z, view.h / view.z];
-  drawPage(bc, p, media, { skip, area, scale: view.z, plain: board.privacy, playing: board.playing });
+  drawPage(bc, p, media, { skip, area, scale: view.z, plain: board.privacy, playing: board.playing, peeled });
   cost = performance.now() - start;
 }
 let strip;
@@ -237,7 +246,7 @@ export function pick(p, r, ok = (t) => T.free(T.current(), t)) {
     if (!ok(t)) continue;
     const [x, y, w, h] = bounds(t);
     if (p[0] < x - r || p[1] < y - r || p[0] > x + w + r || p[1] > y + h + r) continue;
-    if (hit({ ...s, items: [t] }, p, r)) return t;
+    if (hit({ ...s, items: [peeled.has(t.id) ? { ...t, fill: undefined } : t] }, p, r)) return t; // Open tape lets through.
   }
   return null;
 }
@@ -371,7 +380,7 @@ function panning(e, p) {
     },
     end() {
       panEnd();
-      if (way > 6 || board.privacy) return;
+      if (way > 6 || toggleTape(tapeAt(p)) || board.privacy) return;
       const t = pick(p, 8 / view.z);
       if (t?.role === "title") hooks.text(t);
       else if (t && ["Link", "Audio", "Datei"].includes(t.kind)) hooks.open(t);
@@ -550,7 +559,8 @@ function selecting(e, p) {
         const t = from.length === 1 && from[0], twice = t && selecting.last === t.id && performance.now() - selecting.at < 450;
         selecting.last = t?.id;
         selecting.at = performance.now();
-        if (twice || t?.role === "title") g.isText(t) ? hooks.text(t, p) : hooks.open(t, p);
+        if (twice && isTape(t)) toggleTape(t);
+        else if (twice || t?.role === "title") g.isText(t) ? hooks.text(t, p) : hooks.open(t, p);
         return;
       }
       const map = new Map(now.map((t) => [t.id, t]));
