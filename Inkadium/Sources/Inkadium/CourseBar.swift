@@ -69,11 +69,11 @@ struct CourseBar: View {
             if online { CopiesButton(m: m, school: school, source: m.page.id) }
           } else if c.tag.area == "student" {
             if !c.answers.joined().isEmpty || (!c.tag.staff && c.editable) {
-              Button("Antwort") { answering.toggle() }.popover(isPresented: $answering) { answers(c) }
+              Button("Antwort") { answering.toggle() }.popover(isPresented: $answering) { answers(c).unscaled() }
             }
             if c.tag.staff && online && (c.state == "submitted" || school.supportsFeedback) {
               Button("Rückmeldung …") { openReview(c) }
-                .buttonStyle(.borderedProminent).popover(isPresented: $copies) { review }
+                .buttonStyle(.borderedProminent).popover(isPresented: $copies) { review.unscaled() }
             }
             if !c.tag.staff && c.state == "submitted" && online && school.modern == true {
               Button("Abgabe zurückziehen …") { withdrawing = true }
@@ -124,14 +124,14 @@ struct CourseBar: View {
                     Divider()
                   }
                 }.padding()
-              }.frame(width: 340, height: 260)
+              }.frame(width: 340, height: 260).unscaled()
             }
           }.font(.callout).foregroundStyle(teal)
         } else if !c.feedback.isEmpty && !c.tag.staff {
           Text("Rückmeldung: " + c.feedback).font(.callout).foregroundStyle(teal).textSelection(.enabled)
         }
       }.padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.09))
-        .sheet(item: $anonymous) { AnonymousPreview(m: m, target: $0) }
+        .sheet(item: $anonymous) { AnonymousPreview(m: m, target: $0).unscaled() }
     }
   }
   private func report() {

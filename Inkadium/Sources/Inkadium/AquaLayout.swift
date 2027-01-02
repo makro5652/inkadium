@@ -29,7 +29,7 @@ extension Desk {
           Divider()
         }
         VStack(spacing: 0) {
-          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
+          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school).barSized(barScale) }
           compactCanvas
         }
       }

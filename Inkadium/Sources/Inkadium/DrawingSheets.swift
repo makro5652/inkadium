@@ -16,8 +16,8 @@ extension Desk {
   }
   var cropBar: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 12) {
-        Text("Zuschneiden").font(.callout.bold())
+      HStack(spacing: 12 * barScale) {
+        Text("Zuschneiden").font(.bar(.callout, barScale, .bold))
         Button("Fertig") { m.finishCrop() }.buttonStyle(.borderedProminent)
         Button("Zurücksetzen") {
           m.cropDraft?.unit = Item.whole
@@ -27,9 +27,9 @@ extension Desk {
           m.cropDraft = nil
           m.canvas?.needsDisplay = true
         }
-        Text("Griffe ziehen, um den Ausschnitt zu wählen.").font(.caption).foregroundStyle(.secondary)
-      }.fixedSize().padding(.horizontal, 14).frame(height: 46)
-    }.frame(height: 46)
+        Text("Griffe ziehen, um den Ausschnitt zu wählen.").font(.bar(.caption1, barScale)).foregroundStyle(.secondary)
+      }.fixedSize().padding(.horizontal, 14 * barScale).frame(height: target(46))
+    }.frame(height: target(46)).barSized(barScale)
   }
 }
 

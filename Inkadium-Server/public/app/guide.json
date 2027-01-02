@@ -7,7 +7,7 @@
   {
     "group": "Zeichnen",
     "title": "Stiftleiste und Haftnotizen",
-    "body": "Sobald ein Stift gewählt ist, schwebt über dem Blatt eine Leiste mit Stiftarten, drei Strichbreiten und Farben. Während des Schreibens tritt sie zurück. Unter „Anpassen“ lässt sie sich ausblenden. Eine Haftnotiz liegt unter „Einfügen“: Farbe wählen, verschieben und mit einem Doppelklick beschriften."
+    "body": "Sobald ein Stift gewählt ist, schwebt über dem Blatt eine Leiste mit Stiftarten, drei Strichbreiten und Farben. Während des Schreibens tritt sie zurück. Unter „Leisten anpassen“ lässt sie sich ausblenden. Eine Haftnotiz liegt unter „Einfügen“: Farbe wählen, verschieben und mit einem Doppelklick beschriften."
   },
   {
     "group": "Zeichnen",
@@ -22,7 +22,7 @@
   {
     "group": "Start",
     "title": "Einrichtung und Werkzeuge",
-    "body": "Über die Startseite erreichst du die Einrichtung. Wähle mehrere Tätigkeiten oder stelle alles selbst zusammen. Unter „Anpassen“ kannst du die Zeichenwerkzeuge ziehen, eine Kopie der Leiste benennen und Stift sowie Farben merken. Auf Mac und iPad gilt die Position für die Designs Kompakt und macOS. In der Befehlssuche bleiben Kurse und Lernkarten erreichbar."
+    "body": "Über die Startseite erreichst du die Einrichtung. Wähle mehrere Tätigkeiten oder stelle alles selbst zusammen. Unter „Leisten anpassen“ kannst du die Zeichenwerkzeuge ziehen, eine Kopie der Leiste benennen und Stift sowie Farben merken. Auf Mac und iPad gilt die Position für die Designs Kompakt und macOS. In der Befehlssuche bleiben Kurse und Lernkarten erreichbar."
   },
   {
     "group": "Start",
@@ -32,7 +32,7 @@
   {
     "group": "Start",
     "title": "Befehlssuche und Tastenkürzel",
-    "body": "⌘K oder Strg+K öffnet die Befehlssuche. Mit Umschalt dazu öffnest du die bisherige Suche, mit der Wahltaste oder Alt fügst du einen Link ein. Unter Anpassen belegst du die Werkzeugkürzel ⌥⌘1 bis ⌥⌘3 oder im Browser Strg+Alt mit 1 bis 3. Im Textfeld können andere Kürzel gelten."
+    "body": "⌘K oder Strg+K öffnet die Befehlssuche. Mit Umschalt dazu öffnest du die bisherige Suche, mit der Wahltaste oder Alt fügst du einen Link ein. Unter „Leisten anpassen“ → „Weiteres“ belegst du die Werkzeugkürzel ⌥⌘1 bis ⌥⌘3 oder im Browser Strg+Alt mit 1 bis 3. Im Textfeld können andere Kürzel gelten."
   },
   {
     "group": "Start",
@@ -52,7 +52,7 @@
   {
     "group": "Start",
     "title": "Design und Werkzeugleiste",
-    "body": "Aqua Modern und Klassik ordnen Werkzeuge oben an. Revu nutzt eine Seitenleiste, Kompakt lässt mehr Platz fürs Blatt. Auf dem Mac ist das Design macOS voreingestellt: Symbolleiste und Seitenspalte wie in Apples Programmen, die Werkzeuge schweben neben dem Blatt. In macOS und Kompakt öffnest du Ansicht → Werkzeugleiste anpassen. Im Browserheft findest du die Auswahl unter Mehr und bei Aufgaben unter Leiste. Mit Zurücksetzen werden ausgeblendete Werkzeuge wieder sichtbar."
+    "body": "Aqua Modern und Klassik ordnen Werkzeuge oben an. Revu nutzt eine Seitenleiste, Kompakt lässt mehr Platz fürs Blatt. Auf dem Mac ist das Design macOS voreingestellt: Symbolleiste und Seitenspalte wie in Apples Programmen, die Werkzeuge schweben neben dem Blatt. Zum Anpassen öffnest du in macOS und Kompakt Ansicht → „Leisten und Darstellung …“, in den anderen Designs „Leisten“ bei den Ansichtswerkzeugen. Im Browserheft heißt es Ansicht → Leisten. Ein Rechtsklick oder langes Drücken auf eine Leiste in macOS und Kompakt führt ebenfalls dorthin."
   },
   {
     "group": "Zeichnen",
@@ -303,5 +303,40 @@
     "group": "Zeichnen",
     "title": "Pinselvarianten und Ebenen",
     "body": "Wähle im Pinselstudio eine Variante und ändere je nach Spitze Streuung, Größe, Winkel oder Farbton. In den Ebenen kannst du Deckkraft und Mischmodus ändern, eine Ebene auf die darunterliegende begrenzen und sie sperren. Auf Geräten mit älteren Versionen lassen sich neue Ebenenstile eventuell nur ansehen."
+  },
+  {
+    "group": "Start",
+    "title": "Leisten anpassen und Größe der Leisten",
+    "body": "„Leisten anpassen“ zeigt die Einträge jeder Leiste. Blende ein oder aus und ändere die Reihenfolge durch Ziehen oder mit den Pfeilen. Mit dem Regler „Größe der Leisten“ stellst du alle Leisten zusammen auf 60 bis 140 %, auch die Leisten zu Auswahl, Text, Tabelle und Kurs. „Auf 100 %“ oder ein Doppeltipp auf den Regler stellt die Ausgangsgröße wieder her. In macOS und Kompakt steht der Regler auch direkt unter Ansicht. Passt eine Leiste nicht ins Fenster, lässt sie sich seitlich schieben. Die Einstellung gilt je Gerät. Nur Mac: Die Symbolleiste des Systems wird unter 100 % lediglich flacher. Nur iPad: Unter 100 % werden die Bilder kleiner, die Tippflächen bleiben ausreichend groß. Nur Browser: Der Regler steht unter Ansicht → Größe."
+  },
+  {
+    "group": "Start",
+    "title": "Fenstergrößen ändern",
+    "body": "Viele Fenster wie Hilfe, Stift, Farben, Ebenen, Teilen oder Archiv haben unten an der Ecke einen Griff. Ziehe daran, bis die Größe passt. Ein Doppelklick oder Doppeltipp auf den Griff stellt die Standardgröße wieder her. Die Größe merkt sich das Gerät oder der Browser."
+  },
+  {
+    "group": "Start",
+    "title": "Neue Seiten, A4 und Endlospapier",
+    "body": "Neue Seiten sind zunächst A4 im Hochformat. Unter „Neue Seiten“ wählst du Hochformat, Querformat oder Endlos und bis zu zehn Blätter je Seite. Du findest die Wahl in macOS und Kompakt unter Ansicht, sonst im Menü von „Neue Seite“. Die offene Seite stellst du mit „Endlospapier“ unter Ansicht um, im Browser mit Ansicht → Endlos, in den anderen Designs im Papiermenü. Endlospapier beginnt oben links wie ein A4-Blatt. Am Rand hält die Ansicht zuerst an. Ziehe innerhalb einer Sekunde noch einmal in dieselbe Richtung, dann geht es weiter. Beim Zurückstellen auf A4 wird nichts verkleinert: Was nicht passt, rückt ein oder auf weitere Blätter. Geht das nicht, bleibt die Seite, wie sie ist."
+  },
+  {
+    "group": "Zeichnen",
+    "title": "Die Hand nach dem Seitenwechsel",
+    "body": "Nach dem Wechsel auf eine andere Seite ist die Hand gewählt, damit die erste Berührung nichts zeichnet. Wähle zum Schreiben wieder einen Stift. Nur iPad: Ein gewählter Stift, Textmarker oder Pinsel bleibt beim Seitenwechsel erhalten."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Versuchstimer für Gruppen",
+    "body": "Öffne den Timer: in macOS und Kompakt über Ansicht → Timer, in den anderen Designs über die Uhr unten, im Browser über Mehr → Timer → „Versuchstimer …“. Neben dem einfachen Timer legst du unter „Versuchstimer“ eigene Timer mit Minuten und Sekunden an oder mit „Für alle Gruppen anlegen“ gleich 2 bis 12. Jeder Timer lässt sich benennen, starten, anhalten, zurücksetzen und löschen. Am Ende ertönt ein Signal. Die Timer gelten nur auf diesem Gerät oder in diesem Browser. Nur iPad: Ist die App im Hintergrund, meldet sich ein abgelaufener Timer erst bei der Rückkehr."
+  },
+  {
+    "group": "Korrektur",
+    "title": "Bewertungsraster",
+    "body": "Als Lehrkraft öffnest du bei einer Abgabe „Rückmeldung …“ und dort „Raster …“. Schreibe je Zeile ein Kriterium mit Höchstpunkten, zum Beispiel „Beobachtung 3“. Das Raster gilt für alle Kopien der Aufgabe. Danach vergibst du je Kriterium Punkte und bei Bedarf einen Kommentar, die Summe wird berechnet. Ein Raster kannst du als Vorlage speichern und bei anderen Aufgaben einsetzen. Bereits zurückgegebene Bewertungen bleiben unverändert. Der Knopf erscheint nur, wenn der Kursserver Raster unterstützt."
+  },
+  {
+    "group": "Präsentieren",
+    "title": "Schülerlösung anonym zeigen",
+    "body": "Öffne als Lehrkraft die Seite einer Schülerin oder eines Schülers und wähle „Anonym zeigen …“. Die Vorschau zeigt genau das Bild für die Klasse, ohne Namen, Titel, Korrektur und Punkte. Namen auf dem Blatt oder die Handschrift können trotzdem erkennbar sein: Ziehe Rechtecke darüber oder nutze „Kopfzeile abdecken“. Erst „Der Klasse zeigen“ öffnet das Bild im Klassenfenster, im Browser im Klassentab. „Anonym zeigen beenden“ nimmt es wieder weg. Auf Mac und iPad bleibt die Klassenansicht danach leer, bis du eine eigene Seite öffnest."
   }
 ]

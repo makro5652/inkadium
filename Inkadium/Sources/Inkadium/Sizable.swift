@@ -66,7 +66,7 @@ private struct Sizable: ViewModifier {
       .overlay(alignment: column ? .bottomLeading : .bottomTrailing) { handle }
     return Group {
       if #available(iOS 18, macOS 15, *), sheet { framed.presentationSizing(.fitted) } else { framed }
-    }.environment(\.barScale, 1).environment(\.font, nil)
+    }.unscaled()
   }
 
   private var handle: some View {
@@ -122,4 +122,14 @@ extension Font {
   static func bar(_ style: NSFont.TextStyle, _ scale: CGFloat, _ weight: Font.Weight = .regular) -> Font {
     .system(size: max(8, NSFont.preferredFont(forTextStyle: style).pointSize * scale), weight: weight)
   }
+}
+
+extension View {
+  // A bar in the chosen size: lengths, text and system controls.
+  func barSized(_ scale: CGFloat) -> some View {
+    environment(\.barScale, scale).font(.bar(.body, scale))
+      .controlSize(scale < 0.9 ? .small : scale > 1.15 ? .large : .regular)
+  }
+  // Windows and popovers opened from a bar would inherit its size.
+  func unscaled() -> some View { environment(\.barScale, 1).environment(\.font, nil).controlSize(.regular) }
 }

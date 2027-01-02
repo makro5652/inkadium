@@ -78,7 +78,7 @@ struct PaletteButton: View {
     } label: {
       ColorDot(hex: hex, size: size * scale).frame(width: target, height: target).contentShape(Rectangle())
     }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityValue(Palette.name(hex))
-      .popover(isPresented: $open) { PaletteGrid(title: title, hex: $hex) { open = false } }
+      .popover(isPresented: $open) { PaletteGrid(title: title, hex: $hex) { open = false }.unscaled() }
   }
 }
 

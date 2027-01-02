@@ -252,11 +252,11 @@ struct Desk: View {
             pdfBar(pending).padding(.horizontal, 16).padding(.vertical, 8).background(teal.opacity(0.1))
           }
           if !m.privacy && !m.focusMode {
-            CourseBar(m: m, school: school)
+            CourseBar(m: m, school: school).barSized(barScale)
           }
           Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
-            .overlay { TextBarLayer(m: m, state: m.textBar) }
+            .overlay { TextBarLayer(m: m, state: m.textBar).barSized(barScale) }
             .overlay(alignment: .top) { ReadingBar(reading: m.reading) }
           if showBottom {
             Divider()

@@ -18,7 +18,7 @@ extension Desk {
       HStack(spacing: 0) {
         VStack(spacing: 0) {
           tabStrip
-          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
+          if !m.privacy && !m.focusMode { CourseBar(m: m, school: school).barSized(barScale) }
           AnyView(compactCanvas).overlay(alignment: .bottom) { toolOverlay }
             .overlay(alignment: toolEdge == "rechts" ? .trailing : .leading) {
               if sideTools { toolStrip(.vertical).modifier(Glass(radius: 24)).arrangeable(self, .tools).padding(10)
