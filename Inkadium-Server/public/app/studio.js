@@ -6,10 +6,20 @@ import { formula } from "./formula.js";
 import { spot } from "./canvas.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
+import { stamps, textured, turns, variantOf, variants } from "./brushes.js";
 const { board } = T;
 
 const tips = { Tusche: 6, Bandzug: 14, Borsten: 20, Kohle: 14, Kreide: 12, Lasur: 36, Airbrush: 42, Sprühfarbe: 38, Perlen: 12, Striche: 8, Schraffur: 12, Welle: 14, Doppelspur: 10, Kreuze: 12, Sterne: 24, Licht: 21 };
-const groups = { Malen: Object.keys(tips).slice(0, 8), Muster: Object.keys(tips).slice(8) };
+// Plain tips by name, variants by theirs.
+const groups = { Skizzieren: ["Kohle", "Kreide"], Tuschen: ["Tusche", "Bandzug"], Malen: ["Borsten", "Lasur"], Effekte: ["Airbrush", "Sprühfarbe", "Licht"], Muster: ["Perlen", "Striche", "Sterne", "Kreuze", "Schraffur", "Welle", "Doppelspur"] };
+for (const [name, [, group]] of Object.entries(variants)) groups[group].push(name);
+const brushOf = (ink) => variantOf(ink) ?? ink.tip;
+const titleOf = (name) => variants[name]?.[0] ?? name;
+const styleOf = (name) => {
+  if (!variants[name]) return tipInk(name);
+  const [, , tip, width, opacity, spacing, taper] = variants[name];
+  return { ...tipInk(tip), nib: "studio." + name, width, opacity, spacing, taper };
+};
 const tipInk = (tip) => ({
   color: board.inks.Stift.color, end: board.inks.Stift.end, gradient: false, enabled: true, tip, width: tips[tip], smooth: 36, nib: "studio", presetTool: "Stift", pressure: true,
   opacity: { Lasur: 0.47, Airbrush: 0.72 }[tip] ?? 1, spacing: { Striche: 1.32, Sterne: 1.32, Perlen: 1.32, Kreuze: 1.32, Schraffur: 0.46 }[tip] ?? 0.17, texture: 0.58, taper: tip === "Tusche" ? 0.65 : 0,
@@ -36,12 +46,14 @@ export function studio(close) {
     board.inks = { ...board.inks, Stift: { ...board.inks.Stift, ...v } };
     T.set({});
   };
-  const slider = (label, key, min, max, fallback, show) => {
+  const slider = (label, key, min, max, fallback, show, put = (v) => v) => {
     const v = ink[key] ?? fallback, out = h("output", {}, show(v));
-    return h("label", { class: "slide" }, h("span", {}, label, out), h("input", { type: "range", min, max, step: (max - min) / 200, value: v, oninput: (e) => (out.textContent = show(+e.target.value)), onchange: (e) => setInk({ [key]: +e.target.value }) }));
+    return h("label", { class: "slide" }, h("span", {}, label, out), h("input", { type: "range", min, max, step: (max - min) / 200, value: v, oninput: (e) => (out.textContent = show(+e.target.value)), onchange: (e) => setInk({ [key]: put(+e.target.value) }) }));
   };
   const pc = (v) => Math.round(v * 100) + " %", pt = (v) => v.toFixed(1).replace(".", ",") + " pt";
-  const list = group === "Eigene" ? mine : groups[group].map((n) => ({ name: n, ink: tipInk(n) }));
+  // Without a value the page stays readable for older apps.
+  const vary = (label, key) => slider(label, key, 0, 1, 0, pc, (v) => (v < 0.005 ? undefined : v));
+  const list = group === "Eigene" ? mine : groups[group].map((n) => ({ name: titleOf(n), ink: styleOf(n) }));
   return [
     h("header", {}, h("h2", {}, "Pinselstudio"), btn("close", "Pinselstudio schließen", close)),
     h("div", { class: "row" }, btn("brush", "Pinsel", () => (ink.tip ? T.tool("Stift") : choose(tipInk("Tusche"))), { on: board.tool === "Stift" }), [["Pipette", "pipette"], ["Fläche füllen", "fill"], ["Verformen", "warp"], ["Radierer", "eraser"]].map(([n, i]) => btn(i, n, () => T.tool(n), { on: board.tool === n }))),
@@ -50,17 +62,18 @@ export function studio(close) {
     h("div", { class: "well" }, sample(ink, 236, 54)),
     h("div", { class: "row" }, colorDot("Farbe", ink.color, (color) => setInk({ color })), h("label", { class: "row" }, h("input", { type: "checkbox", checked: ink.gradient, onchange: (e) => setInk({ gradient: e.target.checked }) }), "Farbverlauf"), ink.gradient && colorDot("Endfarbe", ink.end, (end) => setInk({ end }))),
     h("div", { class: "tabs" }, [...Object.keys(groups), "Eigene"].map((n) => say(n, { class: n === group ? "on" : "", "aria-pressed": String(n === group), onclick: () => ((group = n), T.refresh()) }))),
-    h("div", { class: "brushes" }, list.map((b, i) => h("button", { type: "button", class: ink.tip === b.ink.tip && group !== "Eigene" ? "on" : "", onclick: () => choose({ ...b.ink, ...(group === "Eigene" ? {} : { color: ink.color }) }), oncontextmenu: (e) => {
+    h("div", { class: "brushes" }, list.map((b, i) => h("button", { type: "button", class: brushOf(ink) === brushOf(b.ink) && group !== "Eigene" ? "on" : "", onclick: () => choose({ ...b.ink, ...(group === "Eigene" ? {} : { color: ink.color }) }), oncontextmenu: (e) => {
       e.preventDefault();
       if (group === "Eigene") menu(e.currentTarget, [["Pinsel löschen", () => ((mine = mine.filter((_, j) => j !== i)), setOwn("brushes", mine), T.refresh()), { danger: true, icon: "trash" }]]);
     } }, h("div", { class: "well" }, sample({ ...b.ink, color: "20404A" }, 104, 36)), b.name)), group === "Eigene" && !mine.length && h("p", { class: "dim" }, "Unten kannst du deinen Pinsel speichern.")),
     slider("Größe", "width", 0.5, 96, 6, pt), slider("Deckkraft", "opacity", 0.02, 1, 1, pc),
-    ink.tip && [slider("Abstand", "spacing", 0.06, 3, 0.17, pc), slider("Verjüngung", "taper", 0, 1, 0, pc), slider("Körnung", "texture", 0, 1, 0.58, pc)],
+    ink.tip && [slider("Abstand", "spacing", 0.06, 3, 0.17, pc), slider("Verjüngung", "taper", 0, 1, 0, pc), textured(ink) && slider("Körnung", "texture", 0, 1, 0.58, pc),
+      stamps(ink) && [vary("Streuung", "scatter"), vary("Größe variieren", "sizeJitter"), turns(ink) && vary("Winkel variieren", "angleJitter"), vary("Farbe variieren", "hueJitter")]],
     slider("Glättung", "smooth", 0, 100, 36, (v) => Math.round(v) + " %"),
     h("label", { class: "row" }, h("input", { type: "checkbox", checked: !!ink.pressure, onchange: (e) => setInk({ pressure: e.target.checked }) }), "Stiftdruck"),
     h("label", { class: "slide" }, h("span", {}, "Spiegeln"), h("select", { onchange: (e) => T.set({ mirror: e.target.value }) }, ["Aus", "Links/rechts", "Oben/unten", "Vierfach"].map((n) => h("option", { selected: n === board.mirror }, n)))),
     say("Pinsel speichern …", { onclick: async () => {
-      const name = await ask("Name des Pinsels", ink.tip ?? "", { action: "Speichern" });
+      const name = await ask("Name des Pinsels", titleOf(brushOf(ink)) ?? "", { action: "Speichern" });
       if (!name) return;
       mine = [...mine.filter((b) => b.name !== name), { name, ink: board.inks.Stift }];
       await setOwn("brushes", mine);

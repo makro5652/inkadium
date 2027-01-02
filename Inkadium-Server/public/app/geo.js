@@ -1,6 +1,6 @@
 // Geometry of the objects on a sheet. Points are [x, y], boxes [[x, y], [width, height]] as in the app.
 import { uid } from "./store.js";
-import { apply, bounds, filtered, finish, inverse, isMedia, isStroke, matrix, pageSize, papers, sheetCount, strokes, visible } from "./format.js";
+import { apply, bounds, breadth, filtered, finish, inverse, isMedia, isStroke, matrix, pageSize, papers, sheetCount, strokes, visible } from "./format.js";
 import { brushSamples, strokeWidths } from "./brushes.js";
 
 export { apply, inverse, isMedia, isStroke, matrix, strokes, visible };
@@ -242,11 +242,11 @@ export function fragments(whole, point, radius) {
     if (piece.points.length > 1) pieces.push(piece);
     piece = { points: [], widths: [], start: 0 };
   };
-  const r = radius + (t.ink.width / 2) * Math.max(Math.abs(t.sx ?? 1), Math.abs(t.sy ?? 1));
   for (let i = 1; i < samples.length; i++) {
     const [a, b] = [samples[i - 1], samples[i]], [p, q] = [world(a), world(b)];
     const [dx, dy] = [q[0] - p[0], q[1] - p[1]], [x, y] = [p[0] - point[0], p[1] - point[1]], l = dx * dx + dy * dy;
     if (l < 1e-12) continue;
+    const r = radius + (t.ink.width / 2) * breadth(t, i) * Math.max(Math.abs(t.sx ?? 1), Math.abs(t.sy ?? 1));
     const length = dist(a, b), begin = way;
     way += length;
     const add = (f) => {

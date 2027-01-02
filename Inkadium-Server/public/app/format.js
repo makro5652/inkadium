@@ -71,10 +71,13 @@ export function bounds(t) {
   const m = matrix(t);
   return around([[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map((p) => apply(m, p)));
 }
+// Strokes of a tilted pencil are wider than their pen. 1 for every other stroke.
+export const breadth = (t, i) => (t.ink.tilt > 0 && t.tiltWidths?.length === t.points.length ? Math.max(1, t.tiltWidths[i]) : 1);
 // Turns points of the sheet into the box and points relative to it.
 export function finish(t) {
   if (!t.points?.length) return t;
-  const pad = t.ink.width * (t.ink.tip == null ? 0.5 : 0.85), [x, y, w, h] = around(t.points);
+  const reach = t.points.reduce((most, _, i) => Math.max(most, breadth(t, i)), 1);
+  const pad = t.ink.width * (t.ink.tip == null && reach === 1 ? 0.5 : 0.85) * reach, [x, y, w, h] = around(t.points);
   return { ...t, box: [[x - pad, y - pad], [w + 2 * pad, h + 2 * pad]], points: t.points.map((p) => [p[0] - x + pad, p[1] - y + pad]) };
 }
 export function filtered(t) {
@@ -164,7 +167,7 @@ export function touches(t, point, radius) {
   return pts.some((q, i) => {
     const a = pts[Math.max(0, i - 1)], dx = q[0] - a[0], dy = q[1] - a[1];
     const f = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / Math.max(0.00001, dx * dx + dy * dy)));
-    return Math.hypot(x - a[0] - f * dx, y - a[1] - f * dy) < near + t.ink.width / 2;
+    return Math.hypot(x - a[0] - f * dx, y - a[1] - f * dy) < near + (t.ink.width / 2) * breadth(t, i);
   });
 }
 // The topmost object at a point of the sheet, by default without locked ones like in the app.
