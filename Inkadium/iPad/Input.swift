@@ -2,19 +2,16 @@ import SwiftUI
 import UIKit
 
 // Apple Pencil, fingers and trackpad drive the same mouse functions as on the Mac.
-// Two fingers always move and zoom. Once a pencil was used, a single finger moves the page
-// while a drawing tool is active, so a resting hand leaves no marks.
+// Two fingers always move and zoom. While a drawing tool is active a single finger moves the page,
+// so a resting hand leaves no marks. Drawing with the finger has to be switched on.
 final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizerDelegate,
   UIEditMenuInteractionDelegate
 {
-  static let key = "FingerZeichnet"
+  // Not "FingerZeichnet": that key may still hold the former default.
+  static let key = "FingerZeichnen"
   static var fingerDraws: Bool {
-    get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    get { UserDefaults.standard.bool(forKey: key) }
     set { UserDefaults.standard.set(newValue, forKey: key) }
-  }
-  private static var pencilSeen: Bool {
-    get { UserDefaults.standard.bool(forKey: "StiftErkannt") }
-    set { UserDefaults.standard.set(newValue, forKey: "StiftErkannt") }
   }
   unowned let canvas: Canvas
   private var active: UITouch?  // Touch that acts as the mouse.
@@ -72,10 +69,6 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
     note(e)
     for t in touches {
       if t.type == .pencil {
-        if !Self.pencilSeen {
-          Self.pencilSeen = true
-          Self.fingerDraws = false
-        }
         cancel()
         fingers = []
         pan = nil

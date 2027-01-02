@@ -13,7 +13,7 @@
 <key>NSLocalNetworkUsageDescription</key><string>Inkadium verbindet sich mit deinem Kursserver im lokalen Netz.</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.11.0</string>
-<key>CFBundleVersion</key><string>57</string>
+<key>CFBundleVersion</key><string>58</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Inkadium nimmt nach deinem Start Audio für die aktuelle Unterrichtsseite auf.</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>

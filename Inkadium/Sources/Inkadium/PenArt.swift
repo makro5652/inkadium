@@ -160,6 +160,12 @@ extension Desk {
         case "settings":
           icon("slider.horizontal.3", "Stifteinstellungen") { penOptions = true }
             .popover(isPresented: $penOptions, arrowEdge: .top) { fitted { compactPen }.sizable("pen", 340) }
+        case "finger":
+          #if !os(macOS)
+            icon(fingerDraws ? "hand.draw.fill" : "hand.draw", "Mit dem Finger zeichnen") { fingerDraws.toggle() }
+              .background(fingerDraws ? accent.opacity(0.24) : .clear, in: RoundedRectangle(cornerRadius: 11))
+              .accessibilityValue(fingerDraws ? "Ein" : "Aus")
+          #endif
         default: EmptyView()
         }
       }

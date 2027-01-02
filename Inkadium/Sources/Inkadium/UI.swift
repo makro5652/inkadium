@@ -209,7 +209,7 @@ struct Desk: View {
   @AppStorage("NWSidePinned") var sidePinned = false
   @AppStorage("AquaTheme") var appearance = "System"
   #if !os(macOS)
-    @AppStorage(PadInput.key) var fingerDraws = true
+    @AppStorage(PadInput.key) var fingerDraws = false
   #endif
   @ViewBuilder var layout: some View {
     HStack(spacing: 0) {

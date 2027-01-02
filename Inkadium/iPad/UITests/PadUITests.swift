@@ -6,7 +6,7 @@ final class PadUITests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
     let app = XCUIApplication()
-    app.launchArguments = ["-Test", "-NWDesign", "macOS"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES", "-NWDesign", "macOS"]
     app.launch()
     let canvas = app.otherElements["Zeichenfläche"].firstMatch
     XCTAssertTrue(canvas.waitForExistence(timeout: 20))
@@ -31,7 +31,7 @@ final class PadUITests: XCTestCase {
   func testNotebookCover() {
     continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["-Test", "-NWDesign", "Kompakt"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES", "-NWDesign", "Kompakt"]
     app.launch()
     let home = app.buttons["Startseite und Einstellungen"].firstMatch
     XCTAssertTrue(home.waitForExistence(timeout: 20))
@@ -61,7 +61,7 @@ final class PadUITests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
     let app = XCUIApplication()
-    app.launchArguments = ["-Test"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES"]
     app.launch()
     let canvas = app.otherElements["Zeichenfläche"].firstMatch
     XCTAssertTrue(canvas.waitForExistence(timeout: 20))
@@ -99,7 +99,7 @@ final class PadUITests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
     let app = XCUIApplication()
-    app.launchArguments = ["-Test"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES"]
     app.launch()
     let canvas = app.otherElements["Zeichenfläche"].firstMatch
     XCTAssertTrue(canvas.waitForExistence(timeout: 20))
@@ -130,7 +130,7 @@ final class PadUITests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
     let app = XCUIApplication()
-    app.launchArguments = ["-Test"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES"]
     app.launch()
     let canvas = app.otherElements["Zeichenfläche"].firstMatch
     XCTAssertTrue(canvas.waitForExistence(timeout: 20))
@@ -151,7 +151,7 @@ final class PadUITests: XCTestCase {
   func testPortrait() {
     XCUIDevice.shared.orientation = .portrait
     let app = XCUIApplication()
-    app.launchArguments = ["-Test"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES"]
     app.launch()
     XCTAssertTrue(
       app.otherElements["Zeichenfläche"].firstMatch.waitForExistence(timeout: 20))
@@ -161,6 +161,28 @@ final class PadUITests: XCTestCase {
     sleep(1)
     shot("7 Hochformat mit Seiten")
   }
+  // With a pen chosen one finger moves the page. Only the switch in the pen bar lets it draw.
+  func testFingerMovesThePage() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test", "-NWDesign", "Kompakt", "-NWKompaktStart", "NO"]
+    app.launch()
+    let finger = app.buttons["Mit dem Finger zeichnen"].firstMatch, undo = app.buttons["Rückgängig"].firstMatch
+    if !finger.waitForExistence(timeout: 5) { app.buttons["Stift"].firstMatch.tap() }
+    XCTAssertTrue(finger.waitForExistence(timeout: 5))
+    if finger.value as? String == "Ein" { finger.tap() }
+    let canvas = app.otherElements["Zeichenfläche"].firstMatch
+    func drag() {
+      canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        .press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
+    }
+    XCTAssertFalse(undo.isEnabled)
+    drag()
+    XCTAssertFalse(undo.isEnabled, "Der Finger hat gezeichnet")
+    finger.tap()
+    drag()
+    XCTAssertTrue(undo.isEnabled, "Der Finger zeichnet trotz Schalter nicht")
+    finger.tap()
+  }
   // Kompakt: the sheet gets the screen and keeps its size whatever opens on top of it.
   func testKompaktAreaPopoversAndEdges() {
     continueAfterFailure = false
@@ -169,7 +191,7 @@ final class PadUITests: XCTestCase {
     func launch(_ extra: [String] = []) {
       app.terminate()
       app = XCUIApplication()
-      app.launchArguments = ["-Test", "-NWKompaktStart", "NO", "-NWDesign", "Kompakt"] + extra
+      app.launchArguments = ["-Test", "-FingerZeichnen", "YES", "-NWKompaktStart", "NO", "-NWDesign", "Kompakt"] + extra
       app.launch()
       XCTAssertTrue(app.otherElements["Zeichenfläche"].firstMatch.waitForExistence(timeout: 20))
       sleep(1)
@@ -331,7 +353,7 @@ final class PadUITests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
     let app = XCUIApplication()
-    app.launchArguments = ["-Test"]
+    app.launchArguments = ["-Test", "-FingerZeichnen", "YES"]
     app.launch()
     let canvas = app.otherElements["Zeichenfläche"].firstMatch
     XCTAssertTrue(canvas.waitForExistence(timeout: 20))

@@ -89,7 +89,7 @@ import UniformTypeIdentifiers
 struct PadSettings: View {
   @AppStorage("AquaTheme") var appearance = "System"
   @AppStorage("NWDesign") var design = "Kompakt"
-  @AppStorage(PadInput.key) var finger = true
+  @AppStorage(PadInput.key) var finger = false
   var body: some View {
     Picker("Darstellung", selection: $appearance) {
       Text("Hell").tag("Aqua")

@@ -105,10 +105,15 @@ enum BarKind: String, CaseIterable {
       return family == "Revu"
         ? tools : tools + [item("shapes", "Formen", "square.on.circle"), item("insert", "Einfügen", "plus.circle"), item("color", "Farbwähler", "paintpalette")]
     case .pen:
-      return [
+      let pen = [
         item("pens", "Stiftarten", "pencil.tip"), item("widths", "Strichstärken", "lineweight"), item("colors", "Farben", "circle.fill"),
         item("palette", "Farbwähler", "paintpalette"), item("settings", "Stifteinstellungen", "slider.horizontal.3", fixed: true),
       ]
+      #if os(macOS)
+        return pen
+      #else
+        return pen + [item("finger", "Mit dem Finger zeichnen", "hand.draw")]
+      #endif
     case .foot:
       return [
         item("save", "Speicheranzeige", "checkmark.circle"), item("home", "Startseite", "house"), item("note", "Schnellnotiz", "square.and.pencil"),
