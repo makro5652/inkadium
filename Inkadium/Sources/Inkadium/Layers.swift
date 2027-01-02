@@ -1,12 +1,21 @@
 import SwiftUI
 
 // How a layer of a page is drawn. Objects refer to it by name (Item.layer).
-struct LayerStyle: Codable, Equatable {
-  var name: String
+struct LayerStyle: Keeping, Equatable {
+  var name = ""
   var opacity: Double?  // 0...1, nil: 1
   var blend: String?  // Raw value of LayerBlend. Kept as text, so unknown modes survive.
   var locked: Bool?
   var clip: Bool?  // Shows only where the layer below has colour.
+  static let known = names()
+  var extra: [String: Unknown]?
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws {
+    try c.field("name", &name)
+    try c.field("opacity", &opacity)
+    try c.field("blend", &blend)
+    try c.field("locked", &locked)
+    try c.field("clip", &clip)
+  }
 }
 enum LayerBlend: String, CaseIterable {
   case normal = "Normal"
