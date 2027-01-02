@@ -110,7 +110,13 @@ class Painter(private val pictures: (String, Int) -> Picture) {
         this.color = color
         strokeWidth = width.toFloat()
     }
-    private fun shade(t: Item) = if (!t.ink.gradient) null else LinearGradient(0f, 0f, max(0.01, t.box.w).toFloat(), max(0.01, t.box.h).toFloat(), rgb(t.ink.color), rgb(t.ink.end), Shader.TileMode.CLAMP)
+    private fun shade(t: Item, tone: Double = 0.0) = if (!t.ink.gradient) null else LinearGradient(0f, 0f, max(0.01, t.box.w).toFloat(), max(0.01, t.box.h).toFloat(), toned(rgb(t.ink.color), tone), toned(rgb(t.ink.end), tone), Shader.TileMode.CLAMP)
+    /** Towards white (positive) or black (negative). */
+    private fun toned(c: Int, tone: Double): Int {
+        if (tone == 0.0) return c
+        fun f(shift: Int) = (c shr shift and 255).let { (if (tone < 0) it * (1 + tone) else it + (255 - it) * tone).roundToInt() shl shift }
+        return 0xFF000000.toInt() or f(16) or f(8) or f(0)
+    }
     private fun label(c: Canvas, text: String, x: Double, y: Double, size: Double, color: String, bold: Boolean = false) = Texts.draw(c, Texts.layout(listOf(Run(text, size = size, color = color, bold = bold))), x, y)
 
     fun paper(c: Canvas, page: Page, area: Box, zoom: Double) {
@@ -325,14 +331,14 @@ class Painter(private val pictures: (String, Int) -> Picture) {
             for (coat in look.coats) {
                 val alpha = (255 * coat.alpha * if (whole) 1.0 else t.ink.opacity).toInt()
                 if (coat.paper != null) c.saveLayerAlpha(room, alpha)
-                c.drawPath(coat.path, pen(Paint.Style.FILL, if (coat.white) 0xFFFFFFFF.toInt() else rgb(t.ink.color)).apply {
-                    if (!coat.white) shader = shade(t)
+                c.drawPath(coat.path, pen(Paint.Style.FILL, if (coat.white) 0xFFFFFFFF.toInt() else toned(rgb(t.ink.color), coat.tone)).apply {
+                    if (!coat.white) shader = shade(t, coat.tone)
                     if (coat.paper == null) this.alpha = alpha
                     if (coat.lift) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
                 })
-                if (coat.paper != null) { grain(c, room, Grain.paper(coat.paper), look.grain, look.anchor); c.restore() }
+                if (coat.paper != null) { grain(c, room, Grain.paper(coat.paper, look.paper), look.grain, look.anchor); c.restore() }
             }
-            if (look.mottle > 0) grain(c, room, Grain.pigment(look.mottle), 0.625, look.anchor)
+            if (look.mottle > 0) grain(c, room, Grain.pigment(look.mottle), look.blotch, look.anchor)
             if (whole) c.restore()
             return
         }

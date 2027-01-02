@@ -408,7 +408,7 @@ export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), 
     if (!sound(t) || !visible(page, t)) continue;
     const frame = t.kind === "Druckrahmen" && ++frames;
     if (skip?.has(t.id) || (plain && (frame || t.hidden))) continue;
-    const [u, v, w, h] = bounds(t), more = 24 + (t.hidden ? 20 / scale : 0);
+    const [u, v, w, h] = bounds(t), more = 24 + (t.ink.scatter ? t.ink.width : 0) + (t.hidden ? 20 / scale : 0);
     if (count > 1 && (v > area[3] + more || v + h < y - more)) continue;
     list.push({ t, frame, room: [u - more, v - more, u + w + more, v + h + more] });
   }

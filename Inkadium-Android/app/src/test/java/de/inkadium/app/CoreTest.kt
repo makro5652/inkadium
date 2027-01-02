@@ -190,6 +190,64 @@ class CoreTest {
     }
     @Test fun layersAreDrawn() = layersLook()
     @Test @Config(sdk = [28]) fun layersAreDrawnBeforeAndroid10() = layersLook()
+    private val brushes = listOf("Tusche", "Bandzug", "Doppelspur", "Borsten", "Kohle", "Kreide", "Lasur", "Airbrush", "Sprühfarbe", "Perlen", "Striche", "Sterne", "Kreuze", "Schraffur", "Licht", "Welle").map { it to "studio" } +
+        listOf("Kohle bleistift6b", "Kreide buntstift", "Kohle kohleweich", "Kreide roetel", "Tusche tuschpinsel", "Tusche gelstift", "Bandzug spitzfeder", "Borsten trockenpinsel", "Borsten gouache", "Borsten oel", "Lasur aquarellnass",
+            "Kreide pastell", "Sprühfarbe schwamm", "Sprühfarbe farbspritzer", "Airbrush rauch", "Sprühfarbe halbton", "Licht neon", "Sterne glitzer", "Schraffur kreuzschraffur", "Sterne blaetter", "Schraffur gras", "Doppelspur kontur").map { it.split(" ").let { (tip, name) -> tip to "studio.$name" } }
+    private fun wave(tip: String, nib: String, change: JSONObject.() -> Unit = {}) = Item.path("Stift", List(91) { (it * 4 + 20.0).let { x -> Pt(x, 60 + 22 * kotlin.math.sin(x / 38)) } },
+        Ink.base().put("color", "205080").put("width", 16).put("smooth", 0).put("tip", tip).put("nib", nib).put("spacing", 0.3).put("texture", 0.58).apply(change), List(91) { 0.75 + 0.4 * kotlin.math.sin(it / 9.0) })
+    private fun drawn(vararg items: Item) = Bitmap.createBitmap(800, 240, Bitmap.Config.ARGB_8888).let { b ->
+        b.eraseColor(-1)
+        val c = Canvas(b).apply { scale(2f, 2f) }
+        val p = Painter { _, _ -> Picture.Missing }
+        items.forEach { p.item(c, it) }
+        IntArray(800 * 240).also { b.getPixels(it, 0, 800, 0, 0, 800, 240) }
+    }
+    /** Blocks of 8 pixels with another tone. Single grains do not count. */
+    private fun differing(a: IntArray, b: IntArray): Int {
+        fun tones(a: IntArray) = IntArray(9000).also { t -> a.forEachIndexed { i, c -> for (k in 0..2) t[(i / 6400 * 100 + i % 800 / 8) * 3 + k] += c shr k * 8 and 255 } }
+        val (s, t) = tones(a) to tones(b)
+        return (0 until 3000).count { i -> (0..2).any { kotlin.math.abs(s[i * 3 + it] - t[i * 3 + it]) > 768 } }
+    }
+    @Test fun studioBrushes() {
+        val times = mutableListOf<String>()
+        for ((tip, nib) in brushes) {
+            val start = System.nanoTime()
+            val a = drawn(wave(tip, nib))
+            times += "$tip $nib ${(System.nanoTime() - start) / 1000000}"
+            assertTrue("$nib $tip", a.any { it and 255 < 215 })
+            assertArrayEquals(a, drawn(wave(tip, nib)))
+            if (nib == "studio") continue
+            val plain = drawn(wave(tip, "studio"))
+            assertTrue("$nib ${differing(a, plain)}", differing(a, plain) >= 20)
+            assertArrayEquals(plain, drawn(wave(tip, "studio.gibtesnicht")))
+            assertEquals("Welle", wave("Welle", nib).ink.brush)
+            // What lies away from the cut stays as it was.
+            val t = wave(tip, nib)
+            val parts = fragments(t, Pt(200.0, 60 + 22 * kotlin.math.sin(200 / 38.0)), 6.0)
+            val b = drawn(*parts.toTypedArray())
+            assertEquals(nib, 2, parts.size)
+            val off = a.indices.count { i -> kotlin.math.abs(i % 800 / 2 - 200) >= 42 && (0..2).any { k -> kotlin.math.abs((a[i] shr k * 8 and 255) - (b[i] shr k * 8 and 255)) > 64 } }
+            assertTrue("$nib: $off Bildpunkte", off <= 12)
+        }
+        println("Pinsel in ms: $times")
+        for (key in listOf("scatter", "sizeJitter", "angleJitter")) assertTrue(key, differing(drawn(wave("Schraffur", "studio.gras")), drawn(wave("Schraffur", "studio.gras") { put(key, 1) })) >= 20)
+        System.getenv("PINSELBILD")?.let { file ->
+            val b = Bitmap.createBitmap(3200, 2400, Bitmap.Config.ARGB_8888)
+            brushes.forEachIndexed { i, (tip, nib) -> b.setPixels(drawn(wave(tip, nib) { put("width", 22) }), 0, 800, i % 4 * 800, i / 4 * 240, 800, 240) }
+            File(file).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+    @Test fun tiltedStrokesAreWider() {
+        fun flat(force: Double, change: JSONObject.() -> Unit) = Item.path("Stift", List(11) { Pt(it * 20.0, 0.0) }, Ink.base().put("width", 10).put("smooth", 0).put("tip", "Kohle").apply(change), List(11) { force })
+        fun tall(t: Item) = drawn(t.moved(0.0, 60.0)).let { a -> (0 until 240).count { a[it * 800 + 200] != -1 } / 2.0 }
+        val (wide, old) = flat(3.6) { put("tilt", 1) } to flat(3.6) {}
+        assertEquals(61.2, wide.box.h, 0.01)
+        assertEquals(17.0, old.box.h, 0.01)
+        assertEquals(36.0, tall(wide), 3.0)
+        assertEquals(15.0, tall(old), 2.0)
+        assertTrue(wide.touches(Pt(100.0, 15.0), 1.0) && !old.touches(Pt(100.0, 15.0), 1.0))
+        assertEquals(listOf(2, 1), listOf(wide, old).map { fragments(it, Pt(100.0, 15.0), 4.0).size })
+    }
     @Test fun notebooksOnTheDevice() {
         val s = Store(app)
         val b = s.addBook("Biologie")

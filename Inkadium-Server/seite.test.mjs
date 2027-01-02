@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changes, drawable, hit, merge, page, pictured, stroke } from "./public/seite.js";
+import { changes, drawable, hit, merge, page, pictured, stroke, without } from "./public/seite.js";
 
 test("Seiten im Browser: Zusammenführen, Vergleich mit dem Bild, Treffer", () => {
   const t = (id, value = "") => ({ id, value, kind: "Text", ink: {} });
@@ -30,4 +30,32 @@ test("Seiten im Browser: Zusammenführen, Vergleich mit dem Bild, Treffer", () =
   assert.ok(!drawable({ ...s, ink: { ...s.ink, tip: {} } }));
   const p = page(crypto.randomUUID(), crypto.randomUUID(), "", "Endlos", "Punkte", new Date(2026, 11, 26)).page;
   assert.deepEqual([p.name, p.items[0].value, p.items[1].value], ["Samstag, 26. Dezember 2026", "", "Samstag, 26. Dezember 2026"]);
+});
+
+test("Bild ohne einzelne Objekte zählt Ebenengruppen richtig", () => {
+  const names = ["beginMarkedContent", "beginMarkedContentProps", "endMarkedContent", "paintFormXObjectBegin", "paintFormXObjectEnd", "constructPath", "endPath", "fill", "showText", "setFillRGBColor"];
+  const OPS = Object.fromEntries(names.map((n, i) => [n, i + 1]));
+  // Each entry is an operation, a path with what ends it, or a text with the object it belongs to.
+  const seen = (ops, ids, hidden) => {
+    const list = { fnArray: [], argsArray: [] };
+    for (const op of ops) {
+      const [name, arg] = op.split(" ");
+      list.fnArray.push(OPS[name]);
+      list.argsArray.push([name === "constructPath" ? OPS[arg] : arg]);
+    }
+    const filter = without(OPS, () => list, ids, new Set(hidden));
+    return ops.filter((_, i) => filter(i)).filter((op) => op.startsWith("showText")).map((op) => op.at(-1)).join("");
+  };
+  const object = (x, ...inside) => ["beginMarkedContentProps", "showText " + x, ...inside, "endMarkedContent"];
+  const form = (...inside) => ["paintFormXObjectBegin", ...inside.flat(), "paintFormXObjectEnd"];
+  // b and c lie in a layer with a look of its own, which is a form outside of every object.
+  const layers = [...object("a"), ...form(object("b"), object("c")), ...object("d")];
+  assert.deepEqual(["a", "b", "c", "d"].map((x) => seen(layers, ["a", "b", "c", "d"], [x])), ["bcd", "acd", "abd", "abc"]);
+  // A limited layer lies in the form of another one.
+  assert.equal(seen([...form(object("a"), form(object("b"))), ...object("c")], ["a", "b", "c"], ["b"]), "ac");
+  // The marks of a picture inside an object belong to the picture, not to the page.
+  const picture = [...object("a", ...form(object("x"), form(object("y")))), ...object("b")];
+  assert.deepEqual([seen(picture, ["a", "b"], ["a"]), seen(picture, ["a", "b"], ["b"])], ["b", "axy"]);
+  const filter = without(OPS, () => ({ fnArray: [OPS.beginMarkedContent, OPS.constructPath, OPS.constructPath, OPS.setFillRGBColor], argsArray: [[], [OPS.endPath], [OPS.fill], []] }), ["a"], new Set(["a"]));
+  assert.deepEqual([0, 1, 2, 3].map(filter), [true, true, false, true], "Beschneiden und Farben bleiben");
 });
