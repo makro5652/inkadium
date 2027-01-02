@@ -10,7 +10,7 @@ import * as B from "./bars.js";
 
 const interests = ["Notizen & Organisation", "Studieren & Lernen", "Unterrichten", "Zeichnen & Gestalten", "Arbeiten & Planen", "Selbst zusammenstellen"];
 const standard = ["Auswahl", "Lasso", "Hand", "Stift", "Textmarker", "Radierer", "Text", "Formen", "Einfügen", "Laser"];
-const newSet = () => ({ order: [...standard], size: "Normal", edge: "oben", colors: [], groups: true });
+const newSet = () => ({ order: [...standard], edge: "oben", colors: [], groups: true });
 let prefs, generation = 0;
 const active = () => prefs.sets.find(x => x.name === prefs.active);
 export const revision = () => generation;
@@ -24,6 +24,8 @@ export async function init() {
     for (const set of prefs.sets) set.hidden ??= [...T.board.hiddenTools];
     S.setOwn("workspace-v1", prefs).then(() => T.set({ hiddenTools: [] })).catch(fail);
   }
+  // Small, medium and large of before became a percentage.
+  if (T.board.barScale == null) T.set({ barScale: B.barScale(undefined, active()?.size) });
   apply();
 }
 export function visit(id) {
@@ -40,7 +42,7 @@ const colors = { Standard: "", Blau: "#2263ba", Violett: "#7945ac", Grün: "#137
 function apply() {
   const bar = active();
   document.body.dataset.edge = bar.edge;
-  document.body.dataset.tools = bar.size;
+  document.documentElement.style.setProperty("--bars", B.barScale(T.board.barScale) / 100);
   document.body.classList.toggle("noCards", !visible("cards"));
   for (const key of ["--teal", "--ink-accent", "--band"]) document.documentElement.style.setProperty(key, colors[prefs.accent]);
   generation++;

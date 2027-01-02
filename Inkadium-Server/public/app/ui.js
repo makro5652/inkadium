@@ -412,6 +412,7 @@ const rows = {
   Ansicht: () => {
     const p = T.current(), endless = !!p && !g.paperBox(p);
     return [named("center", "Zentrieren", V.standard), named("full", "Ganze Seite", () => V.fit()), named("paper", "Breite", V.fitWidth), line(),
+      named("grid", "Größe", (e) => pop(e.currentTarget, scaleControl(), { cls: "tool" }), { title: "Größe der Leisten", "data-key": "Größe der Leisten" }),
       drop("Raster: " + (p?.grid ?? "–"), () => ["Blanko", "Punkte", "Karos", "Linien"].map((n) => [n, () => (T.set({ grid: n }), T.edit((s) => ({ ...s, grid: n }))), { checked: p?.grid === n }]), { icon: "grid", "data-key": "Raster" }),
       drop("Papier: " + (p?.paper ?? "–"), () => Object.entries(formats).map(([n, label]) => [label, () => setFormat(n), { checked: p?.paper === n }]), { icon: "paper", "data-key": "Papier" }),
       named("full", "Endlos", toggleEndless, { on: endless, title: "Endlospapier an oder aus" }),
@@ -426,12 +427,29 @@ function setFormat(paper) {
   const p = T.current();
   if (!p || p.paper === paper) return;
   const next = convert(p, paper);
-  if (!next) return toast("Der Inhalt ist breiter als das Blatt. Die Seite bleibt, wie sie ist.");
+  if (!next) return toast("Etwas ist größer als ein Blatt, oder ein Druckrahmen stünde falsch. Die Seite bleibt, wie sie ist.");
   if (T.edit(() => next)) V.standard();
 }
 export function toggleEndless() {
   const p = T.current();
-  if (p) setFormat(g.paperBox(p) ? "Endlos" : sheetsFor(p, board.paper));
+  if (!p) return;
+  setFormat(g.paperBox(p) ? "Endlos" : sheetsFor(p, board.paper));
+}
+// One size for all bars, applied while the slider moves.
+function setScale(value) {
+  board.barScale = B.barScale(value);
+  T.keepPrefs();
+  document.documentElement.style.setProperty("--bars", board.barScale / 100);
+  return board.barScale;
+}
+function scaleControl() {
+  const out = h("output", {}), input = h("input", { type: "range", min: 60, max: 140, step: 5, "aria-label": "Größe der Leisten", oninput: () => show(input.value) });
+  const show = (v) => {
+    input.value = setScale(v);
+    out.textContent = board.barScale + " %";
+  };
+  show(B.barScale(board.barScale));
+  return h("div", { class: "scale" }, h("span", {}, "Größe der Leisten"), input, out, say("Zurücksetzen", { title: "Zurücksetzen auf 100 %", onclick: () => show(100) }));
 }
 const newText = () => (board.paper === "Endlos" || board.sheets === 1 ? board.paper : `${board.paper} · ${board.sheets} Blätter`);
 const newMenu = () => ["Neue Seiten", ...Object.entries(formats).map(([n, label]) => [label, () => T.set({ paper: n }), { checked: board.paper === n }]), "-",
@@ -664,7 +682,7 @@ export function bars() {
     const { bar, penbar } = W.looks();
     return [
       pick("Farben", { "": "Wie das System", light: "Hell", dark: "Dunkel" }, board.theme, (v) => (T.set({ theme: v }), theme(), redraw())),
-      pick("Symbole", { Klein: "Klein", Normal: "Mittel", Groß: "Groß" }, bar.size, (size) => W.changeLook({ size })),
+      scaleControl(),
       pick("Lage der Werkzeugzeile", { oben: "Oben", unten: "Unten", links: "Links", rechts: "Rechts", schwebend: "Schwebend" }, bar.edge, (edge) => W.changeLook({ edge })),
       check("Werkzeuge beschriften", !!bar.labels, (labels) => W.changeLook({ labels })),
       check("Gruppen trennen", bar.groups !== false, (groups) => W.changeLook({ groups })),
@@ -678,7 +696,8 @@ export function bars() {
     reset: () => {
       T.set({ theme: "", rail: true });
       theme();
-      W.changeLook({ size: "Normal", edge: "oben", labels: false, groups: true, penbar: true });
+      setScale(100);
+      W.changeLook({ edge: "oben", labels: false, groups: true, penbar: true });
     },
   });
 }

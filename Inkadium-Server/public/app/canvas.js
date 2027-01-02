@@ -6,7 +6,7 @@ import { isTape, layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
-import { Edge, panRange } from "./paper.js";
+import { Edge, extentOf, panRange } from "./paper.js";
 const { board, selection } = T;
 
 export const view = { x: 0, y: 0, z: 1, w: 1, h: 1 };
@@ -208,8 +208,8 @@ export function standard() {
   if (!p) return;
   const W = wide(), z = Math.min(1.5, Math.max(0.1, (view.w - 36) / W));
   let [ox, oy] = [0, 0];
-  const b = g.extent(p);
-  if (!g.paperBox(p) && b && !g.touches(b, [0, 0, ...g.a4])) [ox, oy] = b;
+  const b = !g.paperBox(p) && extentOf(p);
+  if (b && !g.touches(b, [0, 0, ...g.a4])) [ox, oy] = b;
   Object.assign(view, { z, x: Math.max(18, (view.w - W * z) / 2) - ox * z, y: 50 - oy * z });
   moved();
 }
@@ -227,6 +227,9 @@ export function fitWidth() {
   moved();
 }
 export function show(id) {
+  // At once, not with the next picture: going back and forth must not keep anything uncovered.
+  peeled.clear();
+  peeledOn = id;
   const old = views.get(id);
   cost = 0;
   if (old) Object.assign(view, old, { w: stage.clientWidth, h: stage.clientHeight }), moved();

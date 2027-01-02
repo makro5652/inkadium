@@ -99,6 +99,76 @@ test("Webapp · Seiten", { skip: missing && "Firefox fehlt", timeout: 120000 }, 
   await p.shot("pinselstudio");
   await p.js("import('/app/ui.js').then(U=>U.toggleStudio())");
 
+  // Finding 12: going away and back before the next picture leaves nothing uncovered.
+  assert.equal(await p.js("(async()=>{const V=await import('/app/canvas.js'),U=await import('/app/ui.js'),S=await import('/app/store.js'),T=await import('/app/tools.js');const pages=S.tree(S.state.book).treePages(),a=S.state.page;V.uncover([T.current().items.find(t=>t.role==='klebeband').id]);U.go(pages.find(x=>x!==a));U.go(a);return V.uncovered().length})()"), 0);
+
+  // Finding 10: however wide the columns were dragged or saved, the sheet keeps its place.
+  await p.js("localStorage.setItem('notizwerk-sizes',JSON.stringify({Spalte:[1200,0],Pinselstudio:[1200,0]}))");
+  await p.open("app/?breit");
+  await p.until("document.body.classList.contains('ready') && document.querySelector('.stage').offsetWidth");
+  await p.js("document.querySelector('dialog.workspace')?.close()");
+  await p.js("import('/app/ui.js').then(U=>U.toggleStudio())");
+  await p.until("!document.querySelector('.studio').hidden");
+  for (const width of [1280, 900]) {
+    await cmd("browsingContext.setViewport", { context: p.context, viewport: { width, height: 860 } });
+    await wait(200);
+    const [stage, edge] = JSON.parse(await p.js("JSON.stringify([document.querySelector('.stage').offsetWidth,document.querySelector('.studio-edge').getBoundingClientRect().right])"));
+    assert.ok(stage >= 280 && edge <= width, `Fenster ${width}: Blatt ${stage}, Griff ${edge}`);
+  }
+  await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 1280, height: 860 } });
+  await p.js("localStorage.removeItem('notizwerk-sizes')");
+  await p.js("import('/app/ui.js').then(U=>U.toggleStudio())");
+  await p.open("app/?weiter");
+  await p.until("document.body.classList.contains('ready') && document.querySelector('.tree .page')");
+  await p.js("document.querySelector('dialog.workspace')?.close()");
+
+  // The size of the bars: one slider, from the window and from "Ansicht", at once and kept.
+  const bars = () => p.js("JSON.stringify(['.top','.tools','.rail','.chip','.tools .icon svg','.stage'].map(q=>{const r=document.querySelector(q).getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)]}))").then(JSON.parse);
+  const slide = (value) => p.js(`(()=>{const i=document.querySelector('[aria-label="Größe der Leisten"]');i.value=${value};i.dispatchEvent(new Event('input'))})()`);
+  await p.press("Zeichnen");
+  const normal = await bars();
+  const shots = async (size) => {
+    await p.shot("leisten-" + size);
+    await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 390, height: 760 } });
+    await wait(250);
+    assert.ok(await p.js("document.documentElement.scrollWidth<=innerWidth && [...document.querySelectorAll('.top button, .chip button')].filter(b=>b.offsetParent).every(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})"), size + ": nichts ragt über den Rand");
+    await p.shot("leisten-schmal-" + size);
+    await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 1280, height: 860 } });
+    await wait(250);
+  };
+  await shots(100);
+  await p.press("Ansicht");
+  await p.js("document.querySelector('.tools [title=\"Größe der Leisten\"]').click()");
+  await p.until("document.querySelector('.pop [aria-label=\"Größe der Leisten\"]')");
+  await p.shot("regler-ansicht");
+  for (const size of [60, 140]) {
+    await p.js("document.querySelector('.pop') || document.querySelector('.tools [title=\"Größe der Leisten\"]').click()");
+    await slide(size);
+    assert.equal(await p.js("document.querySelector('.pop output').textContent"), size + " %");
+    await p.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+    await p.press("Zeichnen");
+    await wait(250);
+    const now = await bars();
+    for (const [k, name] of [[0, "oben"], [1, "Werkzeuge"], [4, "Symbol"]]) assert.ok(size < 100 ? now[k][1] < normal[k][1] : now[k][1] > normal[k][1], `${name} bei ${size}: ${now[k]} gegen ${normal[k]}`);
+    assert.ok(size < 100 ? now[2][0] < normal[2][0] && now[5][1] > normal[5][1] : now[2][0] > normal[2][0] && now[5][1] < normal[5][1], "Heftleiste und Blatt");
+    await shots(size);
+    await p.press("Ansicht");
+  }
+  // The way back works in a narrow window at the largest size.
+  await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 390, height: 760 } });
+  await p.js("document.querySelector('.topright [title=\"Weitere Funktionen\"]').click()");
+  await p.press("Leisten anpassen …", ".menu");
+  await p.press("Zurücksetzen", ".bars");
+  assert.equal(await p.js("document.querySelector('.bars .scale output').textContent + getComputedStyle(document.documentElement).getPropertyValue('--bars')"), "100 %1");
+  await p.shot("regler-schmal");
+  await slide(80);
+  await p.js("document.querySelector('dialog.barsWindow').close()");
+  await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 1280, height: 860 } });
+  await p.open("app/?gemerkt");
+  await p.until("document.body.classList.contains('ready')");
+  assert.equal(await p.js("getComputedStyle(document.documentElement).getPropertyValue('--bars')"), "0.8");
+  await p.js("document.querySelector('dialog.workspace')?.close()");
+
   // A narrow window in the dark: nothing sticks out, and the window of the bars fits.
   await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 390, height: 760 } });
   await ask("(T.set({theme:'dark'}),document.documentElement.dataset.theme='dark',0)");

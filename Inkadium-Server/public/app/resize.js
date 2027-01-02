@@ -26,7 +26,6 @@ export function resizable(box, key, { grip, x = 1, both = false, center = false,
   const put = (size) => {
     const [w, h] = size ?? [];
     box.style.width = w ? w + "px" : "";
-    box.style.flex = w && !both ? "none" : "";
     if (both) box.style.height = h ? h + "px" : "";
     // Never larger than the window, also after it became smaller.
     box.style.maxWidth = w ? "calc(100vw - 10px)" : "";

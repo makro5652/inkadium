@@ -229,8 +229,6 @@ dialog.workspace{width:min(720px,94vw)}
 .reference b{display:block;margin-bottom:8px}
 .class .reference,.noCards .outline footer>[title="Lernkarten"]{display:none}
 body[data-edge=unten] .tools{order:2}
-body[data-tools=Klein] .tools button{min-height:32px;min-width:32px;height:32px}
-body[data-tools=Groß] .tools button{min-height:52px;min-width:52px}
 body:is([data-edge=links],[data-edge=rechts],[data-edge=schwebend]) .tools{position:fixed;z-index:4;border-radius:12px;box-shadow:var(--shadow);max-width:85vw;bottom:12px}
 body:is([data-edge=links],[data-edge=rechts]) .tools{top:66px;flex-direction:column;overflow:auto;max-width:140px}
 body[data-edge=links] .tools{left:6px}
@@ -303,13 +301,6 @@ body:not([data-edge=links],[data-edge=rechts]) .tools>:last-child{margin-right:a
 .bars li label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .bars li button { min-width: 44px; min-height: 44px; }
 .bars footer { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-body:is([data-tools=Klein], [data-tools=Groß]) :is(.topright, .penbar, .chip, .leave, .float.top, .tabsrow) button { min-height: var(--target); }
-body[data-tools=Klein] { --target: 32px; }
-body[data-tools=Klein] :is(.topright, .penbar, .chip, .leave, .float.top, .tabsrow) button { min-width: 32px; height: var(--target); }
-body[data-tools=Groß] { --target: 52px; }
-body[data-tools=Groß] :is(.topright, .penbar, .chip, .leave, .float.top) button { min-width: var(--target); }
-body[data-tools=Klein] :is(.tools, .topright, .penbar, .chip, .leave, .float.top, .tabsrow) svg { width: 18px; height: 18px; }
-body[data-tools=Groß] :is(.tools, .topright, .penbar, .chip, .leave, .float.top, .tabsrow) svg { width: 28px; height: 28px; }
 .tools .range { display: flex; align-items: center; gap: 2px; }
 body.noRail .rail { display: none; }
 .locked button { margin-left: 10px; }
@@ -320,7 +311,77 @@ body.noRail .rail { display: none; }
 .side[hidden] + .edge, .edge:has(+ .studio[hidden]) { display: none; }
 .side { max-width: 70vw; }
 .studio, .reference { max-width: 70vw; }
+/* The sheet keeps its place: the columns beside it give way, whatever width was chosen. */
+.work { min-width: 280px; }
+.side { flex: 0 1 auto; min-width: 140px; }
+.studio { flex: 0 1 auto; min-width: 170px; }
+.reference { min-width: 140px; }
 .reference { position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .refbody { overflow: auto; min-height: 0; }
 .reference > .edge { position: absolute; left: 4px; top: 0; bottom: 0; }
-@media (max-width: 859px) { .edge { display: none; } .side { max-width: 86vw; } }
+@media (max-width: 859px) { .edge { display: none; } .side { max-width: 86vw; } .work { min-width: 0; } }
+
+/* Size of all bars, "Größe der Leisten": symbols, text, spacing and height together. --hit is the side of a
+   button. Fingers keep 44 pt, as much as fits beside each other without overlapping. */
+:root { --bars: 1; --hit: calc(44px * var(--bars)); }
+@media (pointer: coarse) { :root { --hit: max(44px, calc(44px * var(--bars))); } }
+:is(.top, .tools, .float, .rail) { font-size: calc(14px * var(--bars)); }
+:is(.top, .tools, .float, .rail) button { min-height: calc(32px * var(--bars)); padding: calc(4px * var(--bars)) calc(12px * var(--bars)); }
+:is(.top, .tools, .float, .rail) svg { width: calc(22px * var(--bars)); height: calc(22px * var(--bars)); }
+:is(.top, .tools, .float, .rail) .icon { min-width: var(--hit); min-height: var(--hit); padding: calc(4px * var(--bars)) calc(8px * var(--bars)); gap: calc(6px * var(--bars)); }
+:is(.top, .tools, .float, .rail) .icon svg.art { width: calc(28px * var(--bars)); height: calc(28px * var(--bars)); }
+:is(.top, .tools, .float) .named { font-size: .79em; min-width: max(var(--hit), calc(50px * var(--bars))); padding: calc(3px * var(--bars)) calc(6px * var(--bars)); }
+:is(.top, .tools, .float) .drop { gap: calc(6px * var(--bars)); }
+:is(.top, .tools, .float) .drop svg { width: calc(14px * var(--bars)); height: calc(14px * var(--bars)); }
+:is(.top, .tools, .float) .drop svg:first-child:not(:last-child) { width: calc(18px * var(--bars)); height: calc(18px * var(--bars)); }
+:is(.tools, .float) .dot { width: var(--hit); height: var(--hit); padding: calc(8px * var(--bars)); }
+:is(.tools, .float) .dot i { width: calc(26px * var(--bars)); height: calc(26px * var(--bars)); }
+:is(.tools, .float) .swatch { width: calc(32px * var(--bars)); height: calc(32px * var(--bars)); min-height: 0; padding: 0; border-width: calc(4px * var(--bars)); }
+:is(.tools, .float) hr { height: calc(26px * var(--bars)); margin: 0 calc(5px * var(--bars)); }
+:is(.tools, .float) .aa span { font-size: 1.29em; }
+.top { height: max(calc(48px * var(--bars)), calc(var(--hit) + 2px)); gap: calc(4px * var(--bars)); padding: 0 calc(6px * var(--bars)); }
+.top .path { width: calc(240px * var(--bars)); padding: calc(2px * var(--bars)) calc(8px * var(--bars)); }
+.top .path small { font-size: .79em; }
+.top .path b { font-size: .93em; }
+.top .tab { min-height: calc(36px * var(--bars)); padding: calc(4px * var(--bars)) calc(12px * var(--bars)); }
+.top .saved { font-size: .86em; }
+.tools { min-height: calc(var(--hit) + 6px * var(--bars)); gap: calc(2px * var(--bars)); padding: calc(2px * var(--bars)) calc(8px * var(--bars)); }
+.tools output { width: calc(56px * var(--bars)); }
+.tools .width { width: calc(110px * var(--bars)); }
+.float.top { padding: calc(4px * var(--bars)) calc(10px * var(--bars)); }
+.float .icon, .float.top .icon { min-width: calc(38px * var(--bars)); }
+.float input[type=number] { width: calc(76px * var(--bars)); min-height: calc(34px * var(--bars)); }
+.penbar { gap: calc(2px * var(--bars)); padding: calc(3px * var(--bars)) calc(8px * var(--bars)); }
+.penbar .stroke::before { width: calc(20px * var(--bars)); height: calc(2px * var(--bars)); }
+.penbar .s1::before { height: calc(4px * var(--bars)); }
+.penbar .s2::before { height: calc(7px * var(--bars)); }
+.chip, .leave { padding: calc(2px * var(--bars)) calc(6px * var(--bars)); }
+.chip button:not(.icon) { min-width: calc(62px * var(--bars)); min-height: var(--hit); }
+.rail { width: max(calc(54px * var(--bars)), calc(var(--hit) + 8px * var(--bars))); gap: calc(8px * var(--bars)); padding: calc(8px * var(--bars)) calc(4px * var(--bars)); }
+.rail > svg { width: calc(14px * var(--bars)); }
+.rail button { min-height: 0; padding: calc(3px * var(--bars)); }
+.rail .books { font-size: .79em; width: calc(46px * var(--bars)); min-height: calc(50px * var(--bars)); }
+.rail .badge { width: calc(38px * var(--bars)); height: calc(38px * var(--bars)); font-size: .93em; }
+@media (pointer: coarse) {
+  :is(.top, .tools, .float) button { min-height: var(--hit); }
+  :is(.tools, .float) .swatch { min-height: 0; width: max(32px, calc(32px * var(--bars))); height: max(32px, calc(32px * var(--bars))); }
+  .float .icon, .float.top .icon { min-width: max(38px, calc(38px * var(--bars))); }
+  .rail .books { min-width: 44px; }
+  .top .tab { min-height: var(--hit); }
+}
+body:is([data-edge=links], [data-edge=rechts]) .tools { top: calc(48px * var(--bars) + 18px); max-width: calc(140px * var(--bars)); }
+body[data-edge=links]:not(.focus) main { margin-left: calc(var(--hit) + 22px * var(--bars)); }
+body[data-edge=rechts]:not(.focus) main { margin-right: calc(var(--hit) + 22px * var(--bars)); }
+.scale { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.scale input { flex: 1; min-width: 140px; min-height: 44px; }
+.scale output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.scale button { min-height: 44px; }
+@media (max-width: 1180px) { .top .path { width: calc(170px * var(--bars)); } .top .tab { padding: calc(4px * var(--bars)) calc(9px * var(--bars)); } }
+@media (max-width: 859px) {
+  .top { height: auto; }
+  .top .path { width: auto; }
+  .tabsrow { flex-wrap: wrap; }
+  /* The four tabs stay in one row at every size. */
+  .top .tab { flex: 1 1 auto; padding: calc(4px * var(--bars)) 2px; gap: 4px; font-size: min(.93em, 3.7vw); }
+  .top .tab svg { width: min(calc(18px * var(--bars)), 4.8vw); height: min(calc(18px * var(--bars)), 4.8vw); }
+}
