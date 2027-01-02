@@ -237,6 +237,79 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     let crowd: [JSON] = (0..<60).map { ["id": "s\($0)", "name": "Kind\($0) Müller", "login": "kind\($0).mueller", "class": $0 < 30 ? "7a" : "7b", "role": "student"] }
     try await picture("Schuelersuche", CGSize(width: 720, height: 520), false, PupilView(m: m, school: s, all: crowd, search: "müller kind5", grade: "7b").padding())
   }
+  // "Leisten anpassen": the window itself, arranged bars in every design, and enlarged windows.
+  @MainActor static func barWindows(_ out: URL) async throws {
+    let m = Board(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    m.page = Sheet(name: "Leisten", paper: .portrait, grid: .dots)
+    m.tool = .pen
+    m.showSide = false
+    let defaults = UserDefaults.standard
+    let before = [PersonalDesk.key, "NWDesign", "NWToolEdge", "NWGroesse.overview"].map { ($0, defaults.object(forKey: $0)) }
+    defer { for (key, value) in before { defaults.set(value, forKey: key) } }
+    defaults.removeObject(forKey: PersonalDesk.key)
+    defaults.set(true, forKey: "NWKompaktStart")
+    defaults.set("oben", forKey: "NWToolEdge")
+    func picture<V: View>(_ name: String, _ size: CGSize, _ dark: Bool, _ v: V) async throws {
+      let host = NSHostingView(
+        rootView: v.tint(teal).frame(width: size.width, height: size.height, alignment: .top)
+          .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light))
+      host.frame = CGRect(origin: .zero, size: size)
+      let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      w.isReleasedWhenClosed = false
+      w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      w.contentView = host
+      try await Task.sleep(nanoseconds: 900_000_000)
+      host.displayIfNeeded()
+      let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+      host.cacheDisplay(in: host.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+      w.contentView = nil
+    }
+    let personal = PersonalDesk()
+    defaults.set("Kompakt", forKey: "NWDesign")
+    for dark in [false, true] {
+      try await picture("Leisten-Fenster" + (dark ? "-dunkel" : ""), CGSize(width: 540, height: 660), dark,
+        BarEditor(m: m, personal: personal, bar: .tools, close: {}))
+    }
+    try await picture("Leisten-Fenster-Oben", CGSize(width: 540, height: 660), false, BarEditor(m: m, personal: personal, bar: .top, close: {}))
+
+    for design in ["Kompakt", "macOS", "Aqua Modern", "Revu"] {
+      let tools = BarKind.tools.items(design)
+      var layout = personal.layout(.tools, design)
+      layout.move(design == "Revu" ? "Text" : "insert", to: "Auswahl", tools)
+      for id in ["Lasso", "Laserpointer", "Hand"] { if let item = tools.first(where: { $0.id == id }) { layout.show(item, false) } }
+      personal.setLayout(layout, .tools, design)
+      for (kind, hidden, first) in [(BarKind.top, ["pages", "undo"], "overview"), (.foot, ["zoom", "help"], "pager"), (.pen, ["widths"], "colors")] {
+        guard BarKind.of(design).contains(kind) else { continue }
+        let items = kind.items(design)
+        var layout = personal.layout(kind, design)
+        for item in items where hidden.contains(item.id) { layout.show(item, false) }
+        layout.move(first, to: layout.arranged(items)[0].id, items)
+        personal.setLayout(layout, kind, design)
+      }
+    }
+    precondition(PersonalDesk().shown(.tools, "Kompakt").first == "insert")
+    precondition(!PersonalDesk().shown(.tools, "Kompakt").contains("Lasso"))
+    precondition(PersonalDesk().shown(.top, "Kompakt").first == "overview")
+    for (design, dark) in [("Kompakt", false), ("Kompakt", true), ("macOS", false), ("Aqua Modern", false), ("Revu", true)] {
+      defaults.set(design, forKey: "NWDesign")
+      try await picture("Leisten-angepasst-" + design + (dark ? "-dunkel" : ""), CGSize(width: 1100, height: 720), dark, Desk(m: m))
+    }
+    personal.reset(.tools, "Kompakt")
+    personal.reset(.top, "Kompakt")
+    precondition(PersonalDesk().shown(.tools, "Kompakt").contains("Lasso"))
+    precondition(PersonalDesk().shown(.top, "Kompakt") == BarKind.top.items("Kompakt").map(\.id))
+
+    // The same window with the usual and with a chosen size, the content grows along.
+    defaults.set("Kompakt", forKey: "NWDesign")
+    for (name, size) in [("Standard", ""), ("Gross", "640,640")] {
+      defaults.set(size, forKey: "NWGroesse.overview")
+      let host = NSHostingView(rootView: Desk(m: m).compactOverview.tint(teal))
+      precondition(host.fittingSize.width == (size.isEmpty ? 440 : 640), "Übersicht \(host.fittingSize)")
+      try await picture("Leisten-Uebersicht-" + name, host.fittingSize, false, Desk(m: m).compactOverview)
+    }
+    print("Leisten OK")
+  }
   // The layer panel alone and as a popover of the real layouts, light and dark.
   @MainActor static func layerPanels(_ out: URL) async throws {
     let m = Board(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
@@ -723,6 +796,7 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     func runs(_ n: Int) -> Bool { part == 0 || part == n }
     if runs(1) {
       try await layerPanels(out)
+      try await barWindows(out)
       try await drawingTools(out)
       try await drawingAids(out)
     }

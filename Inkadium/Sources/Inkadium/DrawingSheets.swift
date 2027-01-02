@@ -79,7 +79,8 @@ struct StickerPanel: View {
           }
         }
       }
-    }.padding(20).frame(minWidth: 340, idealWidth: 560, minHeight: 360, idealHeight: 520)
+    }.padding(20)
+      .sizable("stickers", 560, 520, least: CGSize(width: 340, height: 360), sheet: true)
       .onAppear(perform: load)
       .alert(
         "Sticker umbenennen",
@@ -199,6 +200,7 @@ struct TranscriptPanel: View {
         Button("Daneben einfügen") { apply(false) }
         Button("Ersetzen") { apply(true) }.buttonStyle(.borderedProminent)
       }
-    }.padding(20).frame(minWidth: 340, idealWidth: 480, minHeight: 280, idealHeight: 320)
+    }.padding(20)
+      .sizable("transcript", 480, 340, least: CGSize(width: 340, height: 300), sheet: true)
   }
 }

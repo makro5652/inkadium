@@ -21,7 +21,7 @@ extension Desk {
           if !m.privacy && !m.focusMode { CourseBar(m: m, school: school) }
           AnyView(compactCanvas).overlay(alignment: .bottom) { toolOverlay }
             .overlay(alignment: toolEdge == "rechts" ? .trailing : .leading) {
-              if sideTools { toolStrip(.vertical).modifier(Glass(radius: 24)).padding(10)
+              if sideTools { toolStrip(.vertical).modifier(Glass(radius: 24)).arrangeable(self, .tools).padding(10)
                 // The button that ends the focus mode sits in the corner above.
                 .padding(.top, m.focusMode && toolEdge == "rechts" ? 52 : 0) }
             }
@@ -79,38 +79,46 @@ extension Desk {
       if !m.privacy { placePicker.frame(width: narrow || (tight && macSide) || (macSide && teacherHere) ? 165 : tight || teacherHere || tasksHere ? 360 : 520) }
     }
     #endif
+    // Three groups, as many capsules as before in the usual order.
     ToolbarItemGroup(placement: .primaryAction) {
-      if m.privacy {
-        Button("Ansicht beenden") { togglePrivacy() }
-      } else if !narrow {
-        Button { m.performUndo(false) } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }
-          .disabled(m.past.isEmpty && !m.editingInline).help("Rückgängig")
-        Button { m.performUndo(true) } label: { Label("Wiederholen", systemImage: "arrow.uturn.forward") }
-          .disabled(m.future.isEmpty && !m.editingInline).help("Wiederholen")
-      }
+      if m.privacy { Button("Ansicht beenden") { togglePrivacy() } }
+      ForEach(macTopIDs.prefix(1), id: \.self) { macTopItem($0) }
     }
-    ToolbarItemGroup(placement: .primaryAction) { courseButtons }
-    ToolbarItemGroup(placement: .primaryAction) {
-      if !m.privacy {
-        Button {
-          m.finishInline()
-          jump = true
-        } label: { Label("Suche", systemImage: "magnifyingglass") }
-          .keyboardShortcut("k", modifiers: [.command, .shift]).help("Seiten und Befehle finden · ⇧⌘K")
-      }
+    ToolbarItemGroup(placement: .primaryAction) { ForEach(macTopIDs.dropFirst().prefix(1), id: \.self) { macTopItem($0) } }
+    ToolbarItemGroup(placement: .primaryAction) { ForEach(macTopIDs.dropFirst(2), id: \.self) { macTopItem($0) } }
+  }
+  var macTopIDs: [String] { personal.shown(.top, design) }
+  @ViewBuilder func macTopItem(_ id: String) -> some View {
+    switch id {
+    case "undo" where !m.privacy && !narrow:
+      Button { m.performUndo(false) } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }
+        .disabled(m.past.isEmpty && !m.editingInline).help("Rückgängig")
+      Button { m.performUndo(true) } label: { Label("Wiederholen", systemImage: "arrow.uturn.forward") }
+        .disabled(m.future.isEmpty && !m.editingInline).help("Wiederholen")
+    case "course": courseButtons
+    case "search" where !m.privacy:
+      Button {
+        m.finishInline()
+        jump = true
+      } label: { Label("Suche", systemImage: "magnifyingglass") }
+        .keyboardShortcut("k", modifiers: [.command, .shift]).help("Seiten und Befehle finden · ⇧⌘K")
+    case "overview":
       Button {
         m.finishInline()
         pop = .overview
       } label: { Label("Übersicht", systemImage: "square.grid.2x2") }
         .help("Übersicht").popover(isPresented: popped(.overview)) { compactOverview }
+    case "view":
       Button { pop = .view } label: { Label("Ansicht", systemImage: "rectangle.inset.filled") }
         .help("Ansicht")
         .popover(isPresented: Binding(get: { pop == .view || pop == .layers }, set: { if !$0 { pop = nil } })) {
           if pop == .layers { LayerPanel(m: m).presentationCompactAdaptation(.popover) }
-          else { fitted { compactView } }
+          else { viewPanel }
         }
+    case "more":
       Menu { moreItems } label: { Label("Mehr", systemImage: "ellipsis") }
         .menuIndicator(.hidden).help("Weitere Funktionen")
+    default: EmptyView()
     }
   }
   var mac: Bool { design == "macOS" }

@@ -112,47 +112,57 @@ extension Desk {
     let widths = m.tool == .pen ? [1.4, 2.5, 5] : [1.9, 3.3, 6]
     let base = marker ? ["FFCF12", "8DE08A", "F5A3CF", "7EC8E3", "FFA94D"] : ["000000", "0033A0", "DA291C", "00843D", "8031A7"]
     let colors = base + personal.options.bar.colors.filter { !base.contains($0) }
+    let shown = personal.shown(.pen, design)
     return HStack(spacing: 2) {
-      ForEach(PenPreset.defaults.indices, id: \.self) { i in
-        let pen = PenPreset.defaults[i], kind = PenArt.kind(pen.ink, pen.tool), active = kind == current
-        Button {
-          if active { penOptions = true } else { m.usePen(pen.ink) }
-        } label: {
-          PenArt(kind: kind, color: active ? m.ink.color : pen.ink.color, solid: active)
-            .frame(width: 44, height: 44)
-            .background(active ? accent.opacity(0.24) : .clear, in: RoundedRectangle(cornerRadius: 11))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(pen.name).accessibilityLabel(pen.name)
-          .accessibilityAddTraits(active ? .isSelected : [])
-      }
-      Divider().frame(height: 26).padding(.horizontal, 4)
-      ForEach(widths.indices, id: \.self) { i in
-        let active = abs(m.ink.width - widths[i]) < 0.05
-        Button { m.ink.width = widths[i] } label: {
-          Capsule().frame(width: 20, height: [1.5, 3.5, 6][i]).frame(width: 40, height: 40)
-            .background(active ? Color.primary.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 11))
-            .frame(height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(["Fein", "Mittel", "Breit"][i]).accessibilityLabel("Strich " + ["fein", "mittel", "breit"][i])
-          .accessibilityAddTraits(active ? .isSelected : [])
-      }
-      Divider().frame(height: 26).padding(.horizontal, 4)
-      ForEach(colors, id: \.self) { hex in
-        let active = m.ink.color == hex
-        Button { m.ink.color = hex } label: {
-          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 24, height: 24)
-            .overlay(Circle().stroke(.secondary.opacity(0.5), lineWidth: 0.5)).padding(4)
-            .overlay(Circle().stroke(active ? Color.primary : .clear, lineWidth: 2))
-            .frame(width: 38, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(Palette.name(hex)).accessibilityLabel("Farbe " + Palette.name(hex))
-          .accessibilityAddTraits(active ? .isSelected : [])
-      }
-      PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
-        .overlay {
-          Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-            .shadow(color: .black, radius: 1).allowsHitTesting(false).accessibilityHidden(true)
+      ForEach(shown, id: \.self) { id in
+        if id != shown.first && (id == "widths" || id == "colors") { Divider().frame(height: 26).padding(.horizontal, 4) }
+        switch id {
+        case "pens":
+          ForEach(PenPreset.defaults.indices, id: \.self) { i in
+            let pen = PenPreset.defaults[i], kind = PenArt.kind(pen.ink, pen.tool), active = kind == current
+            Button {
+              if active { penOptions = true } else { m.usePen(pen.ink) }
+            } label: {
+              PenArt(kind: kind, color: active ? m.ink.color : pen.ink.color, solid: active)
+                .frame(width: 44, height: 44)
+                .background(active ? accent.opacity(0.24) : .clear, in: RoundedRectangle(cornerRadius: 11))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).help(pen.name).accessibilityLabel(pen.name)
+              .accessibilityAddTraits(active ? .isSelected : [])
+          }
+        case "widths":
+          ForEach(widths.indices, id: \.self) { i in
+            let active = abs(m.ink.width - widths[i]) < 0.05
+            Button { m.ink.width = widths[i] } label: {
+              Capsule().frame(width: 20, height: [1.5, 3.5, 6][i]).frame(width: 40, height: 40)
+                .background(active ? Color.primary.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 11))
+                .frame(height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(["Fein", "Mittel", "Breit"][i]).accessibilityLabel("Strich " + ["fein", "mittel", "breit"][i])
+              .accessibilityAddTraits(active ? .isSelected : [])
+          }
+        case "colors":
+          ForEach(colors, id: \.self) { hex in
+            let active = m.ink.color == hex
+            Button { m.ink.color = hex } label: {
+              Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 24, height: 24)
+                .overlay(Circle().stroke(.secondary.opacity(0.5), lineWidth: 0.5)).padding(4)
+                .overlay(Circle().stroke(active ? Color.primary : .clear, lineWidth: 2))
+                .frame(width: 38, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(Palette.name(hex)).accessibilityLabel("Farbe " + Palette.name(hex))
+              .accessibilityAddTraits(active ? .isSelected : [])
+          }
+        case "palette":
+          PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
+            .overlay {
+              Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                .shadow(color: .black, radius: 1).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        case "settings":
+          icon("slider.horizontal.3", "Stifteinstellungen") { penOptions = true }
+            .popover(isPresented: $penOptions, arrowEdge: .top) { fitted { compactPen }.sizable("pen", 340) }
+        default: EmptyView()
         }
-      icon("slider.horizontal.3", "Stifteinstellungen") { penOptions = true }
-        .popover(isPresented: $penOptions, arrowEdge: .top) { fitted { compactPen } }
+      }
     }.padding(.horizontal, 8).padding(.vertical, 3)
   }
 }

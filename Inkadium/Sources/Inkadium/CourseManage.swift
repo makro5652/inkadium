@@ -277,9 +277,7 @@ struct RaffleView: View {
         }
       }
     }.padding(20)
-    #if os(macOS)
-      .frame(width: 520, height: 640)
-    #endif
+      .sizable("raffle", 520, 640, least: CGSize(width: 360, height: 400), sheet: true)
       .onAppear(perform: restore)
       .onChange(of: school.cid) { _, _ in
         (pick, groups, saved) = ("", [], "")

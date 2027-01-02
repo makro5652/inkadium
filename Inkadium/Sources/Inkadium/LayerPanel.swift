@@ -14,6 +14,7 @@ struct LayersButton: View {
 // The layers of the page, the topmost first, and below them the look of the active one.
 struct LayerPanel: View {
   @ObservedObject var m: Board
+  @AppStorage(WindowSize.key("layers")) private var size = ""
   @State private var renaming: String?
   @State private var name = ""
   @State private var note: String?
@@ -49,7 +50,7 @@ struct LayerPanel: View {
       ViewThatFits(in: .vertical) {
         rows
         ScrollView { rows }
-      }.frame(maxHeight: 330)
+      }.frame(maxHeight: size.isEmpty ? 330 : .infinity)
       if let note {
         Label(note, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
           .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
@@ -57,7 +58,7 @@ struct LayerPanel: View {
       Divider()
       look(list).disabled(m.readOnly)
     }
-    .padding(12).frame(width: 340)
+    .padding(12).sizable("layers", 340, least: CGSize(width: 300, height: 320))
     .confirmationDialog(
       ask?.title ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }),
       titleVisibility: .visible, presenting: ask

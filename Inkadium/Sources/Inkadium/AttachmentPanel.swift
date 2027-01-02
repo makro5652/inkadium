@@ -156,7 +156,8 @@ struct ExportPanel: View {
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { m.export(range, format, grid: grid, flat: flat) }
         }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(count == 0)
       }
-    }.padding(24).frame(minWidth: 380, idealWidth: 460, maxWidth: 560)
+    }.padding(24)
+      .sizable("export", 460, 500, least: CGSize(width: 380, height: 470), sheet: true)
   }
 }
 #if !os(macOS)

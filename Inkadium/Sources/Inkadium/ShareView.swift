@@ -189,11 +189,7 @@ struct ShareView: View {
         }.id(source.uuidString + school.cid + (code ? "c" : "v"))
       }
     }
-    #if os(macOS)
-      .frame(width: 540, height: 660)
-    #else
-      .frame(maxWidth: 560, minHeight: 560)
-    #endif
+    .sizable("share", 540, 660, least: CGSize(width: 480, height: 460), sheet: true)
   }
   var progress: some View {
     let o = m.outline

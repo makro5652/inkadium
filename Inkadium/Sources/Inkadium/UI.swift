@@ -68,6 +68,9 @@ import SwiftUI
         )
         .disabled((m.future.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
       }
+      CommandGroup(after: .toolbar) {
+        Button("Leisten anpassen …") { NotificationCenter.default.post(name: .arrangeBars, object: nil) }
+      }
       CommandMenu("Tafel") {
         Button("Vorlesen") { m.readAloud() }.keyboardShortcut("l", modifiers: [.command, .option])
         Button("Bereich vorlesen") { m.pickReadingArea() }
@@ -165,16 +168,13 @@ struct Desk: View {
   @State var editingCover: Node?
   @State var draftCover = CoverStyle(color: "1D5860")
   @State var spaceQuery = ""
-  @State var setName = ""
   @State var reference: (UUID, String, PDFDocument)?
   @State var toolsVisible = false
   @State var floatPosition = CGSize.zero
   @State var archive = false
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Kompakt"
-  @AppStorage("Inkadium.showLaser") var showLaser = true
-  @AppStorage("Inkadium.showShapes") var showShapes = true
-  @AppStorage("Inkadium.showInsert") var showInsert = true
+  @State var arranging: BarKind?
   @State var fullScreen = false
   @State var narrow = false
   @State var tight = false  // The course buttons need the room of the labels.
@@ -304,6 +304,7 @@ struct Desk: View {
       .sheet(isPresented: $m.handbook) { Handbook(context: "Alle") }
       .sheet(isPresented: $m.study) { StudyPanel(m: m).guided("Lernen") }
       .modifier(DrawingSheets(m: m))
+      .modifier(Arranging(m: m, personal: personal, open: $arranging))
       .overlay(alignment: .top) { AnyView(FileHost(m: m, desk: m.files)) }
       .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive).guided("Sichern") }
       .confirmationDialog(
@@ -748,22 +749,17 @@ struct Desk: View {
         colors: mac ? [] : [teal.opacity(0.095), teal.opacity(0.02), Color.blue.opacity(0.08)],
         startPoint: .topLeading, endPoint: .bottomTrailing)).behindKeyboard(m.naming != nil)
   }
-  var toolOrder: [Tool] {
-    [
-      .select, .lasso, .hand, .pen, .felt, .marker, .erase, .text, .line, .arrow, .rect, .oval,
-      .hexagon, .tape, .space, .laser, .frame,
-    ]
-  }
+  var toolOrder: [Tool] { BarKind.toolOrder }
   var verticalTools: Bool { design == "Revu" && !fullScreen && !m.focusMode && !m.studio }
   var revuTools: some View {
     ScrollView(.vertical, showsIndicators: false) {
       VStack(spacing: 1) {
-        ForEach(toolOrder, id: \.self) { t in
+        ForEach(personal.shown(.tools, design).compactMap(Tool.init(rawValue:)), id: \.self) { t in
           if [.pen, .line, .space].contains(t) { Divider() }
           toolButton(t)
         }
       }.padding(.vertical, 5)
-    }.frame(width: 46).background(AquaChrome())
+    }.frame(width: 46).background(AquaChrome()).arrangeable(self, .tools)
   }
   func toolButton(_ t: Tool) -> some View {
     Button {
@@ -921,7 +917,7 @@ struct Desk: View {
             Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(
               Rectangle())
           }.buttonStyle(.plain).help("Stifteinstellungen").accessibilityLabel("Stifteinstellungen")
-            .popover(isPresented: $settings) { penSettings }
+            .popover(isPresented: $settings) { penSettings.sizable("pen", 340) }
           Menu {
             Button("Aktuellen Stift speichern …") {
               m.prompt("Stiftname") { s in
@@ -997,7 +993,7 @@ struct Desk: View {
         Text("Ende")
         PaletteButton(title: "Endfarbe", hex: $m.ink.end)
       }
-    }.padding(20).frame(width: 340)
+    }.padding(20).frame(minWidth: 300, maxWidth: .infinity)
   }
   @ViewBuilder var undoNotice: some View {
     if let text = m.notice {

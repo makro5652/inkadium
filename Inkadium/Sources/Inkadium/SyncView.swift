@@ -96,7 +96,8 @@ struct SyncPanel: View {
           "Speicher auf dem Server: \(School.size(sync.used)) von \(School.size(sync.quota)). Wer den Server betreibt, kann die Inhalte technisch lesen."
         ).font(.caption).foregroundStyle(.secondary)
       }
-    }.padding(20).frame(minWidth: 480, idealWidth: 600, minHeight: 440, idealHeight: 580)
+    }.padding(20)
+      .sizable("sync", 600, 580, least: CGSize(width: 480, height: 440), sheet: true)
       .task(id: sync.online) { if sync.online { await attempt { try await sync.refresh(); try await sync.loadWeb() } } }
       .confirmationDialog(
         "„\(taking?.title ?? "")“ in dieses Konto übernehmen?",

@@ -102,7 +102,7 @@ struct StudyPanel: View {
           }.disabled(Card.lines(many, book: "").cards.isEmpty)
         }
       }
-    }.frame(width: 480).padding(25)
+    }.padding(25).sizable("study", 530, sheet: true, widthOnly: true)
       .onChange(of: cards) { _, current in position.update(current) }
       .onAppear {
         guard !m.cardDraft.isEmpty else { return }

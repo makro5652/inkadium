@@ -64,9 +64,7 @@ struct Handbook: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
       }.id(query + (section ?? context))
     }.padding(22)
-    #if os(macOS)
-    .frame(width: 550, height: 520)
-    #endif
+      .sizable("handbook", 550, 520, least: CGSize(width: 360, height: 320), sheet: true)
   }
 }
 

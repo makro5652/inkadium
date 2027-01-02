@@ -281,6 +281,7 @@ extension Desk {
       fullScreen ? "Fenster" : "Vollbild"
     ) { toggleWindow() }
     tile("rectangle.expand.vertical", "Fokus") { m.toggleFocus() }
+    if !m.privacy { tile("slider.horizontal.3", "Leisten") { openSpace("Anpassen") } }
   }
   @ViewBuilder var selectionBar: some View {
     if m.cropping != nil {

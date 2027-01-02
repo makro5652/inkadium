@@ -9,6 +9,7 @@ struct ToolSet: Codable, Equatable {
   var ink: Ink?
   var colors: [String] = []
   var groups = true
+  var layout: BarLayout?  // nil: from `tools` and the switches of 1.10. Optional, so old settings load.
 }
 
 struct WorkspaceOptions: Codable {
@@ -22,6 +23,7 @@ struct WorkspaceOptions: Codable {
   var accent = ""
   var recent: [UUID] = []
   var keys: [Tool] = [.pen, .erase, .text]
+  var bars: [String: BarLayout]?
   var bar: ToolSet {
     get { sets[active] ?? ToolSet() }
     set { sets[active] = newValue }
@@ -69,6 +71,11 @@ extension Desk {
   func openSpace(_ name: String) {
     guard !m.privacy else { return }
     m.finishInline()
+    if name == "Anpassen" {
+      space = nil
+      arranging = .tools
+      return
+    }
     interests = personal.options.choices
     spaceQuery = ""
     space = name
@@ -131,23 +138,29 @@ extension Desk {
   }
   var personalTools: some View {
     let bar = personal.options.bar
+    let shown = personal.shown(.tools, design)
     return Group {
-      ForEach(bar.tools, id: \.self) { t in
-        if bar.groups && t == .pen && t != bar.tools.first { Divider().frame(width: 4, height: 4) }
-        switch t {
-        case .pen: compactTool(.pen, .pen, also: [.felt])
-        case .marker: compactTool(.marker, .pen)
-        case .erase: compactTool(.erase, .erase)
-        case .text: compactTool(.text, .text)
-        case .tape: compactTool(.tape, .tape)
-        case .laser: if showLaser { compactTool(.laser) }
-        default: compactTool(t)
+      ForEach(shown, id: \.self) { id in
+        if let t = Tool(rawValue: id) {
+          if bar.groups && t == .pen && id != shown.first { Divider().frame(width: 4, height: 4) }
+          switch t {
+          case .pen: compactTool(.pen, .pen, also: [.felt])
+          case .marker: compactTool(.marker, .pen)
+          case .erase: compactTool(.erase, .erase)
+          case .text: compactTool(.text, .text)
+          case .tape: compactTool(.tape, .tape)
+          default: compactTool(t)
+          }
+        } else if id == "shapes" {
+          shapeMenu
+        } else if id == "insert" {
+          insertMenu
+        } else if id == "color" && (aqua || !showsPenBar) {
+          PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44).help("Stiftfarbe")
         }
       }
-      if showShapes { shapeMenu }
-      if showInsert { insertMenu }
       // Only while there is something to uncover.
-      if !bar.tools.contains(.tape) && (m.tool == .tape || !m.tapes.isEmpty) { compactTool(.tape, .tape) }
+      if !shown.contains(Tool.tape.rawValue) && (m.tool == .tape || !m.tapes.isEmpty) { compactTool(.tape, .tape) }
 
       if let ink = bar.ink {
         Button { m.usePen(ink) } label: {
@@ -180,7 +193,6 @@ extension Desk {
           switch space {
           case "Einband gestalten": coverEditor
           case "Einrichtung": setupChoices
-          case "Anpassen": barSettings
           case "Vorlagen": gallery
           case "Verlauf": undoGallery
           default: homeContent
@@ -200,7 +212,11 @@ extension Desk {
       }
       Button("Weiter") {
         personal.options.apply(interests)
-        if interests.contains("Unterrichten") { showLaser = true }
+        if interests.contains("Unterrichten") {
+          var layout = personal.layout(.tools, design)
+          layout.hidden.remove(Tool.laser.rawValue)
+          personal.setLayout(layout, .tools, design)
+        }
         openSpace(interests.contains("Selbst zusammenstellen") ? "Anpassen" : "Start")
       }.buttonStyle(.borderedProminent)
     }
@@ -289,74 +305,6 @@ extension Desk {
           if let page = m.past[m.past.count - i - 1].pages.first(where: { $0.id == m.page.id }) {
             VStack { SheetPreview(page: page, folder: m.assets); Text("−\(i+1) · \(page.name)") }
           }
-        }
-      }
-    }
-  }
-  var barSettings: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Picker("Werkzeugleiste", selection: $personal.options.active) {
-        ForEach(personal.options.sets.keys.sorted(), id: \.self) { Text($0).tag($0) }
-      }
-      HStack {
-        TextField("Name der neuen Leiste", text: $setName).textFieldStyle(.roundedBorder)
-        Button("Als Kopie sichern") {
-          personal.options.sets[setName] = personal.options.bar
-          personal.options.active = setName
-          setName = ""
-        }.disabled(setName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || personal.options.sets[setName] != nil || setName == "Empfehlung")
-        Button("Zurücksetzen") { personal.options.bar = ToolSet() }
-      }
-      Text("Zeichenwerkzeuge · zum Sortieren ziehen").font(.headline)
-      ForEach(personal.options.bar.tools, id: \.self) { t in
-        HStack {
-          Image(systemName: "line.3.horizontal")
-          Label(t.rawValue, systemImage: t.icon)
-          Spacer()
-          Button("Ausblenden") { personal.options.bar.tools.removeAll { $0 == t } }
-        }.padding(5).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-          .draggable("tool:" + t.rawValue)
-          .dropDestination(for: String.self) { items, _ in
-            var list = personal.options.bar.tools
-            guard let from = list.firstIndex(where: { "tool:" + $0.rawValue == items.first }),
-              let to = list.firstIndex(of: t) else { return false }
-            list.insert(list.remove(at: from), at: to)
-            personal.options.bar.tools = list
-            return true
-          }
-      }
-      Menu("Werkzeug hinzufügen") {
-        ForEach(toolOrder.filter { !personal.options.bar.tools.contains($0) }, id: \.self) { t in
-          Button(t.rawValue) { personal.options.bar.tools.append(t) }
-        }
-      }
-      Toggle("Gruppen trennen", isOn: $personal.options.bar.groups)
-      Toggle("Beschriftungen", isOn: $personal.options.bar.labels)
-      Picker("Größe", selection: $personal.options.bar.size) {
-        Text("Klein").tag(36); Text("Normal").tag(44); Text("Groß").tag(56)
-      }.pickerStyle(.segmented)
-      Picker(visualStyles.contains("macOS") ? "Position in macOS und Kompakt" : "Position im Design Kompakt", selection: $toolEdge) {
-        ForEach(["links","oben","rechts","unten","schwebend"], id: \.self) { Text($0).tag($0) }
-      }
-      Toggle("Stiftleiste über dem Blatt zeigen", isOn: $penBar)
-      Toggle("Werkzeuge im Fokusmodus einklappen", isOn: $personal.options.hide)
-      HStack {
-        Button("Stift merken") { personal.options.bar.ink = m.savedPen }
-        Button("Farbe merken") {
-          if !personal.options.bar.colors.contains(m.ink.color) { personal.options.bar.colors.append(m.ink.color) }
-        }
-        Button("Favoriten leeren") { personal.options.bar.ink = nil; personal.options.bar.colors = [] }
-      }
-      Text("Schnellzugriff").font(.headline)
-      Toggle("Kurse", isOn: $personal.options.courses)
-      Toggle("Lernkarten", isOn: $personal.options.cards)
-      Picker("Akzent", selection: $personal.options.accent) {
-        Text("Standard").tag(""); Text("Blau").tag("2263BA"); Text("Violett").tag("7945AC")
-        Text("Grün").tag("13704D"); Text("Rostrot").tag("B1462D")
-      }
-      ForEach(personal.options.keys.indices, id: \.self) { i in
-        Picker("⌥⌘\(i+1)", selection: $personal.options.keys[i]) {
-          ForEach(toolOrder, id: \.self) { t in Text(t.rawValue).tag(t) }
         }
       }
     }

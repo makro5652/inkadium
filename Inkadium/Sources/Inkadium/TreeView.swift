@@ -276,7 +276,8 @@ struct ArchiveView: View {
           }
         }
       }
-    }.padding(20).frame(minWidth: 280, idealWidth: 580, maxWidth: 580, minHeight: 300, idealHeight: 430)
+    }.padding(20)
+      .sizable("archive", 580, 450, least: CGSize(width: 320, height: 320), sheet: true)
       .confirmationDialog(
         doomed?.count == 1 ? "Endgültig löschen?" : "Archiv endgültig leeren?",
         isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),

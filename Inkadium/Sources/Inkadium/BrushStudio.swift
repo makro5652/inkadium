@@ -418,7 +418,7 @@ struct BrushStudio: View {
       }
       Divider()
       DrawingAidButtons(m: m)
-    }.padding(.horizontal, 12).padding(.bottom, 12).frame(width: 292).background(
+    }.padding(.horizontal, 12).padding(.bottom, 12).sizable("studio", 292, column: true, widest: 520).background(
       Color(nsColor: .windowBackgroundColor))
       .alert("Pinsel umbenennen", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
         TextField("Pinselname", text: $newName)

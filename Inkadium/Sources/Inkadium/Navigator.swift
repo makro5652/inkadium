@@ -15,7 +15,22 @@ extension Desk {
   var jumps: [Jump] {
     var a = [
       Jump("Startseite", "house", "Inkadium") { openSpace("Start") },
-      Jump("Werkzeugleiste anpassen", "slider.horizontal.3", "Inkadium") { openSpace("Anpassen") },
+      Jump("Leisten und Darstellung anpassen", "slider.horizontal.3", "Inkadium") { openSpace("Anpassen") },
+      // Everything a bar can hide is also found here.
+      Jump("Rückgängig", "arrow.uturn.backward", "Bearbeiten") { m.performUndo(false) },
+      Jump("Wiederholen", "arrow.uturn.forward", "Bearbeiten") { m.performUndo(true) },
+      Jump("Seitenspalte ein- oder ausblenden", "sidebar.left", "Ansicht") { togglePages() },
+      Jump("Vorige Seite", "chevron.left", "Seiten") { m.neighbor(-1) },
+      Jump("Nächste Seite", "chevron.right", "Seiten") { m.neighbor(1) },
+      Jump("Schnellnotiz", "square.and.pencil", "Seiten") { m.newPage(.free) },
+      Jump("Seite umbenennen", "textformat", "Seiten") { rename() },
+      Jump("Ansicht zentrieren", "dot.viewfinder", "Ansicht") { m.standardView() },
+      Jump("Präsentationsmodus", "person.2.crop.square.stack", "Ansicht") { togglePrivacy() },
+      Jump("Hilfe", "questionmark.circle", "Inkadium") { m.handbook = true },
+      Jump("Datei anhängen", "paperclip", "Einfügen") { m.attach() },
+      Jump("Zwischenablage einfügen", "doc.on.clipboard", "Einfügen") { m.paste() },
+      Jump("Formel einfügen", "function", "Einfügen") { m.formula() },
+      Jump("Haftnotiz einfügen", "note.text", "Einfügen") { m.stickyNote(Board.noteColors[0].1) },
       Jump("Vorlagen", "doc", "Inkadium") { openSpace("Vorlagen") },
       Jump("Verlauf", "clock", "Inkadium") { openSpace("Verlauf") },
       Jump("Seite daneben anzeigen", "rectangle.split.2x1", "Ansicht") { pinBeside(m.page) },

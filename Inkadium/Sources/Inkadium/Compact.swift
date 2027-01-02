@@ -74,7 +74,7 @@ extension Desk {
               Button("Nach rechts") { floatPosition = CGSize(width: geo.size.width - w / 2, height: geo.size.height / 2) }
             }
             .accessibilityLabel("Werkzeugleiste verschieben").help("Ziehen oder Rechtsklick")
-          if mac { toolStrip(.horizontal).frame(maxWidth: .infinity) } else { compactTools(.horizontal) }
+          if mac { toolStrip(.horizontal).frame(maxWidth: .infinity).arrangeable(self, .tools) } else { compactTools(.horizontal) }
         }.frame(width: w)
         Group {
           if mac { bar.modifier(Glass(radius: 26)) } else { bar.background(band, in: Capsule()).clipShape(Capsule()).shadow(radius: 5) }
@@ -83,7 +83,7 @@ extension Desk {
                     y: min(geo.size.height-44, max(44, floatPosition == .zero ? geo.size.height-100 : floatPosition.height)))
       }.coordinateSpace(name: "palette")
     } else if mac && toolEdge == "unten" {
-      toolStrip(.horizontal).modifier(Glass(radius: 24)).padding(10)
+      toolStrip(.horizontal).modifier(Glass(radius: 24)).arrangeable(self, .tools).padding(10)
     }
   }
   var compactSide: Bool {
@@ -141,30 +141,11 @@ extension Desk {
 
   var compactTop: some View {
     HStack(spacing: 4) {
-      if !m.privacy {
-        named("sidebar.left", "Spalte", "Seiten ein- oder ausklappen") {
-          m.studio = false
-          togglePages()
-        }.keyboardShortcut("s", modifiers: [.control, .command])
-        placePicker
-        named("magnifyingglass", "Suche", "Suche") {
-          m.finishInline()
-          jump = true
-        }.keyboardShortcut("k", modifiers: [.command, .shift])
-        if !narrow { compactUndo }
-      } else {
+      if m.privacy {
         Spacer()
         Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
       }
-      courseButtons
-      named("square.grid.2x2", "Übersicht", "Übersicht") {
-        m.finishInline()
-        pop = .overview
-      }.popover(isPresented: popped(.overview)) { compactOverview }
-      named("rectangle.inset.filled", "Ansicht", "Ansicht") { pop = .view }
-        .popover(isPresented: popped(.view)) { fitted { compactView } }
-        .background { layersAnchor }
-      compactMore
+      ForEach(personal.shown(.top, design), id: \.self) { compactTopItem($0) }
     }.padding(.horizontal, 6).frame(height: 44)
       #if !os(macOS)
         // A tall status bar has room below its text. Without this an 11 inch iPad stays under 88 %.
@@ -172,6 +153,45 @@ extension Desk {
         .padding(.top, -min(8, max(0, topInset - 24)))
       #endif
       .background(compactBar.ignoresSafeArea(edges: .top))
+      .arrangeable(self, .top)
+      // The shortcut stays when the button is hidden.
+      .background {
+        if !m.privacy && !personal.shown(.top, design).contains("pages") {
+          Button("Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut("s", modifiers: [.control, .command])
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
+  }
+  @ViewBuilder func compactTopItem(_ id: String) -> some View {
+    switch id {
+    case "pages" where !m.privacy:
+      named("sidebar.left", "Spalte", "Seiten ein- oder ausklappen") {
+        m.studio = false
+        togglePages()
+      }.keyboardShortcut("s", modifiers: [.control, .command])
+    case "place" where !m.privacy: placePicker
+    case "search" where !m.privacy:
+      named("magnifyingglass", "Suche", "Suche") {
+        m.finishInline()
+        jump = true
+      }.keyboardShortcut("k", modifiers: [.command, .shift])
+    case "undo" where !m.privacy && !narrow: compactUndo
+    case "course": courseButtons
+    case "overview":
+      named("square.grid.2x2", "Übersicht", "Übersicht") {
+        m.finishInline()
+        pop = .overview
+      }.popover(isPresented: popped(.overview)) { compactOverview }
+    case "view":
+      named("rectangle.inset.filled", "Ansicht", "Ansicht") { pop = .view }
+        .popover(isPresented: popped(.view)) { viewPanel }
+        .background { layersAnchor }
+    case "more": compactMore
+    default: EmptyView()
+    }
+  }
+  var viewPanel: some View {
+    fitted { compactView }.sizable("view", 340)
   }
 
   // Next to the search. Where the top bar is missing or tight, with the tools.
@@ -203,7 +223,7 @@ extension Desk {
         m.tabs.contains(m.page.id) ? "Seite lösen" : "Seite als Tab anheften",
         m.tabs.contains(m.page.id) ? "pin.slash" : "pin"
       ) { m.pin() }
-    }.padding(12).frame(width: 300).presentationCompactAdaptation(.popover)
+    }.padding(12).sizable("tabs", 300, widthOnly: true).presentationCompactAdaptation(.popover)
   }
 
   // Thumbnails draw everything, so private objects are taken out first in the class view.
@@ -248,7 +268,7 @@ extension Desk {
           }.padding(4)
         }.onAppear { proxy.show(m.current) }
       }
-    }.padding(14).frame(width: 440, height: 500).presentationCompactAdaptation(.popover)
+    }.padding(14).sizable("overview", 440, 500, least: CGSize(width: 300, height: 300)).presentationCompactAdaptation(.popover)
   }
 
   var compactMore: some View {
@@ -366,6 +386,7 @@ extension Desk {
       .frame(maxWidth: axis == .horizontal ? .infinity : nil, maxHeight: axis == .vertical ? .infinity : nil, alignment: axis == .vertical ? .top : .center)
       .frame(width: axis == .vertical ? max(48, extent) : nil, height: axis == .horizontal ? max(48, extent) : nil)
       .background(band.ignoresSafeArea(edges: toolEdge == "unten" ? .bottom : []))
+      .arrangeable(self, .tools)
   }
   func toolStrip(_ axis: Axis) -> some View {
     let layout =
@@ -373,10 +394,6 @@ extension Desk {
     let tools = layout {
       personalTools
       if m.focusMode || m.privacy || narrow { compactUndo.foregroundStyle(onGround ? Color.primary : .white) }
-      if !showsPenBar {
-        PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
-          .help("Stiftfarbe")
-      }
     }.padding(2)
     // Centred while there is room, otherwise it scrolls.
     return ViewThatFits(in: axis == .vertical ? .vertical : .horizontal) {
@@ -418,7 +435,7 @@ extension Desk {
           case .tape: tapeSettings
           default: compactPen
           }
-        }
+        }.modifier(PenWindow(on: settings == .pen))
       }
     } else {
       button
@@ -547,7 +564,7 @@ extension Desk {
   var compactPen: some View {
     VStack(alignment: .leading, spacing: 0) {
       presetStrip.padding(.top, 20).padding(.horizontal, 7)
-      penSettings.frame(width: 340)
+      penSettings
       VStack(alignment: .leading, spacing: 0) {
         Divider()
         Menu {
@@ -574,7 +591,7 @@ extension Desk {
           m.toggleStudio()
         }
       }.padding([.horizontal, .bottom], 20)
-    }.frame(width: 340)
+    }
   }
   var eraserSettings: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -668,20 +685,6 @@ extension Desk {
       row("Bereich vorlesen", "rectangle.dashed") { leave { m.pickReadingArea() } }
       row("Ganze Seite vorlesen", "doc.plaintext") { leave { m.readPage() } }
       Divider()
-      Text("Werkzeugleiste").font(.caption).foregroundStyle(.secondary)
-      HStack {
-        ForEach(
-          [("links", "rectangle.leadinghalf.inset.filled"), ("oben", "rectangle.tophalf.inset.filled"),
-            ("rechts", "rectangle.trailinghalf.inset.filled"),
-            ("unten", "rectangle.bottomhalf.inset.filled")], id: \.0
-        ) { edge, symbol in
-          Button {
-            toolEdge = edge
-          } label: {
-            toolFace(symbol, toolEdge == edge, onBand: false).frame(maxWidth: .infinity)
-          }.buttonStyle(.plain).accessibilityLabel("Werkzeuge " + edge)
-        }
-      }
       Picker(
         "Papier",
         selection: Binding(
@@ -734,25 +737,8 @@ extension Desk {
           if mac { pop = .layers } else { leave { pop = .layers } }
         }.disabled(m.editingInline)
       }
-      HStack {
-        Text("Design")
-        Spacer()
-        Picker("Design", selection: $design) {
-          ForEach(visualStyles, id: \.self) { Text($0) }
-        }.labelsHidden().fixedSize()
-      }
-      Menu("Werkzeugleiste anpassen") {
-        Toggle("Formen", isOn: $showShapes)
-        Toggle("Einfügen", isOn: $showInsert)
-        Toggle("Laser", isOn: $showLaser)
-        Button("Zurücksetzen") { showShapes = true; showInsert = true; showLaser = true }
-      }
-      Picker("Darstellung", selection: $appearance) {
-        Text("Hell").tag("Aqua")
-        Text("Dunkel").tag("Dunkel")
-        Text("System").tag("System")
-      }.pickerStyle(.segmented).labelsHidden()
-    }.padding(16).frame(width: 340)
+      row("Leisten und Darstellung …", "slider.horizontal.3") { leave { openSpace("Anpassen") } }
+    }.padding(16)
   }
   // Opened from "Ansicht", at the same button.
   var layersAnchor: some View {
@@ -802,26 +788,37 @@ extension Desk {
         if let job = m.page.assignment {
           Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
         }
-        if !m.privacy { saveIndicator(compact: true) }
         if m.privacy { curtainButton }
-        workspaceButtons
-        GuideButton(topic: guideTopic)
-        LessonClock(ask: $timerAsked)
-        syncLight
-        icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
-        ZoomTap(m: m, level: m.zoomLevel)
-        icon("chevron.left", "Vorige Seite") { m.neighbor(-1) }.disabled(number <= 1)
-        Text("\(number) / \(ids.count)").monospacedDigit().fixedSize()
-        icon("chevron.right", "Nächste Seite") { m.neighbor(1) }.disabled(number >= ids.count)
-      }.chip()
+        ForEach(personal.shown(.foot, design), id: \.self) { footItem($0, number, ids.count) }
+      }.chip().arrangeable(self, .foot)
     // The corner of an iPad window carries the system's resize handle.
     }.font(.callout).padding(.vertical, 14).padding(.horizontal, 22)
+  }
+
+  @ViewBuilder func footItem(_ id: String, _ number: Int, _ count: Int) -> some View {
+    switch id {
+    case "save" where !m.privacy: saveIndicator(compact: true)
+    case "home" where !m.privacy: icon("house", "Startseite und Einstellungen") { openSpace("Start") }
+    case "note" where !m.privacy: icon("square.and.pencil", "Schnellnotiz im aktuellen Abschnitt") { m.newPage(.free) }
+    case "help": GuideButton(topic: guideTopic)
+    case "timer": LessonClock(ask: $timerAsked)
+    case "sync": syncLight
+    case "center": icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
+    case "zoom": ZoomTap(m: m, level: m.zoomLevel)
+    case "pager":
+      HStack(spacing: 2) {
+        icon("chevron.left", "Vorige Seite") { m.neighbor(-1) }.disabled(number <= 1)
+        Text("\(number) / \(count)").monospacedDigit().fixedSize()
+        icon("chevron.right", "Nächste Seite") { m.neighbor(1) }.disabled(number >= count)
+      }
+    default: EmptyView()
+    }
   }
 
   // Bars that appear only when needed. They float, so the sheet does not move.
   var compactPanels: some View {
     VStack(spacing: 6) {
-      if mac && toolEdge == "oben" && !collapsedTools { toolStrip(.horizontal).modifier(Glass(radius: 24)) }
+      if mac && toolEdge == "oben" && !collapsedTools { toolStrip(.horizontal).modifier(Glass(radius: 24)).arrangeable(self, .tools) }
       ReadingBar(reading: m.reading)
       if let draft = m.equation { FormulaBar(draft, board: m).id(draft.id).panel() }
       if let editor = m.editor { EditBox(editor) { m.editor = nil }.id(editor.id).panel() }
@@ -841,7 +838,7 @@ extension Desk {
           }.padding(.horizontal, 12).frame(height: 46).panel()
         }
         if !m.selection.isEmpty && m.tool == .select { selectionBar.panel() }
-        if showsPenBar { penBarView.panel().modifier(FadeWhileInking(state: m.inking)) }
+        if showsPenBar { penBarView.panel().arrangeable(self, .pen).modifier(FadeWhileInking(state: m.inking)) }
       }
     }.padding(8).padding(.leading, floating ? 290 : 0)
       .padding(toolEdge == "rechts" ? .trailing : .leading, sideTools ? 56 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
@@ -856,9 +853,29 @@ extension Desk {
 }
 
 extension View {
+  // Right click or long press on a bar leads to "Leisten anpassen".
+  func arrangeable(_ desk: Desk, _ bar: BarKind) -> some View {
+    contentShape(Rectangle()).contextMenu {
+      if !desk.m.privacy {
+        Button {
+          desk.m.finishInline()
+          desk.arranging = bar
+        } label: {
+          Label("Leisten anpassen …", systemImage: "slider.horizontal.3")
+        }
+      }
+    }
+  }
   fileprivate func panel() -> some View { modifier(Panel()) }
   fileprivate func chip() -> some View {
     modifier(Chip())
+  }
+}
+// Only the pen popover is worth enlarging, the other tool menus are small.
+private struct PenWindow: ViewModifier {
+  let on: Bool
+  func body(content: Content) -> some View {
+    if on { content.sizable("pen", 340) } else { content }
   }
 }
 private struct Panel: ViewModifier {

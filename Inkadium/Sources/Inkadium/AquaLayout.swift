@@ -42,33 +42,44 @@ extension Desk {
 
   var aquaTop: some View {
     HStack(spacing: slim ? 0 : 4) {
-      if !m.privacy {
-        if !fullScreen {
-          icon("sidebar.left", "Seiten ein- oder ausklappen") {
-            m.studio = false
-            togglePages()
-          }.keyboardShortcut("s", modifiers: [.control, .command])
-          Button {
-            m.studio = false
-            choosingBook = false
-            showBooks()
-          } label: {
-            AquaGlyph(name: "notebook", size: 26).frame(width: 40, height: 44)
-              .contentShape(Rectangle())
-          }.buttonStyle(.plain).help("Alle Hefte").accessibilityLabel("Alle Hefte")
+      ForEach(personal.shown(.top, design), id: \.self) { aquaTopItem($0) }
+    }.padding(.horizontal, 8).frame(height: 44).background(AquaChrome()).arrangeable(self, .top)
+      .background {
+        if !m.privacy && !personal.shown(.top, design).contains("pages") {
+          Button("Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut("s", modifiers: [.control, .command])
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
         }
-        Button {
-          rename()
-        } label: {
-          VStack(alignment: .leading, spacing: 0) {
-            let path = m.outline.path(m.page.node)
-            if !path.isEmpty { Text(path).font(.caption2).foregroundStyle(.secondary) }
-            Text(m.page.name).font(.callout.bold())
-          }.lineLimit(1).truncationMode(.tail)
-            .frame(minWidth: 60, maxWidth: 230, alignment: .leading)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).padding(.trailing, 6).help(m.page.name + " · umbenennen")
       }
+  }
+  @ViewBuilder func aquaTopItem(_ id: String) -> some View {
+    switch id {
+    case "pages" where !m.privacy && !fullScreen:
+      icon("sidebar.left", "Seiten ein- oder ausklappen") {
+        m.studio = false
+        togglePages()
+      }.keyboardShortcut("s", modifiers: [.control, .command])
+    case "books" where !m.privacy && !fullScreen:
+      Button {
+        m.studio = false
+        choosingBook = false
+        showBooks()
+      } label: {
+        AquaGlyph(name: "notebook", size: 26).frame(width: 40, height: 44)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).help("Alle Hefte").accessibilityLabel("Alle Hefte")
+    case "title" where !m.privacy:
+      Button {
+        rename()
+      } label: {
+        VStack(alignment: .leading, spacing: 0) {
+          let path = m.outline.path(m.page.node)
+          if !path.isEmpty { Text(path).font(.caption2).foregroundStyle(.secondary) }
+          Text(m.page.name).font(.callout.bold())
+        }.lineLimit(1).truncationMode(.tail)
+          .frame(minWidth: 60, maxWidth: 230, alignment: .leading)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).padding(.trailing, 6).help(m.page.name + " · umbenennen")
+    case "ribbon":
       ribbonTabs
       Spacer(minLength: 4)
       if m.recording {
@@ -77,22 +88,24 @@ extension Desk {
             .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(.red).help("Aufnahme stoppen")
       }
-      courseButtons
+    case "course": courseButtons
+    case "undo":
       icon("arrow.uturn.backward", "Rückgängig") { m.performUndo(false) }
         .disabled(m.past.isEmpty && !m.editingInline)
       icon("arrow.uturn.forward", "Wiederholen") { m.performUndo(true) }
         .disabled(m.future.isEmpty && !m.editingInline)
-      if m.privacy {
-        Button("Ansicht beenden") { togglePrivacy() }.fixedSize()
-      } else {
-        icon("magnifyingglass", "Seiten und Befehle finden · ⇧⌘K") {
-          m.finishInline()
-          jump = true
-        }.keyboardShortcut("k", modifiers: [.command, .shift])
-        icon("person.2.crop.square.stack", "Präsentationsmodus") { togglePrivacy() }
-      }
+    case "search" where !m.privacy:
+      icon("magnifyingglass", "Seiten und Befehle finden · ⇧⌘K") {
+        m.finishInline()
+        jump = true
+      }.keyboardShortcut("k", modifiers: [.command, .shift])
+    case "present" where !m.privacy:
+      icon("person.2.crop.square.stack", "Präsentationsmodus") { togglePrivacy() }
+    case "more":
+      if m.privacy { Button("Ansicht beenden") { togglePrivacy() }.fixedSize() }
       compactMore
-    }.padding(.horizontal, 8).frame(height: 44).background(AquaChrome())
+    default: EmptyView()
+    }
   }
 
   // One row for the chosen tab. A second click on the tab hides it.
@@ -113,13 +126,11 @@ extension Desk {
         default: aquaTools
         }
       }.fixedSize().padding(.horizontal, 12).frame(height: height)
-    }.frame(height: height).background(Color(nsColor: .controlBackgroundColor))
+    }.frame(height: height).background(Color(nsColor: .controlBackgroundColor)).arrangeable(self, .tools)
   }
   @ViewBuilder var aquaTools: some View {
     personalTools
     Divider().frame(height: 22).padding(.horizontal, 6)
-    PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44)
-      .help("Stiftfarbe")
     WidthSlider(width: $m.ink.width).frame(width: 100)
     Text(String(format: "%.1f pt", m.ink.width)).font(.callout).monospacedDigit()
       .frame(width: 54, alignment: .trailing)

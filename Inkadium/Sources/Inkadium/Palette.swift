@@ -88,10 +88,13 @@ struct PaletteGrid: View {
   @State private var sets = ColorSet.load()
   @AppStorage(ColorSet.chosenKey) private var chosen = ""
   #if os(macOS)
-    private let cell: CGFloat = 32
+    private let base: CGFloat = 32
   #else
-    private let cell: CGFloat = 44
+    private let base: CGFloat = 44
   #endif
+  @AppStorage(WindowSize.key("colors")) private var size = ""
+  // The swatches grow with the window.
+  private var cell: CGFloat { max(base, ((min(WindowSize.parse(size)?.width ?? 0, base * 11) - 52) / 7).rounded(.down)) }
   private func swatch(_ value: String, _ role: String = "") -> some View {
     let chosen = value == hex.uppercased()
     return Button {
@@ -166,7 +169,8 @@ struct PaletteGrid: View {
       #endif
       Text("Pantone-Farben sind für den Bildschirm angenähert.").font(.caption2)
         .foregroundStyle(.secondary)
-    }.padding(14).frame(width: cell * 7 + 4 * 6 + 28)
+    }.padding(14)
+      .sizable("colors", base * 7 + 52, least: CGSize(width: base * 7 + 52, height: 0), widthOnly: true, widest: base * 11)
   }
 }
 

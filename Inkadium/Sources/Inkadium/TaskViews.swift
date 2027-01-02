@@ -62,9 +62,7 @@ struct TasksView: View {
         }
       }
     }.padding(20)
-    #if os(macOS)
-      .frame(width: 600, height: 560)
-    #endif
+      .sizable("tasks", 600, 560, least: CGSize(width: 380, height: 360), sheet: true)
   }
   func open(_ id: UUID) {
     let there = m.open(id)
