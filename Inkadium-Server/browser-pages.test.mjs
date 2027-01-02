@@ -169,6 +169,24 @@ test("Webapp · Seiten", { skip: missing && "Firefox fehlt", timeout: 120000 }, 
   assert.equal(await p.js("getComputedStyle(document.documentElement).getPropertyValue('--bars')"), "0.8");
   await p.js("document.querySelector('dialog.workspace')?.close()");
 
+  // "Mehr" and "Ansicht" stay within reach at every width and size of the bars.
+  await p.press("Ansicht");
+  const lost = [];
+  for (const width of [320, 360, 600, 860, 900, 1000, 1100, 1280]) {
+    await cmd("browsingContext.setViewport", { context: p.context, viewport: { width, height: 760 } });
+    for (const size of [60, 100, 140]) {
+      await p.js(`document.documentElement.style.setProperty('--bars',${size / 100})`);
+      await wait(80);
+      const out = await p.js("['.topright [title=\\\"Weitere Funktionen\\\"]','.tabsrow [title=Ansicht]'].filter(q=>{const b=document.querySelector(q),r=b.getBoundingClientRect();return !(r.left>=0&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))}).join()");
+      if (out) lost.push(`${width}/${size}: ${out}`);
+    }
+  }
+  assert.deepEqual(lost, []);
+  // A redraw that changes nothing keeps the head and the row of books.
+  assert.ok(await p.js("(async()=>{const T=await import('/app/tools.js');const all=()=>[...document.querySelectorAll('.path > *, .tabsrow > *, .topright > *, .rail > *')];const a=all();T.refresh();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=all();return a.length>8&&a.length===b.length&&a.every((n,i)=>n===b[i])})()"), "nichts neu gebaut");
+  await p.js("document.documentElement.style.removeProperty('--bars')");
+  await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 1280, height: 860 } });
+
   // A narrow window in the dark: nothing sticks out, and the window of the bars fits.
   await cmd("browsingContext.setViewport", { context: p.context, viewport: { width: 390, height: 760 } });
   await ask("(T.set({theme:'dark'}),document.documentElement.dataset.theme='dark',0)");

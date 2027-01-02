@@ -339,8 +339,10 @@ body.noRail .rail { display: none; }
 :is(.tools, .float) .swatch { width: calc(32px * var(--bars)); height: calc(32px * var(--bars)); min-height: 0; padding: 0; border-width: calc(4px * var(--bars)); }
 :is(.tools, .float) hr { height: calc(26px * var(--bars)); margin: 0 calc(5px * var(--bars)); }
 :is(.tools, .float) .aa span { font-size: 1.29em; }
-.top { height: max(calc(48px * var(--bars)), calc(var(--hit) + 2px)); gap: calc(4px * var(--bars)); padding: 0 calc(6px * var(--bars)); }
-.top .path { width: calc(240px * var(--bars)); padding: calc(2px * var(--bars)) calc(8px * var(--bars)); }
+/* One line where there is room, else it wraps: "Mehr" must not leave the window at any width or size. */
+.top { flex-wrap: wrap; height: auto; min-height: max(calc(48px * var(--bars)), calc(var(--hit) + 2px)); gap: calc(4px * var(--bars)); padding: 0 calc(6px * var(--bars)); }
+.top .tabsrow, .top .topright { flex-wrap: wrap; }
+.top .path { flex: 1 1 calc(120px * var(--bars)); max-width: calc(240px * var(--bars)); padding: calc(2px * var(--bars)) calc(8px * var(--bars)); }
 .top .path small { font-size: .79em; }
 .top .path b { font-size: .93em; }
 .top .tab { min-height: calc(36px * var(--bars)); padding: calc(4px * var(--bars)) calc(12px * var(--bars)); }
@@ -369,18 +371,16 @@ body.noRail .rail { display: none; }
   .rail .books { min-width: 44px; }
   .top .tab { min-height: var(--hit); }
 }
-body:is([data-edge=links], [data-edge=rechts]) .tools { top: calc(48px * var(--bars) + 18px); max-width: calc(140px * var(--bars)); }
+body:is([data-edge=links], [data-edge=rechts]) .tools { top: calc(var(--top, 48px) + 18px); max-width: calc(140px * var(--bars)); }
 body[data-edge=links]:not(.focus) main { margin-left: calc(var(--hit) + 22px * var(--bars)); }
 body[data-edge=rechts]:not(.focus) main { margin-right: calc(var(--hit) + 22px * var(--bars)); }
 .scale { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .scale input { flex: 1; min-width: 140px; min-height: 44px; }
 .scale output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 .scale button { min-height: 44px; }
-@media (max-width: 1180px) { .top .path { width: calc(170px * var(--bars)); } .top .tab { padding: calc(4px * var(--bars)) calc(9px * var(--bars)); } }
+@media (max-width: 1180px) { .top .path { max-width: calc(170px * var(--bars)); } .top .tab { padding: calc(4px * var(--bars)) calc(9px * var(--bars)); } }
 @media (max-width: 859px) {
-  .top { height: auto; }
-  .top .path { width: auto; }
-  .tabsrow { flex-wrap: wrap; }
+  .top .path { flex: 1; max-width: none; }
   /* The four tabs stay in one row at every size. */
   .top .tab { flex: 1 1 auto; padding: calc(4px * var(--bars)) 2px; gap: 4px; font-size: min(.93em, 3.7vw); }
   .top .tab svg { width: min(calc(18px * var(--bars)), 4.8vw); height: min(calc(18px * var(--bars)), 4.8vw); }
