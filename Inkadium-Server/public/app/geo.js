@@ -45,6 +45,16 @@ export const hull = (items) => union(items.map(bounds));
 export const rectOf = (a, b) => [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])]];
 export const extent = (page) => hull(page.items.filter((t) => visible(page, t) && !t.hidden && t.kind !== "Druckrahmen"));
 
+// The date moves out of the way of a long title.
+export function dateBelow(list) {
+  const t = list.find((x) => x.role === "title");
+  return list.map((d) => {
+    if (d.role !== "date" || !t) return d;
+    const low_ = t.box[0][1] + t.box[1][1], y = d.box[0][1];
+    return y < low_ + 8 && y + d.box[1][1] > t.box[0][1] ? { ...d, box: [[d.box[0][0], low_ + 8], d.box[1]] } : d;
+  });
+}
+
 // Turned and scaled around a point of the sheet.
 export function around(t, pivot, by = 0, factor = 1) {
   const [x, y] = middle(t), [dx, dy] = [x - pivot[0], y - pivot[1]], [cos, sin] = [Math.cos(by) * factor, Math.sin(by) * factor];

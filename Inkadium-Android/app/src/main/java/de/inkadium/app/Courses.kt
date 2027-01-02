@@ -67,7 +67,11 @@ class Courses(context: Context, private val api: Api) {
         val n = unreadable().size
         if (n > 0) throw Unreadable((if (n == 1) "Die Arbeit zu einer Kursseite" else "Die Arbeit zu $n Kursseiten") + " auf diesem Gerät lässt sich nicht lesen. Vielleicht wurde sie noch nicht gesendet. Du kannst die Seite mit Verbindung öffnen oder dich trotzdem abmelden. Die unlesbare Datei wird dann beiseitegelegt und nicht gelöscht.")
     }
-    fun clear() { dir.deleteRecursively() }
+    /** Only what belongs to this account goes. Unsent work of an earlier one stays. */
+    fun clear(account: String) {
+        dir.listFiles()?.forEach { if (it.name.startsWith("$account-") || it.name == "teil") it.delete() }
+        dir.delete() // Only if nothing is left.
+    }
 
     /** What the server holds, and what of this device still differs from it. */
     class Opened(val work: Work, val other: Work?, val damaged: Boolean = false)

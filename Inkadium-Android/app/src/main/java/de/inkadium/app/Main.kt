@@ -69,7 +69,7 @@ class Core(app: Application, safe: Safe = Vault) {
         store.wanted = { sync.soon() }
         sync.told = { s, text -> state = s; trouble = text }
         sync.note = ::say
-        sync.leaves = { courses.mayLeave(); { courses.clear() } }
+        sync.leaves = { courses.mayLeave(); val account = courses.me; { courses.clear(account) } }
         if (!api.signedIn) state = Sync.State.Local
     }
     fun say(text: String) { note = text }

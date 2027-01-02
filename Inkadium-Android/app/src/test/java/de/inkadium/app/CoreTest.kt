@@ -3,6 +3,7 @@ package de.inkadium.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,6 +89,19 @@ class CoreTest {
         val base = page("a" to "1", "b" to "1")
         combine(base, page("a" to "2", "b" to "1", "m" to "1"), page("a" to "1", "t" to "1", name = "Neu"), "page").let { assertFalse(it.clash); assertEquals(listOf("a2", "t1", "m1"), ids(it.body)); assertEquals("Neu", it.body.getJSONObject("page").getString("name")) }
         combine(base, page("a" to "2", "b" to "1"), page("a" to "3", "b" to "1"), "page").let { assertTrue(it.clash); assertEquals(listOf("a3", "b1"), ids(it.body)) }
+    }
+    // The same cases in Sync.swift and handbook.test.mjs.
+    @Test fun anotherPaperNeverLeavesWritingOutside() {
+        fun paged(paper: String, y: Int?) = JSONObject("""{"v":1,"page":{"id":"s","paper":"$paper","items":[${y?.let { """{"id":"a","kind":"Rechteck","box":[[10,$it],[50,20]],"points":[]}""" } ?: ""}]}}""")
+        val empty = paged("A4 Hoch", null)
+        val turnedThere = paged("A4 Hoch", 750) to paged("A4 Quer", null)
+        // Without a common origin the paper of the server counts, so only the second pair leaves something outside.
+        for ((from, pair) in listOf(empty to (paged("A4 Quer", null) to paged("A4 Hoch", 750)), empty to turnedThere, null to turnedThere))
+            combine(from, pair.first, pair.second, "page").let { assertTrue(it.clash); assertTrue(same(pair.second, it.body)) }
+        val fine = combine(empty, paged("A4 Quer", null), paged("A4 Hoch", 100), "page")
+        assertFalse(fine.clash)
+        assertEquals("A4 Quer", fine.body.getJSONObject("page").getString("paper"))
+        assertEquals(1, fine.body.getJSONObject("page").getJSONArray("items").length())
     }
     private fun layers(vararg l: String) = JSONArray("[" + l.joinToString { if (it.startsWith("{")) it else """{"name":"$it"}""" } + "]")
     private fun rect(x: Double, w: Double, color: String, layer: String?) = Item.make("Rechteck", Box(x, 0.0, w, 100.0), Ink.base().put("width", 1).put("color", color)) { put("fill", color); layer?.let { put("layer", it) } }
@@ -426,15 +440,36 @@ class CoreTest {
 
     @Test fun changePaperBySheet() {
         val p = Sheets.make("b", "A").with(listOf(textItem(Pt(50.0, 950.0)))).edit { put("parent", "P") }
-        val tall = p.setPaper("A4 Hoch")
+        val tall = p.setPaper("A4 Hoch")!!
         assertEquals(2, tall.count)
-        val wide = tall.setPaper("A4 Quer")
+        val wide = tall.setPaper("A4 Quer")!!
         assertEquals(tall.items.single().box.y - tall.rect(1).y, wide.items.single().box.y - wide.rect(1).y, 0.001)
-        val free = wide.setPaper("Endlos")
-        assertFalse(free.j.has("sheets"))
-        assertEquals(2, free.json().getInt("v"))
-        assertEquals(1, free.edit { remove("parent") }.json().getInt("v"))
-        assertEquals(100, free.with(listOf(textItem(Pt(0.0, 100000.0)))).setPaper("A4 Hoch").count)
+        val free = wide.setPaper("Endlos")!!
+        // Endless paper keeps the number of sheets for the way back.
+        assertEquals(2, free.j.getInt("sheets"))
+        assertEquals(3, free.json().getInt("v"))
+        assertEquals(1, free.edit { remove("parent"); remove("sheets") }.json().getInt("v"))
+        assertEquals(2, free.with(emptyList()).setPaper("A4 Hoch")!!.count)
+    }
+
+    @Test fun anotherPaperOnlyIfAllStaysOnTheSheets() {
+        fun at(paper: String, x: Double, y: Double) = Sheets.make("b", "A", paper).let { it.with(it.items + textItem(Pt(x, y))) }
+        // Beside the paper, beyond the last possible sheet, over the edge between two sheets.
+        assertNull(at("Endlos", -50.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("Endlos", 700.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("Endlos", 40.0, 100000.0).setPaper("A4 Hoch"))
+        assertNull(at("A4 Quer", 700.0, 200.0).setPaper("A4 Hoch"))
+        assertNull(at("A4 Hoch", 40.0, 700.0).edit { put("sheets", 2) }.setPaper("A4 Quer"))
+        // A single sheet grows downwards, nothing is there to be covered.
+        assertEquals(2, at("A4 Hoch", 40.0, 700.0).setPaper("A4 Quer")!!.count)
+        // A frame and what it shows go the same way, or nothing changes.
+        val framed = Sheets.make("b", "A", "A4 Hoch").edit { put("sheets", 2) }
+        assertNull(framed.with(listOf(Item.make("Druckrahmen", Box(0.0, 500.0, 500.0, 400.0)), textItem(Pt(40.0, 850.0)))).setPaper("A4 Quer"))
+        // The title is narrowed instead of standing in the way, the date gets out of its way.
+        val long = Sheets.make("b", "Ein ziemlich langer Titel, der im Hochformat zwei Zeilen braucht", "A4 Quer")
+        val narrow = long.setPaper("A4 Hoch")!!
+        val (title, date) = narrow.items.first { it.role == "title" } to narrow.items.first { it.role == "date" }
+        assertTrue(narrow.onSheets && title.box.r <= 595.5 && date.box.y >= title.box.b)
     }
 
     @Test fun pdfPlacementAndText() {
@@ -497,6 +532,68 @@ class CoreTest {
         assertTrue(view.tap(middle))
         assertTrue(view.peeled.isEmpty())
         assertSame(before, editor.page)
+    }
+
+    @Test fun openTapeLetsThroughToWhatLiesBelow() {
+        val tape = Item.make("Rechteck", Box(100.0, 100.0, 200.0, 40.0), Ink.base().put("color", "F2C14E").put("width", 1)) { put("fill", "F2C14E").put("role", "klebeband").put("layer", "Klebeband") }
+        val link = Item.make("Link", Box(180.0, 105.0, 60.0, 30.0)) { put("value", "https://example.org") }
+        val page = Sheets.make("X", "Lösung", "A4 Hoch", "Blanko").with(listOf(stroke(Pt(50.0, 120.0), Pt(350.0, 120.0)), link, tape))
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        val id = c.store.addSheets(b, c.store.tree(b).all().single(), listOf(page))
+        val editor = Editor(c.store, c.store.open(id)!!) {}
+        val views = mutableMapOf<String, SheetView.View3>()
+        val view = SheetView(app, editor, c.media, views)
+        view.layout(0, 0, 600, 600)
+        val opened = mutableListOf<String>()
+        view.open = { t, _ -> opened += t.kind }
+        fun touch(x: Double, y: Double, rest: Long = 500) {
+            val v = views.getValue(id)
+            val down = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                MotionEvent.obtain(down, down, action, (x * v.z + v.x).toFloat(), (y * v.z + v.y).toFloat(), 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            }
+            // Long enough that the next one is no double tap.
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(rest))
+        }
+        fun strokes() = editor.page.items.filter { it.kind == "Stift" }
+
+        editor.tool = Tool.Eraser
+        val before = editor.page
+        touch(130.0, 120.0)
+        assertSame("Unter geschlossenem Band wird nichts radiert", before, editor.page)
+        editor.tool = Tool.Hand
+        touch(210.0, 120.0)
+        assertEquals(1, view.peeled.size)
+        assertTrue("Der Tipp gehörte dem Band", opened.isEmpty())
+        touch(210.0, 120.0)
+        assertEquals(listOf("Link"), opened)
+        assertEquals("Das Band bleibt offen", 1, view.peeled.size)
+        editor.tool = Tool.Select
+        opened.clear()
+        editor.selection = emptySet()
+        for (n in 1..2) touch(210.0, 120.0, 100)
+        assertEquals(listOf("Link"), opened)
+        editor.tool = Tool.Eraser
+        touch(130.0, 120.0)
+        assertTrue("Unter offenem Band wird radiert", strokes().size != 1 || strokes()[0] !== before.items.first { it.kind == "Stift" })
+        assertEquals("Das Band selbst bleibt", 1, editor.page.items.count { it.tape })
+        editor.tool = Tool.Hand
+        touch(150.0, 101.0)
+        assertTrue("Am Rand schließt es", view.peeled.isEmpty())
+        touch(130.0, 120.0)
+        touch(130.0, 120.0)
+        assertTrue("Wo nichts darunter liegt, auch in der Mitte", view.peeled.isEmpty())
+    }
+
+    @Test fun signingOutKeepsCourseWorkOfOtherAccounts() {
+        val c = Core(app, Plain)
+        c.courses.keep("sent", de.inkadium.app.Work(JSONObject(), emptyList(), emptyList(), "1", false))
+        val dir = File(app.filesDir, "kurse")
+        val other = File(dir, "frueher-b2.json.gz").apply { writeText("ungesendet") }
+        c.sync.leaves().invoke()
+        assertEquals(listOf(other.name), dir.list()!!.toList())
+        assertEquals("ungesendet", other.readText())
     }
 
     @Test fun firstSheetAndOutput() {

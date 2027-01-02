@@ -7,7 +7,7 @@ import * as T from "./tools.js";
 import * as V from "./canvas.js";
 import * as I from "./insert.js";
 import * as P from "./panels.js";
-import { faces, format, looks, sizes, textBar, sized } from "./write.js";
+import { faces, format, looks, reflow, sizes, textBar, sized } from "./write.js";
 import { editFormula, studio } from "./studio.js";
 import { layerOf, style } from "./format.js";
 import { media } from "./media.js";
@@ -427,7 +427,7 @@ const rows = {
 function setFormat(paper) {
   const p = T.current();
   if (!p || p.paper === paper) return;
-  const next = convert(p, paper);
+  const next = convert(p, paper, reflow);
   if (!next) return toast("Etwas ist größer als ein Blatt, oder ein Druckrahmen stünde falsch. Die Seite bleibt, wie sie ist.");
   if (T.edit(() => next)) V.standard();
 }

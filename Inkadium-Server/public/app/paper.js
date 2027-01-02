@@ -1,5 +1,5 @@
 // Paper of new and open pages, and the edges of endless paper. No drawing and no storage here.
-import { a4, hull, paperBox, setPaper, shifted, sizes, touches, union, visible } from "./geo.js";
+import { a4, dateBelow, hull, paperBox, setPaper, shifted, sizes, touches, union, visible } from "./geo.js";
 import { bounds, sheetCount } from "./format.js";
 
 export const formats = { "A4 Hoch": "A4 Hochformat", "A4 Quer": "A4 Querformat", Endlos: "Endlos" };
@@ -10,9 +10,9 @@ export const newPaper = ({ paperV, paper, sheets } = {}) => ({
   sheets: Math.min(10, Math.max(1, Math.round(sheets) || 1)),
 });
 
-// The paper a page had before it became endless. Only for this session, nothing new is saved.
+// The paper a page had before it became endless, for this session. The number of sheets stays with the page.
 const former = new Map();
-export const formerPaper = (page) => former.get(page.id)?.paper;
+export const formerPaper = (page) => former.get(page.id);
 
 // What belongs together: grouped or touching objects. A touching chain higher than `limit` counts as
 // its groups only, as `pieces` in Import.swift.
@@ -70,20 +70,22 @@ const printout = (t) => {
 
 // The page in another format. Nothing ends up outside the sheets and nothing is made smaller: what does not
 // fit where it is moves in or on to a further sheet. Null if that cannot be done. The rules of
-// `change(to:)` in NewPages.swift.
-export function convert(page, paper) {
+// `change(to:)` in NewPages.swift. `reflow` measures a heading anew that has to get narrower.
+const narrowed = (t, textWidth) => ({ ...t, textWidth, box: [t.box[0], [textWidth, t.box[1][1]]] });
+export function convert(page, paper, reflow = narrowed) {
   if (paper === page.paper) return page;
   if (paper === "Endlos") {
-    if (page.id && sizes[page.paper]) former.set(page.id, { paper: page.paper, sheets: sheetCount(page) });
-    return setPaper(page, paper);
+    if (page.id && sizes[page.paper]) former.set(page.id, page.paper);
+    const count = sheetCount(page), next = setPaper(page, paper);
+    return count > 1 ? { ...next, sheets: count } : next;
   }
   const [width, height] = sizes[paper], column = !sizes[page.paper], old = sizes[page.paper]?.[1] ?? 0;
-  // Headings are as wide as their paper.
-  const items = page.items.map((t) => {
-    if (t.role !== "title" && t.role !== "date") return t;
-    const w = Math.max(60, Math.min(t.box[1][0], width - 2 * Math.max(0, t.box[0][0])));
-    return w < t.box[1][0] ? { ...t, box: [t.box[0], [w, t.box[1][1]]], ...(t.textWidth ? { textWidth: w } : {}) } : t;
-  });
+  const kept = column && Number.isSafeInteger(page.sheets) ? Math.max(1, page.sheets) : 1;
+  // A heading may be wider than the new sheet.
+  const items = dateBelow(page.items.map((t) => {
+    const [x, , w] = t.role === "title" ? bounds(t) : [0, 0, 0];
+    return x + w > width + 0.5 ? reflow(t, Math.max(70, width - Math.max(0, t.box[0][0]) - 40)) : t;
+  }));
   const content = items.filter((t) => t.kind !== "Druckrahmen"), framed = content.length < items.length;
   const count = column ? 1 : sheetCount(page);
   const index = (y) => Math.min(count - 1, Math.max(0, Math.floor(y / old)));
@@ -129,8 +131,12 @@ export function convert(page, paper) {
       }
     at += used;
   }
-  const sheets = Math.max(at, column ? former.get(page.id)?.sheets ?? 1 : 1);
   if (at > 100) return null;
+  // A frame and what it shows go the same way, or nothing changes.
+  const way = (t) => moved.get(t.id) ?? [0, 0];
+  const apart = items.some((f) => f.kind === "Druckrahmen" && items.some((t) => touches(bounds(t), bounds(f)) && Math.hypot(way(t)[0] - way(f)[0], way(t)[1] - way(f)[1]) > 0.5));
+  if (apart) return null;
+  const sheets = Math.max(at, kept);
   const { sheets: _, ...rest } = page;
   return {
     ...rest, paper, ...(sheets > 1 ? { sheets: Math.min(100, sheets) } : {}),
@@ -148,6 +154,15 @@ export function sheetsFor(page, preset) {
   const width = Math.max(0, ...page.items.filter((t) => t.role !== "title" && t.role !== "date").map((t) => bounds(t)[0] + bounds(t)[2]));
   const works = (p) => convert(page, p);
   return order.find((p) => width <= sizes[p][0] + 0.5 && works(p)) ?? order.find(works) ?? wanted;
+}
+
+// What is printed, one area for each sheet of output, as printRects in Render.swift: print frames come first.
+export function printRects(p) {
+  const frames = p.items.filter((t) => t.kind === "Druckrahmen" && visible(p, t) && !t.hidden).map(bounds);
+  if (frames.length) return frames;
+  if (sizes[p.paper]) return Array.from({ length: sheetCount(p) }, (_, i) => [0, i * sizes[p.paper][1], ...sizes[p.paper]]);
+  const b = hull(p.items.filter((t) => visible(p, t) && !t.hidden && t.kind !== "Druckrahmen"));
+  return [b ? [b[0] - 18, b[1] - 18, b[2] + 36, b[3] + 36] : [0, 0, ...a4]];
 }
 
 // Walking through all objects while the view moves would cost in every picture.

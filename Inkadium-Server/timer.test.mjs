@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { add, clock, expire, load, pause, remaining, running, set, start } from "./public/app/timer.js";
+import { add, clock, due, expire, load, pause, remaining, running, set, start } from "./public/app/timer.js";
 
 test("Timer: benannt, krumme Dauer, Endzeit, einmal abgelaufen", () => {
   const list = add(load(null), 90, 3);
@@ -25,4 +25,16 @@ test("Timer: benannt, krumme Dauer, Endzeit, einmal abgelaufen", () => {
   set(back[1]);
   assert.equal(running(back).length, 0);
   assert.equal(load("kaputt")[0].duration, 300);
+});
+
+test("Timer: ein verpasstes Signal bleibt offen, bis es gehört wurde", () => {
+  const list = add(load(null), 2, 2);
+  start(list[1], 0);
+  expire(list, 5000);
+  assert.deepEqual(due(list, []), [list[1].id + ":2000"]);
+  assert.deepEqual(due(list, [list[1].id + ":2000"]), []);
+  // Started again it is a new signal.
+  start(list[1], 10_000);
+  expire(list, 20_000);
+  assert.equal(due(list, [list[1].id + ":2000"]).length, 1);
 });

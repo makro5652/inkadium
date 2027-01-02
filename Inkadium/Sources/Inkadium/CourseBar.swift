@@ -251,7 +251,8 @@ struct CourseBar: View {
           }
         }
         grade?.scores = scores
-        conflict = Rubric.conflict(rubric, draft: draft ?? [:], typed: typed)
+        // Also a total typed here before the rubric existed. It is removed only after the teacher confirmed.
+        conflict = Rubric.conflict(rubric, draft: draft ?? [:], typed: typed, total: local.string(forKey: draftKey + "|Punkte") ?? "")
       }
       copies = true
     }
@@ -392,6 +393,12 @@ struct CourseBar: View {
     }
     school.review(
       m, state, sent, grade: grade,
+      then: {
+        if grade == nil { forget() }
+        copies = false
+        // On to the next one that waits.
+        if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
+      },
       saved: { rev in
         // The server has what the fields show. Further typing belongs to this revision.
         forget()
@@ -400,12 +407,6 @@ struct CourseBar: View {
         grade?.confirmed = false
         conflict = []
         draftKey = base + "|Entwurf-\(rev)"
-      }, failed: { reviewError = $0 }
-    ) {
-      if grade == nil { forget() }
-      copies = false
-      // On to the next one that waits.
-      if m.page.id == id, let next = school.nextWaiting(after: id) { go(next) }
-    }
+      }, failed: { reviewError = $0 })
   }
 }

@@ -159,6 +159,14 @@ class Item(val j: JSONObject) {
             hypot(x - a.x - f * dx, y - a.y - f * dy) < near + ink.width / 2 * breadth(i)
         }
     }
+    /** Only the edge of the box, which is all that is seen of open tape. */
+    fun onFrame(point: Pt, radius: Double): Boolean {
+        val p = turn.back()(point)
+        val (x, y) = p.x - box.x to p.y - box.y
+        val near = radius / max(0.01, min(abs(sx), abs(sy)))
+        fun within(d: Double) = x >= -d && y >= -d && x <= box.w + d && y <= box.h + d
+        return within(near) && !within(-near)
+    }
     private fun inside(x: Double, y: Double): Boolean {
         if (kind == "Rechteck") return x >= 0 && y >= 0 && x <= box.w && y <= box.h
         if (kind == "Ellipse") return (x / box.w * 2 - 1).let { it * it } + (y / box.h * 2 - 1).let { it * it } <= 1
@@ -397,23 +405,33 @@ class Page(val body: JSONObject) {
     val size = sheet?.let { Pt(it.x, it.y * count) }
     fun rect(i: Int) = sheet?.let { Box(0.0, i * it.y, it.x, it.y) } ?: area
 
-    fun setPaper(next: String): Page {
+    /**
+     * Content stays where it is on its sheet. Null: something would end up beside the sheets, then nothing changes.
+     * Endless paper keeps its number of sheets for the way back.
+     */
+    // shortcut: refuses where the other apps move content in, port NewPages.swift if that is wanted here.
+    fun setPaper(next: String): Page? {
         if (paper == next) return this
-        val height = papers[next]?.y
-        val page = edit {
-            put("paper", next)
-            if (height == null) remove("sheets")
-            else if (sheet == null) {
-                val low = items.filter { shows(it) && !it.hidden && it.kind != "Druckrahmen" }.maxOfOrNull { it.bounds.b } ?: 0.0
-                val n = ceil((low - 1) / height).toInt().coerceIn(1, 100)
-                if (n > 1) put("sheets", n) else remove("sheets")
-            }
+        val format = papers[next] ?: return edit { put("paper", next) }
+        // A heading may be wider than the new sheet.
+        var list = items.map {
+            if (it.role != "title" || it.bounds.r <= format.x + 0.5) it
+            else Texts.fitted(it.edit { put("textWidth", max(70.0, format.x - max(0.0, it.box.x) - 40)) })
         }
-        if (height == null || sheet == null || count == 1) return page
-        return page.with(items.map {
-            val i = (it.bounds.middle.y / sheet.y).toInt().coerceIn(0, count - 1)
-            if (i == 0) it else it.moved(0.0, i * (height - sheet.y))
-        })
+        if (list.indices.any { list[it] !== items[it] }) list = Sheets.below(list)
+        val height = format.y
+        if (sheet != null && count > 1) {
+            fun from(t: Item) = (t.bounds.middle.y / sheet.y).toInt().coerceIn(0, count - 1)
+            val moved = list.map { t -> from(t).let { if (it == 0) t else t.moved(0.0, it * (height - sheet.y)) } }
+            // Nothing may slide onto the sheet before or after its own.
+            if (list.indices.any { i -> val n = from(list[i]); moved[i].bounds.let { n > 0 && it.y < n * height - 0.5 || n < count - 1 && it.b > (n + 1) * height + 0.5 } }) return null
+            // A frame and what it shows go the same way.
+            if (height != sheet.y && list.any { f -> f.kind == "Druckrahmen" && list.any { it.bounds.x < f.bounds.r && it.bounds.r > f.bounds.x && it.bounds.y < f.bounds.b && it.bounds.b > f.bounds.y && from(it) != from(f) } }) return null
+            list = moved
+        }
+        val need = ceil(((list.maxOfOrNull { it.bounds.b } ?: 0.0) - 0.5) / height).toInt()
+        val n = max(j.optInt("sheets", 1), need).coerceIn(1, 100)
+        return edit { put("paper", next); if (n > 1) put("sheets", n) else remove("sheets") }.with(list).takeIf { it.onSheets }
     }
     val off: Set<String> = j.optJSONArray("off")?.strings().orEmpty().toSet()
     /** Written by a newer app, or work of a course: only to look at. */
@@ -428,6 +446,8 @@ class Page(val body: JSONObject) {
         private set
 
     init { items = arranged(j.optJSONArray("items")?.objects().orEmpty().map(::Item), layers) { if (it.tape) null else it.layer } }
+    /** Nothing lies beside the sheets. Endless paper has room for everything. */
+    val onSheets get() = size == null || items.all { it.bounds.x >= -0.5 && it.bounds.y >= -0.5 && it.bounds.r <= size.x + 0.5 && it.bounds.b <= size.y + 0.5 }
 
     private constructor(body: JSONObject, items: List<Item>) : this(body.with { put("page", (body.obj("page") ?: JSONObject()).with { remove("items") }) }) {
         this.items = arranged(items, layers) { if (it.tape) null else it.layer }

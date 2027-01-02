@@ -148,10 +148,14 @@ class ScreenTest {
         shot("09-menue")
         rule.onNodeWithText("Papier und Raster").tap()
         rule.onNodeWithText("A4 Hoch").tap()
+        // Strokes reach beyond the upright sheet: nothing changes, the dialog says why.
+        rule.onNodeWithText("Nicht gewechselt", substring = true).assertExists()
+        assertEquals("Endlos", core.store.live!!.page.paper)
+        rule.onNodeWithText("A4 Quer").tap()
         rule.onNodeWithText("Karos").tap()
         rule.onNodeWithText("Fertig").tap()
         shot("10-a4")
-        assertEquals("A4 Hoch", core.store.live!!.page.paper)
+        assertEquals("A4 Quer", core.store.live!!.page.paper)
 
         // The next page has the same pen in hand and takes what was copied.
         rule.onNodeWithContentDescription("Ansehen").tap()

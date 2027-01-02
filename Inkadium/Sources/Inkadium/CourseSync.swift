@@ -751,8 +751,8 @@ extension School {
   }
   // "saved" gets the new revision of the draft, also if returning it fails afterwards.
   func review(
-    _ board: Board, _ state: String, _ feedback: String, grade: Assessment? = nil,
-    saved: @escaping (Int) -> Void = { _ in }, failed: @escaping (String) -> Void = { _ in }, then: @escaping () -> Void = {}
+    _ board: Board, _ state: String, _ feedback: String, grade: Assessment? = nil, then: @escaping () -> Void = {},
+    saved: @escaping (Int) -> Void = { _ in }, failed: @escaping (String) -> Void = { _ in }
   ) {
     let id = board.page.id  // Now, not when its turn comes: somebody may turn the page meanwhile.
     act { [self] in

@@ -193,13 +193,13 @@ extension Board {
   func setPaper(_ paper: Paper) {
     finishInline()
     var next = page
-    let before = (id: page.id, paper: page.paper, count: page.count)
-    guard next.change(to: paper, fixed: fixedSheets, keeping: before.paper == .free ? formerPaper[before.id]?.count ?? 1 : 1) else {
+    let before = (id: page.id, paper: page.paper)
+    guard next.change(to: paper, fixed: fixedSheets) else {
       error = "Nicht alles passt ohne Verkleinern auf \(paper.rawValue). Am Papier wurde nichts geändert."
       return
     }
     edit { $0 = next }
-    if paper == .free && before.paper != .free && page.paper == .free { formerPaper[before.id] = (before.paper, before.count) }
+    if paper == .free && before.paper != .free && page.paper == .free { formerPaper[before.id] = before.paper }
     standardView()
   }
   func paste() {

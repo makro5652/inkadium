@@ -1,7 +1,7 @@
 // Paper of new pages, edges of endless paper, and the small rules of bars, windows and the start.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Edge, convert, newPaper, panRange, sheetsFor } from "./public/app/paper.js";
+import { Edge, convert, newPaper, panRange, printRects, sheetsFor } from "./public/app/paper.js";
 import { a4, sizes } from "./public/app/geo.js";
 import { arrangement, barScale, merge, reorder } from "./public/app/bars.js";
 import { clamp } from "./public/app/resize.js";
@@ -23,7 +23,7 @@ test("Endlos an und aus ohne Verlust", () => {
   const inside = item([[10, 900], [100, 50]]), endless = { paper: "Endlos", items: [inside] };
   const sheets = convert(endless, "A4 Hoch");
   assert.deepEqual([sheets.paper, sheets.sheets, sheets.items], ["A4 Hoch", 2, [inside]]);
-  assert.deepEqual(convert(sheets, "Endlos"), endless);
+  assert.deepEqual(convert(sheets, "Endlos"), { ...endless, sheets: 2 }); // Kept for the way back.
   // What lies beside the sheet comes onto it, together.
   const beside = convert({ paper: "Endlos", items: [item([[-200, -40], [100, 50]]), item([[100, 0], [50, 50]])] }, "A4 Hoch");
   assert.deepEqual(beside.items.map((t) => t.box[0]), [[0, 0], [300, 40]]);
@@ -153,4 +153,36 @@ test("Befund 11: Favoriten behalten ihren Platz, auch wenn sie gerade fehlen", (
 test("Größe der Leisten: Grenzen und alte Wahl", () => {
   assert.deepEqual([barScale(), barScale(undefined, "Klein"), barScale(undefined, "Normal"), barScale(undefined, "Groß")], [100, 75, 100, 120]);
   assert.deepEqual([barScale(20), barScale(999), barScale(83), barScale("x"), barScale(110, "Klein")], [60, 140, 85, 100, 110]);
+});
+
+// Shared cases, the same in PaperTests.swift.
+const endless = (items, sheets) => ({ id: crypto.randomUUID(), paper: "Endlos", ...(sheets ? { sheets } : {}), items });
+const area = (x, y, w, h, kind = "Rechteck", more) => item([[x, y], [w, h]], { kind, ...more });
+
+test("Befund 6: eine breite Überschrift entscheidet das Format nicht und verdeckt das Datum nicht", () => {
+  const title = area(40, 30, 762, 17, "Text", { role: "title", textWidth: 762 }), date = area(40, 55, 150, 12, "Text", { role: "date" });
+  const page = endless([title, date]);
+  assert.equal(sheetsFor(page, "A4 Hoch"), "A4 Hoch");
+  // Measured anew: narrower means two lines.
+  const measure = (t, textWidth) => ({ ...t, textWidth, box: [t.box[0], [textWidth, 34]] });
+  const [head, under] = convert(page, "A4 Hoch", measure).items;
+  assert.ok(Math.abs(head.box[1][0] - (a4[0] - 80)) < 0.01);
+  assert.equal(head.box[1][1], 34);
+  assert.ok(under.box[0][1] >= head.box[0][1] + head.box[1][1], "Datum darunter");
+});
+
+test("Befund 7: die Blattzahl bleibt auf der Endlosseite, auch nach einem Neustart", () => {
+  const three = { id: "n1", paper: "A4 Hoch", sheets: 3, items: [area(10, 10, 50, 20)] };
+  assert.equal(convert(three, "Endlos").sheets, 3);
+  assert.equal(convert(endless([area(10, 10, 50, 20)], 3), "A4 Hoch").sheets, 3);
+});
+
+test("Befund 8: Druckrahmen gehen mit dem Inhalt, sonst ändert sich nichts", () => {
+  const note = endless([area(0, 842, 595, 842, "Druckrahmen"), area(50, 900, 60, 40)]);
+  const moved = convert(note, "A4 Hoch");
+  assert.deepEqual([moved.items, moved.sheets], [note.items, 2]);
+  assert.equal(convert(endless([area(0, 0, 595, 842, "Druckrahmen"), area(40, 600, 446, 631, "Bild", { locked: true })]), "A4 Hoch"), null);
+  const across = { id: "n2", paper: "A4 Quer", sheets: 2, items: [area(0, 400, 500, 300, "Druckrahmen"), area(50, 600, 60, 40)] };
+  assert.equal(convert(across, "A4 Hoch"), null);
+  assert.deepEqual(printRects({ paper: "A4 Hoch", sheets: 2, items: [area(10, 10, 100, 100, "Druckrahmen")] }), [[10, 10, 100, 100]]);
 });
