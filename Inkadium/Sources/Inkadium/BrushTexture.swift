@@ -104,6 +104,7 @@ enum BrushTexture {
     return result
   }
   private static let tooth = field([(256, 0.3), (128, 0.45), (32, 0.25)], seed: 7)
+  private static let lumps = field([(256, 0.45), (128, 0.25), (40, 0.3)], seed: 23)
   private static let cloud = field([(8, 0.4), (20, 0.3), (64, 0.2), (256, 0.1)], seed: 11)
 
   private static func image(
@@ -131,11 +132,24 @@ enum BrushTexture {
     cache.setObject(image, forKey: key as NSString)
     return image
   }
-  // Paper that takes colour on the given share of its surface.
-  static func paper(_ coverage: CGFloat) -> CGImage {
+  enum Paper { case fine, rough, screen }
+  // Paper that takes colour on the given share of its surface. The screen is made of round dots in
+  // diagonal rows that merge as the coverage grows.
+  static func paper(_ coverage: CGFloat, _ kind: Paper = .fine) -> CGImage {
     let step = Int((min(1, max(0, coverage)) * 40).rounded())
-    let level = Double(step) / 40 * 1.16 - 0.08
-    return image("p\(step)", side) { x, y in (level - Double(tooth[y * side + x])) / 0.16 + 0.5 }
+    let share = Double(step) / 40
+    let level = share * 1.16 - 0.08
+    switch kind {
+    case .fine:
+      return image("p\(step)", side) { x, y in (level - Double(tooth[y * side + x])) / 0.16 + 0.5 }
+    case .rough:
+      return image("r\(step)", side) { x, y in (share * 1.4 - 0.2 - Double(lumps[y * side + x])) / 0.4 + 0.5 }
+    case .screen:
+      return image("s\(step)", side) { x, y in
+        let (u, v) = (Double(x + y) / 16 * .pi, Double(x - y) / 16 * .pi)
+        return (share - 0.5 + (cos(u) + cos(v)) / 4) / 0.1 + 0.5
+      }
+    }
   }
   // Pigment that dried unevenly.
   static func pigment(_ strength: CGFloat) -> CGImage {
