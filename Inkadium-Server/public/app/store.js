@@ -115,6 +115,13 @@ export async function start(user, license) {
   for (const e of entries.values()) if (!books.has(e.book) && !e.changed) entries.delete(e.id);
 }
 
+// For the class tab: only pictures and PDF of what is sent to it. No notebook is read.
+export async function startMedia(user) {
+  account = user.id;
+  db = await open("notizwerk-" + account).catch(() => null);
+  if (db) db.onversionchange = () => db.close();
+}
+
 // MARK: Tree of a notebook
 
 export function tree(book) {

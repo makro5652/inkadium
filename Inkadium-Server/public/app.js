@@ -1609,17 +1609,12 @@ async function openPage(data) {
       if (["reviewed", "returned"].includes(a)) {
         if (saving) throw Error("Speicherung läuft. Bitte kurz warten.");
         if (dirty) await save();
-        note.readOnly = true;
-        grid?.lock(true);
-        const scoreField = $("#points");
-        if (scoreField) scoreField.readOnly = true;
+        draft.hold(true);
         try {
           if (!(await draft.flush())) throw Error("Nicht zurückgegeben. " + $("#noteStatus").textContent);
           await api("returnFeedback", { state: a, pages: [{ id: job.id, rev: job.rev, draft: draft.rev(), maximum: data.maximum }] });
         } finally {
-          note.readOnly = false;
-          grid?.lock(false);
-          if (scoreField) scoreField.readOnly = false;
+          draft.hold(false);
         }
         draft.clear();
         editor = null;

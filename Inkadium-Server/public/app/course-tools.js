@@ -95,7 +95,14 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
     clash.hidden = false;
     clash.querySelector("p").textContent = (other.text || "Ohne Text") + (other.points === null ? "" : " · " + number(other.points) + " Punkte");
   }
+  const freeze = (on) => {
+    text.readOnly = on;
+    if (score) score.readOnly = on;
+    grid?.lock(on);
+  };
   function input() {
+    // Until the teacher chose, the fields are only a part of what is kept on this device.
+    if (conflict?.stale) return;
     open = true;
     store();
     say(unstored ? "Nicht gesichert · Browserspeicher prüfen" : "Auf diesem Gerät gesichert …");
@@ -162,12 +169,12 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
   };
   const theirs = draft.scores ? (draft.stale || !fits(draft.scores) ? draft.scores : null) : grid && draft.points !== null ? [] : null;
   const ours = mine?.scores?.some((s) => s.comment || s.points !== "") && !fits(mine.scores) ? mine.scores : null;
+  // A total typed here before the rubric existed.
+  const total = grid && mine?.points ? mine.points : null;
   const lock = (on) => {
     const title = clash.querySelector("strong");
     if (title) title.textContent = on ? "Bitte prüfen" : "Andere Fassung auf dem Server";
-    text.readOnly = on;
-    if (score) score.readOnly = on;
-    grid?.lock(on);
+    freeze(on);
     for (const [name, label] of [["theirs", "Andere übernehmen"], ["ours", on ? (grid ? "Ins aktuelle Raster übernehmen" : "Als Gesamtpunkte übernehmen") : "Meine behalten"]]) {
       const button = clash.querySelector(`[data-do=${name}]`);
       if (!button) continue;
@@ -175,7 +182,7 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
       button.hidden = on && name === "theirs";
     }
   };
-  if (theirs || ours) {
+  if (theirs || ours || total) {
     conflict = { stale: true };
     if (mine) text.value = mine.text;
     lock(true);
@@ -185,6 +192,7 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
     clash.querySelector("p").textContent = "Bisher: " + [
       ...(theirs ? (theirs.length ? theirs.map(part) : ["Gesamtpunkte ohne Aufschlüsselung: " + number(draft.points)]) : []),
       ...(ours ? ["Auf diesem Gerät:", ...ours.map(part)] : []),
+      ...(total ? ["Auf diesem Gerät: Gesamtpunkte ohne Aufschlüsselung: " + total] : []),
     ].join(" | ");
   } else restore();
   text.oninput = input;
@@ -193,6 +201,8 @@ export function feedbackDraft({ user, job, draft, legacy, text, score, grid, sta
   return {
     pending: () => open || !!running,
     conflict: () => !!conflict,
+    // Locked while the work is given back. An open conflict stays locked afterwards.
+    hold: (on) => freeze(on || !!conflict?.stale),
     rev: () => rev,
     flush,
     choose(theirs) {

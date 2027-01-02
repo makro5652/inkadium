@@ -260,20 +260,20 @@ final class ClassDisplay: UIResponder, UIWindowSceneDelegate {
 }
 
 extension Board {
-  func present() {
+  func present(showing picture: CGImage? = nil) {
     guard let w = ClassDisplay.connected?.window else {
       error = "Für das Klassenfenster einen externen Bildschirm anschließen. Beim Spiegeln des gesamten iPads sind auch private Inhalte sichtbar."
       return
     }
-    if projector == nil { startPresenting(on: w) }
+    if projector == nil { startPresenting(on: w, showing: picture) }
   }
-  func startPresenting(on w: UIWindow) {
+  func startPresenting(on w: UIWindow, showing picture: CGImage? = nil) {
     let controller = UIViewController()
     controller.view = Audience(self)
     w.rootViewController = controller
     blackout = false
-    still = nil
     projector = w
+    startStill(showing: picture)
   }
   func stopPresenting() {
     guard let w = projector else { return }
