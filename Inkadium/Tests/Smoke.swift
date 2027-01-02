@@ -1320,6 +1320,9 @@ import PDFKit
     again.undo()
     precondition(again.page.items.last == plain)
     try TextBlockTests.run(tmp.appendingPathComponent("Textbloecke"))
+    try brushVariantTests()
+    try layerTests()
+    try penInputTests()
     print("OK", tmp.path)
   }
 }

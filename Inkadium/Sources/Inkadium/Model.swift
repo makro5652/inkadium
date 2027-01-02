@@ -92,6 +92,11 @@ struct Ink: Codable, Equatable {
   var tip: BrushTip?
   var opacity: Double?, spacing: Double?, texture: Double?, taper: Double?
   var nib: String?, presetTool: Tool?, pressure: Bool?
+  // Brush dynamics since 1.10, all 0...1. Nil draws exactly like before.
+  var scatter: Double?, sizeJitter: Double?, angleJitter: Double?, hueJitter: Double?, tilt: Double?
+  var dynamic: Bool {
+    scatter != nil || sizeJitter != nil || angleJitter != nil || hueJitter != nil || tilt != nil
+  }
 }
 extension NSColor {
   convenience init(hex: String) {
@@ -193,6 +198,7 @@ struct Sheet: Identifiable, Codable, Equatable {
   var node: UUID?  // Place in the tree. Book and section are derived from it.
   var parent: UUID?  // Page above this one in the same place. Without it there the page stands on its own.
   var off: [String]?
+  var layers: [LayerStyle]?  // From bottom to top. Nil: layers only group objects, as before 1.10.
   var pdfText: String?
   var tint: String?, star: Bool?, tags: String?
   var sheets: Int?  // A4 sheets below each other, nil: one.
@@ -507,6 +513,11 @@ final class Board: ObservableObject {
     guard !damaged else {
       status = "Speichern gesperrt"
       return
+    }
+    if page.layers != nil {
+      var s = page
+      s.arrangeLayers()
+      if s.items != page.items { page = s }
     }
     adopt()
     status = "Sichere …"
