@@ -455,10 +455,12 @@ fun SelectionBar(editor: Editor, modifier: Modifier, crop: (Item) -> Unit, stret
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PaperDialog(editor: Editor, close: () -> Unit, changed: () -> Unit) = AlertDialog(close, { TextButton(close) { Text("Fertig") } }, title = { Text("Papier und Raster") }, text = {
+    var refused by remember { mutableStateOf(false) }
     Column {
         editor.tick
         Text("Papier", style = MaterialTheme.typography.labelLarge)
-        FlowRow { for (p in listOf("Endlos", "A4 Hoch", "A4 Quer")) FilterChip(editor.page.paper == p, { editor.edit { it.setPaper(p) }; changed() }, { Text(p) }, Modifier.padding(end = 6.dp)) }
+        FlowRow { for (p in listOf("Endlos", "A4 Hoch", "A4 Quer")) FilterChip(editor.page.paper == p, { val next = editor.page.setPaper(p); refused = next == null; if (next != null) { editor.edit { next }; changed() } }, { Text(p) }, Modifier.padding(end = 6.dp)) }
+        if (refused) Text("Nicht gewechselt: Nicht alles passt dort auf die Blätter. Verschiebe den Inhalt zuerst oder wähle ein anderes Format.", color = MaterialTheme.colorScheme.error)
         Text("Raster", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
         FlowRow { for (g in listOf("Punkte", "Karos", "Linien", "Blanko")) FilterChip(editor.page.grid == g, { editor.edit { it.edit { put("grid", g) } } }, { Text(g) }, Modifier.padding(end = 6.dp)) }
     }
