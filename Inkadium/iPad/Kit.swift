@@ -149,6 +149,7 @@ final class NSEvent {
   var clickCount = 1
   var pressure: Float = 0.5
   var subtype = Subtype.mouseEvent
+  var tilt = CGPoint.zero  // Length 0: upright, 1: flat.
   init(at p: CGPoint, clicks: Int = 1, pressure: Float? = nil, flags: ModifierFlags = []) {
     locationInWindow = p
     clickCount = max(1, clicks)

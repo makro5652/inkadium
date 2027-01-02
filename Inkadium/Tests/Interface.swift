@@ -333,6 +333,101 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")
     print("Zuschnittgriffe, Sticker und Handschrift-Prüfung abgebildet")
   }
+  // Symmetry, guides, pen pressure and palettes.
+  @MainActor static func drawingAids(_ out: URL) async throws {
+    let m = Board(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    m.page = Sheet(name: "Zeichenhilfen", paper: .portrait, grid: .plain)
+    let sample = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("../Testmaterial/Farbprobe.png")
+    try m.load(sample, at: CGPoint(x: 120, y: 120))
+    m.showSide = false
+    let defaults = UserDefaults.standard
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    func shot(_ view: NSView, _ name: String) async throws {
+      window.contentView = view
+      try await Task.sleep(nanoseconds: 700_000_000)
+      if view.bounds.width > 1000 {
+        m.fit()
+        try await Task.sleep(nanoseconds: 300_000_000)
+      }
+      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+      view.cacheDisplay(in: view.bounds, to: rep)
+      try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name + ".png"))
+    }
+    func desk(_ dark: Bool) -> NSView {
+      window.setContentSize(NSSize(width: 1280, height: 860))
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      return NSHostingView(rootView: Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light))
+    }
+    defaults.set("macOS", forKey: "NWDesign")
+    m.toggleStudio()
+    m.activateStudio(.charcoal)
+    m.ink.color = "8031A7"
+    m.symmetry = "Mandala"
+    try await shot(desk(false), "Hilfen-Symmetrie-leer")
+    let canvas = m.canvas!
+    var stroke = Item(kind: .pen, ink: m.ink, points: (0...40).map { i in
+      CGPoint(x: canvas.symmetryCenter.x + 30 + Double(i) * 3, y: canvas.symmetryCenter.y - 60 + 25 * sin(Double(i) / 5))
+    })
+    stroke.tiltWidths = stroke.points.indices.map { 0.4 + Double($0) / 40 }
+    stroke.finish()
+    m.aid.angle = 0.2
+    m.edit { $0.items += canvas.copies(stroke) }
+    try await shot(desk(false), "Hilfen-Mandala")
+    m.symmetry = "Aus"
+    for kind in GuideKind.allCases.dropFirst() {
+      m.chooseGuide(kind)
+      try await shot(desk(kind == .one), "Hilfen-" + kind.rawValue.replacingOccurrences(of: " ", with: "-"))
+    }
+    // The finest preview: twelve mirrored segments of an elaborate brush.
+    m.symmetry = "Mandala"
+    m.aid.segments = 12
+    m.activateStudio(.bristle)
+    let c = CGContext(
+      data: nil, width: 2400, height: 1600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+    canvas.draft = Item(kind: .pen, ink: m.ink, points: (0..<300).map { CGPoint(x: 300 + Double($0) * 0.8, y: 300 + 60 * sin(Double($0) / 14)) })
+    let begin = Date()
+    for i in 0..<10 {
+      canvas.draft!.points.append(CGPoint(x: 540 + i, y: 300))
+      canvas.paintOverlay(c, forClass: false)
+    }
+    c.flush()
+    print(String(format: "Mandala-Vorschau mit 24 Strichen · %.0f ms je Bild", Date().timeIntervalSince(begin) * 100))
+    NSGraphicsContext.restoreGraphicsState()
+    canvas.cancelInput()
+    m.studio = false
+    m.chooseTool(.select)
+    m.selection = [m.page.items.last!.id]
+    try await shot(desk(false), "Hilfen-Stift-uebernehmen")
+    m.studio = true
+    let set = ColorSet(name: "Chemie", colors: ["C01020", "20A040", "1030C0", "F0D020"])
+    for dark in [false, true] {
+      window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+      func small(_ name: String, _ width: CGFloat, _ height: CGFloat, _ v: some View) async throws {
+        window.setContentSize(NSSize(width: width, height: height))
+        try await shot(NSHostingView(rootView: v.tint(teal).frame(width: width, height: height, alignment: .top)
+          .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, dark ? .dark : .light)), name + (dark ? "-dunkel" : ""))
+      }
+      let aids = DrawingAidButtons(m: m)
+      try await small("Hilfen-Tafeln", 860, 400, HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) { aids.symmetry }.frame(width: 258)
+        VStack(alignment: .leading, spacing: 12) { aids.guides }.frame(width: 258)
+        VStack(alignment: .leading, spacing: 12) { PressurePanel(m: m) }.frame(width: 258)
+      }.padding())
+      ColorSet.store([set])
+      for (name, chosen) in [("Hilfen-Palette", ""), ("Hilfen-Palette-eigene", set.id.uuidString)] {
+        defaults.set(chosen, forKey: ColorSet.chosenKey)
+        try await small(name, 300, 520, PaletteGrid(title: "Stiftfarbe", hex: .constant("D50032")) {})
+      }
+    }
+    [ColorSet.key, ColorSet.chosenKey, DrawingAids.key].forEach(defaults.removeObject)
+    window.contentView = nil
+    defaults.set("Aqua Modern", forKey: "NWDesign")
+    print("Zeichenhilfen, Stiftdruck und Paletten abgebildet")
+  }
   // Writing and formatting in text blocks: pictures, and real clicks on the bar at the marked text.
   @MainActor static func textBlocks(_ m: Board, _ window: NSWindow, _ view: NSHostingView<some View>, _ out: URL, redesign: (String, Bool) -> Void) async throws {
     func wait(_ ms: UInt64 = 600) async throws { try await Task.sleep(nanoseconds: ms * 1_000_000) }
@@ -509,7 +604,10 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     // The parts run side by side, see interface.command. Without a number everything runs.
     let part = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 0
     func runs(_ n: Int) -> Bool { part == 0 || part == n }
-    if runs(1) { try await drawingTools(out) }
+    if runs(1) {
+      try await drawingTools(out)
+      try await drawingAids(out)
+    }
     let m = Board(
       root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     UserDefaults.standard.set("Aqua Modern", forKey: "NWDesign")

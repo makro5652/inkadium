@@ -85,12 +85,14 @@ struct PaletteGrid: View {
   let title: String
   @Binding var hex: String
   let close: () -> Void
+  @State private var sets = ColorSet.load()
+  @AppStorage(ColorSet.chosenKey) private var chosen = ""
   #if os(macOS)
     private let cell: CGFloat = 32
   #else
     private let cell: CGFloat = 44
   #endif
-  private func swatch(_ value: String) -> some View {
+  private func swatch(_ value: String, _ role: String = "") -> some View {
     let chosen = value == hex.uppercased()
     return Button {
       hex = value
@@ -100,7 +102,7 @@ struct PaletteGrid: View {
       ColorDot(hex: value, size: cell - 10)
         .padding(3).overlay(Circle().stroke(chosen ? Color.primary : .clear, lineWidth: 2))
         .frame(width: cell, height: cell).contentShape(Rectangle())
-    }.buttonStyle(.plain).help(Palette.name(value)).accessibilityLabel(Palette.name(value))
+    }.buttonStyle(.plain).help(role + Palette.name(value)).accessibilityLabel(role + Palette.name(value))
       .accessibilityAddTraits(chosen ? .isSelected : [])
   }
   private func grid(_ values: [String]) -> some View {
@@ -114,12 +116,31 @@ struct PaletteGrid: View {
   var body: some View {
     let recent = Palette.recent()
     VStack(alignment: .leading, spacing: 10) {
-      Text(title).font(.headline)
-      grid(Palette.solid.map(\.hex))
-      grid(Palette.pastel.map(\.hex))
+      HStack {
+        Text(title).font(.headline).lineLimit(1)
+        Spacer()
+        ColorSetMenu(sets: $sets, chosen: $chosen, hex: hex)
+      }
+      if let i = sets.firstIndex(where: { $0.id.uuidString == chosen }) {
+        ColorSetEditor(sets: $sets, index: i, hex: hex, cell: cell) { swatch($0) }
+      } else {
+        grid(Palette.solid.map(\.hex))
+        grid(Palette.pastel.map(\.hex))
+      }
       if !recent.isEmpty {
         Text("Zuletzt benutzt").font(.caption).foregroundStyle(.secondary)
         grid(recent)
+      }
+      HStack(alignment: .top, spacing: 4) {
+        ForEach(Harmony.allCases, id: \.self) { kind in
+          let values = kind.colors(hex)
+          if !values.isEmpty {
+            VStack(spacing: 0) {
+              HStack(spacing: 4) { ForEach(values, id: \.self) { swatch($0, kind.rawValue + ": ") } }
+              Text(kind.short).font(.caption2).lineLimit(1).fixedSize().foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+          }
+        }
       }
       Divider()
       #if os(macOS)

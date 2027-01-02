@@ -979,6 +979,7 @@ struct Desk: View {
       Toggle(penPressure, isOn: $m.pressure).onChange(of: m.pressure) { _, value in
         m.ink.pressure = value
       }
+      DrawingAidButtons(m: m)
       Toggle("Glättung", isOn: $m.ink.enabled)
       HStack {
         Slider(value: $m.ink.smooth, in: 0...100)

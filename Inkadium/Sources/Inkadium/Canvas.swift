@@ -46,6 +46,7 @@ struct Surface: NSViewRepresentable {
   func makeNSView(context: Context) -> Canvas {
     let v = Canvas(board)
     board.canvas = v
+    ColorSet.board = board
     return v
   }
   func updateNSView(_ v: Canvas, context: Context) {
@@ -61,10 +62,11 @@ final class Canvas: NSView {
   var warpStart: CGPoint?
   var needsWarpCheckpoint = true
   var symmetryCenter: CGPoint {
-    m.page.paper == .free
-      ? world(bounds.center) : m.page.rect(m.page.index(at: world(bounds.center).y)).center
+    aids.center ?? (m.page.paper == .free
+      ? world(bounds.center) : m.page.rect(m.page.index(at: world(bounds.center).y)).center)
   }
   var mirrorMode: String { m.studio && m.annotated == nil ? m.symmetry : "Aus" }
+  var aiding: (grip: AidGrip, aids: DrawingAids, from: CGPoint)?  // Handle being dragged.
   let m: Board
   var paint: Paint
   // Floating bars and the keyboard hide this much of the canvas (layout "Kompakt").
@@ -266,7 +268,10 @@ final class Canvas: NSView {
     backdrop.setFill()
     bounds.fill()
     c.saveGState()
-    defer { c.restoreGState() }
+    defer {
+      c.restoreGState()
+      if !forClass { paintAidHandles(c) }
+    }
     c.translateBy(x: m.offset.x, y: m.offset.y)
     c.scaleBy(x: m.scale, y: m.scale)
     let page = scene(forClass: forClass)
@@ -302,6 +307,7 @@ final class Canvas: NSView {
     let z = m.scale
     let s = m.page
     let view = viewport
+    if !forClass { paintAids(c) }
     if !forClass { frames.forEach { $0.draw(c) } }
     if !forClass, !m.readOnly, var ghost = s.titleItem, ghost.value.isEmpty, ghost.id != m.editingID, s.visible(ghost) {
       ghost.value = "Titel"
@@ -346,29 +352,14 @@ final class Canvas: NSView {
       c.closePath()
       c.strokePath()
     }
-    if !forClass && mirrorMode != "Aus" {
-      let axis = symmetryCenter
-      c.saveGState()
-      c.setStrokeColor(NSColor.systemTeal.withAlphaComponent(0.75).cgColor)
-      c.setLineWidth(1 / z)
-      c.setLineDash(phase: 0, lengths: [6 / z, 4 / z])
-      if mirrorMode != "Oben/unten" {
-        c.move(to: .init(x: axis.x, y: view.minY))
-        c.addLine(to: .init(x: axis.x, y: view.maxY))
-      }
-      if mirrorMode != "Links/rechts" {
-        c.move(to: .init(x: view.minX, y: axis.y))
-        c.addLine(to: .init(x: view.maxX, y: axis.y))
-      }
-      c.strokePath()
-      c.restoreGState()
-    }
     if var t = draft, !forClass || !((s.off ?? []).contains(m.layer)) {
       if shift && t.isStroke { t.straighten(from: start, to: world(last)) }
+      if !shift && t.isStroke && aligning { t.align(along: aids.directions(at: start)) }
       if snapped == nil && m.tool.sides == nil && (t.isStroke || t.kind == .arrow || t.kind == .line) { t.finish() }
-      paint.drafting = true
+      let copies = self.copies(t)
+      paint.drafting = copies.count <= 4  // Many copies share one image.
       defer { paint.drafting = false }
-      for var item in t.reflected(mirrorMode, around: symmetryCenter) {
+      for var item in copies {
         item.id = t.id  // Mirrored previews share one cached geometry.
         paint.draw(item)
       }
@@ -461,9 +452,14 @@ final class Canvas: NSView {
     m.finishInline()
     window?.makeFirstResponder(self)
     last = local(e)
-    m.inking.set([.pen, .felt, .marker].contains(m.tool))
     shift = e.modifierFlags.contains(.shift)
     start = world(last)
+    if !space, m.cropping == nil, !m.reading.picking, let grip = aidGrip(at: last) {
+      pressAid(grip, again: e.clickCount == 2)
+      needsDisplay = true
+      return
+    }
+    m.inking.set([.pen, .felt, .marker].contains(m.tool))
     // Choosing an area to read changes nothing on the sheet, so it also works on read-only pages.
     if m.reading.picking {
       marquee = CGRect(origin: start, size: .zero)
@@ -612,7 +608,7 @@ final class Canvas: NSView {
       #if os(macOS)
         NSEvent.isMouseCoalescingEnabled = false  // Every position, for round strokes.
       #endif
-      if m.pressure && m.tool == .pen && e.subtype == .tabletPoint {
+      if m.pressure || (m.ink.tilt ?? 0) > 0, m.tool == .pen && e.subtype == .tabletPoint {
         draft?.tiltWidths = [inputStrength(e)]
       }
     default: break
@@ -635,6 +631,11 @@ final class Canvas: NSView {
     }
     if m.cropping != nil {
       dragCrop(p)
+      return
+    }
+    if aiding != nil {
+      dragAid(p)
+      needsDisplay = true
       return
     }
     if let a = warpStart {
@@ -730,7 +731,7 @@ final class Canvas: NSView {
     RunLoop.main.add(timer, forMode: .common)
   }
   private func snapShape() {
-    guard var t = draft, t.kind == .pen, t.ink.tip == nil, !shift, snapped == nil, m.annotated == nil else { return }
+    guard var t = draft, t.kind == .pen, t.ink.tip == nil, !shift, !aligning, snapped == nil, m.annotated == nil else { return }
     t.finish()
     t.recognizeShape()
     guard t.kind != .pen else { return }
@@ -757,6 +758,7 @@ final class Canvas: NSView {
     #endif
     if laser != nil { releaseLaser() }
     warpStart = nil
+    aiding = nil
     hull = nil
     grip = .move
     gap = nil
@@ -783,6 +785,10 @@ final class Canvas: NSView {
     if panning { m.panEnded() }
     if panning || m.cropping != nil { return }
     let p = world(local(e))
+    if let aiding {
+      if aiding.aids != m.aid { m.aid = aiding.aids }
+      return
+    }
     if m.reading.picking {
       // A mere click keeps the tool waiting for a drag.
       if let b = marquee, max(b.width, b.height) * m.scale > 8 { m.readArea(b) }
@@ -831,9 +837,9 @@ final class Canvas: NSView {
         t.points.append(p)
         let strength = t.tiltWidths?.last ?? 1
         t.tiltWidths?.append(strength)
-        if shift { t.straighten(from: start, to: p) }
+        if shift { t.straighten(from: start, to: p) } else if aligning { t.align(along: aids.directions(at: start)) }
         t.finish()
-        if !shift && t.ink.tip == nil && m.autoShapes && m.annotated == nil { t.recognizeShape() }
+        if !shift && !aligning && t.ink.tip == nil && m.autoShapes && m.annotated == nil { t.recognizeShape() }
       } else {
         t.box = dragRect(p)
         if min(t.box.width, t.box.height) < 1 { return }
@@ -849,7 +855,7 @@ final class Canvas: NSView {
         }
         return
       }
-      let placed = t.reflected(mirrorMode, around: symmetryCenter).map { m.newItem($0) }
+      let placed = copies(t).map { m.newItem($0) }
       m.edit { $0.items.append(contentsOf: placed) }
     } else if let b = marquee, !b.isEmpty {
       m.selection = Set(

@@ -348,7 +348,7 @@ final class PadOverlay: UIView {
   private var used: Bool {
     let (c, m) = (canvas, canvas.m)
     return !held.isEmpty || c.rubbing || c.draft != nil || !c.moving.isEmpty || !c.lasso.isEmpty || c.gap != nil
-      || c.marquee != nil || !c.trail.points.isEmpty || c.mirrorMode != "Aus"
+      || c.marquee != nil || !c.trail.points.isEmpty || c.mirrorMode != "Aus" || c.guide != .none
       || (m.tool == .select && !m.selection.isEmpty)
   }
   func refresh() {
@@ -365,7 +365,7 @@ final class PadOverlay: UIView {
   private func tip() -> CGRect? {
     let (c, m) = (canvas, canvas.m)
     guard let t = c.draft, t.isStroke, t.ink.tip == nil, !t.ink.gradient, !c.shift, held.isEmpty,
-      c.mirrorMode == "Aus"
+      c.mirrorMode == "Aus", !c.aligning
     else {
       stroke = nil
       return nil
@@ -378,7 +378,7 @@ final class PadOverlay: UIView {
     let r = t.points[max(0, drawn - 8)...].reduce(CGRect.null) {
       $0.union(CGRect(origin: $1, size: .zero))
     }
-    let pad = t.ink.width * 2 * m.scale + 4
+    let pad = t.ink.width * 2 * (1 + 3 * (t.ink.tilt ?? 0)) * m.scale + 4
     return CGRect(
       x: r.minX * m.scale + m.offset.x, y: r.minY * m.scale + m.offset.y,
       width: r.width * m.scale, height: r.height * m.scale
@@ -387,6 +387,7 @@ final class PadOverlay: UIView {
   override func draw(_ rect: CGRect) {
     guard used, let c = UIGraphicsGetCurrentContext() else { return }
     let m = canvas.m
+    c.saveGState()
     c.translateBy(x: m.offset.x, y: m.offset.y)
     c.scaleBy(x: m.scale, y: m.scale)
     if m.page.paper != .free { c.clip(to: CGRect(origin: .zero, size: m.page.size)) }
@@ -397,5 +398,7 @@ final class PadOverlay: UIView {
       }
     }
     canvas.paintOverlay(c, forClass: m.privacy)
+    c.restoreGState()
+    if !m.privacy { canvas.paintAidHandles(c) }
   }
 }

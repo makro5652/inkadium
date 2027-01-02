@@ -50,9 +50,14 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
       let force = t.maximumPossibleForce > 0 ? t.force / t.maximumPossibleForce : 0.35
       pressure = Float(pow(max(0, min(1, force)), 0.6))
     }
-    return NSEvent(
+    let e = NSEvent(
       at: canvas.convert(p ?? t.preciseLocation(in: canvas), to: nil), clicks: t.tapCount,
       pressure: pressure, flags: flags)
+    if t.type == .pencil {
+      let (flat, way) = (1 - t.altitudeAngle / (.pi / 2), t.azimuthAngle(in: canvas))
+      e.tilt = CGPoint(x: flat * cos(way), y: flat * sin(way))
+    }
+    return e
   }
   var flags: NSEvent.ModifierFlags = []
   private func note(_ e: UIEvent?) {
@@ -89,7 +94,8 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
         pan = nil
         m.panBegan()
       } else if fingers.count < 2 {
-        if t.type == .direct && drawing && !Self.fingerDraws {
+        let grip = canvas.aidGrip(at: t.preciseLocation(in: canvas)) != nil
+        if t.type == .direct && drawing && !Self.fingerDraws && !grip {
           pan = t
           m.panBegan()
         } else {
@@ -97,7 +103,7 @@ final class PadInput: NSObject, UIPencilInteractionDelegate, UIGestureRecognizer
           pressed = false
           origin = t.preciseLocation(in: canvas)
         }
-        wait(t)
+        if !grip { wait(t) }
       }
     }
   }
