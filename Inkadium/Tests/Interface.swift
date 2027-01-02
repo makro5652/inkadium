@@ -186,6 +186,9 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     for dark in [false, true] {
       let suffix = dark ? "-dunkel" : ""
       try await picture("Aufgaben-Lehrkraft" + suffix, tasks, dark, TasksView(m: m, school: s, done: {}, expanded: [first]))
+      try await picture("Aufgaben-Personen" + suffix, tasks, dark, TasksView(m: m, school: s, done: {}, expanded: ["p2"], people: true))
+      let plan: JSON = ["count": 3, "blocked": ["Ethan"], "recipients": names.enumerated().map { ["id": "p\($0)", "name": $1, "newCount": [2, 1, 0, 0, 0, 0][$0]] as JSON }]
+      try await picture("Verteilen-Vorschau" + suffix, CGSize(width: 520, height: 400), dark, DistributeView(m: m, school: s, source: library, done: {}, embedded: true, plan: plan))
     }
     let pupil = School()
     pupil.server = s.server

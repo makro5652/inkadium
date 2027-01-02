@@ -1743,3 +1743,11 @@ mark {
 .reviewQueue select { min-width: 0; flex: 1 1 180px; max-width: 100%; }
 .reviewQueue { flex-wrap: wrap; gap: 8px; }
 .reviewQueue span { color: var(--ink-accent); font-weight: 600; }
+
+.points { justify-content: flex-start; gap: 8px; padding: 4px 0 8px; }
+.points label { margin: 0; }
+.points input { width: 5rem; }
+.returns { margin-top: 14px; }
+.given { margin-top: 8px; }
+.returns details { margin-top: 10px; }
+.bulk { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

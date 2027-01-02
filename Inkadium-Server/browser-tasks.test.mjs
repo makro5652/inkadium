@@ -88,6 +88,8 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await teacher.shot("verteilen-frist");
   await teacher.press("Weiter", "dialog");
   await teacher.see("Frist:", "dialog");
+  await teacher.see("3 neue Kopien für 3 von 3 Personen", "dialog");
+  assert.ok(!(await teacher.js("!!document.querySelector('dialog .ready')")));
   await teacher.press("Verteilen", "dialog");
   await teacher.see("Verteilt · 3");
 
@@ -237,6 +239,52 @@ test("Aufgaben und Kursverwaltung im Browser", { skip: missing }, async (t) => {
   await phone.js("window.print = () => { window.printed = document.querySelectorAll('.printSheets img').length; dispatchEvent(new Event('afterprint')) }; true");
   await phone.press("Drucken");
   await phone.until("window.printed === 2 && !document.querySelector('.printSheets')");
+  await teacher.open("#" + course);
+  await teacher.see("2 überfällig");
+
+  // The preview names who gets something and who has it all.
+  const { id: trial } = await teacher.call("createCourse", { title: "Probe" });
+  await admin.call("member", { course: trial, users: ["anna", "ben", "cora"].map(id), add: true });
+  const extra = (await teacher.call("createNode", { course: trial, area: "library", kind: "page", title: "Salze", pages: [{ title: "Salze" }] })).id;
+  await teacher.call("distribute", { id: extra, users: [id("anna"), id("ben")], section: "Allgemein" });
+  const preview = async (fresh = false) => {
+    await teacher.open("#" + trial + "/" + extra);
+    await teacher.press("Verteilen …");
+    await teacher.js(`document.querySelector('dialog [name=all]').click();document.querySelector('dialog [name=fresh]').checked=${fresh}`);
+    await teacher.press("Weiter", "dialog");
+    await teacher.see("Vorhandene Kopien bleiben unverändert.", "dialog");
+    return teacher.text("dialog");
+  };
+  const some = await preview();
+  assert.match(some, /1 neue Kopie für 1 von 3 Personen/);
+  assert.match(some, /Cora Muster · 1 Seite\n/);
+  assert.match(some, /2 Personen haben bereits alle ausgewählten Seiten/);
+  assert.ok(!some.includes("Anna Muster"), "Wer alles hat, ist eingeklappt");
+  await shots(teacher, "verteilen-vorschau");
+  await teacher.js("document.querySelector('dialog .ready').open=true");
+  await teacher.see("Anna Muster, Ben Muster", "dialog");
+  await teacher.shot("verteilen-vorschau-offen");
+  await teacher.press("Abbrechen", "dialog");
+  const anew = await preview(true);
+  assert.match(anew, /3 neue Kopien für 3 von 3 Personen/);
+  assert.match(anew, /Alle ausgewählten Personen bekommen weitere Kopien/);
+  await teacher.press("Abbrechen", "dialog");
+  // An answer without the new numbers.
+  await teacher.open("#" + trial + "/" + extra);
+  await teacher.js(`window.realFetch=window.fetch;window.fetch=async(url,opts)=>{const r=await window.realFetch(url,opts);if(!opts?.body||JSON.parse(opts.body).op!=="distribute")return r;
+    const v=await r.json();v.recipients.forEach?.((p)=>delete p.newCount);return new Response(JSON.stringify(v),{status:r.status,headers:r.headers})};true`);
+  await teacher.press("Verteilen …");
+  await teacher.js("document.querySelector('dialog [name=all]').click()");
+  await teacher.press("Weiter", "dialog");
+  await teacher.see("1 neue Kopie, 3 Personen ausgewählt", "dialog");
+  await teacher.see("Anna Muster, Ben Muster, Cora Muster", "dialog");
+  await teacher.press("Verteilen", "dialog");
+  await teacher.see("1 neue Kopie verteilt.", "#notice");
+  assert.match(await preview(), /Alle haben diese Seiten schon/);
+  assert.ok(!(await teacher.js("[...document.querySelectorAll('dialog button')].some(b=>b.textContent==='Verteilen')")));
+  await teacher.press("Schließen", "dialog");
+  await teacher.call("archiveCourse", { course: trial, archived: true });
+  await teacher.call("deleteCourse", { course: trial });
   await teacher.open("#" + course);
   await teacher.see("2 überfällig");
 

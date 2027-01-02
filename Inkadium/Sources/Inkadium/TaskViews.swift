@@ -29,6 +29,9 @@ struct TasksView: View {
   @State var expanded = Set<String>()
   @State var dating: String?
   @State var date = ShortDate.suggestion()
+  @State var people = false
+  @State var busyOnly = false
+  @State var copied: String?
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
@@ -43,12 +46,19 @@ struct TasksView: View {
           }
         }
       }
+      if school.teacher {
+        Picker("Ansicht", selection: $people) {
+          Text("Aufgaben").tag(false)
+          Text("Personen").tag(true)
+        }.pickerStyle(.segmented).labelsHidden()
+        if people { Toggle("Nur mit offenen Aufgaben", isOn: $busyOnly) }
+      }
       if school.modern == false {
         Text("Fristen gibt es erst mit einem neueren Kursserver.").font(.callout).foregroundStyle(.secondary)
       }
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 10) {
-          if school.teacher { teacherList } else { pupilList }
+          if !school.teacher { pupilList } else if people { peopleList } else { teacherList }
         }
       }
     }.padding(20)
@@ -96,11 +106,69 @@ struct TasksView: View {
       }
     }
   }
+  var nothing: some View {
+    Text("In diesem Kurs ist noch nichts verteilt. Über „Teilen“ entsteht die erste Aufgabe.")
+      .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+  }
+  func row(_ w: Work, _ title: String) -> some View {
+    Button {
+      open(w.id)
+    } label: {
+      HStack {
+        Text(title).lineLimit(1)
+        if school.news.contains(w.id) { NewDot() }
+        Spacer()
+        w.label.font(.callout)
+      }.frame(minHeight: 30).contentShape(Rectangle())
+    }.buttonStyle(.plain)
+  }
+  @ViewBuilder var peopleList: some View {
+    let all = school.overview[school.cid]?.people() ?? []
+    let shown = busyOnly ? all.filter(\.busy) : all
+    if all.isEmpty {
+      nothing
+    } else if shown.isEmpty {
+      Text("Niemand hat offene Aufgaben.").foregroundStyle(.secondary)
+    }
+    ForEach(shown) { p in
+      let unfolded = expanded.contains(p.id)
+      VStack(alignment: .leading, spacing: 8) {
+        Button {
+          if expanded.remove(p.id) == nil { expanded.insert(p.id) }
+        } label: {
+          HStack(spacing: 10) {
+            Image(systemName: unfolded ? "chevron.down" : "chevron.right").foregroundStyle(teal).frame(width: 14)
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(p.name + (p.login.map { " (\($0))" } ?? "")).font(.headline).lineLimit(2)
+              Text(p.summary()).font(.callout).foregroundStyle(p.late() ? Color.red : Color.secondary)
+            }
+            Spacer(minLength: 4)
+            if p.late() {
+              Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red).accessibilityHidden(true)
+            }
+          }.frame(minHeight: 40).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityValue(unfolded ? "ausgeklappt" : "eingeklappt")
+        if unfolded {
+          ForEach(p.works) { row($0, $0.title) }
+          if p.busy {
+            Button {
+              let course = school.courses.first { $0.text("id") == school.cid }?.text("title") ?? ""
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(p.list(course), forType: .string)
+              copied = p.id
+            } label: {
+              Label(copied == p.id ? "Kopiert" : "Liste kopieren", systemImage: copied == p.id ? "checkmark" : "doc.on.doc")
+            }.help("Kopiert die offenen Aufgaben dieser Person als Text")
+          }
+        }
+      }.padding(12).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+    }
+  }
   @ViewBuilder var teacherList: some View {
     let tasks = school.overview[school.cid]?.tasks ?? []
     if tasks.isEmpty {
-      Text("In diesem Kurs ist noch nichts verteilt. Über „Teilen“ entsteht die erste Aufgabe.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      nothing
     }
     ForEach(tasks) { task in
       VStack(alignment: .leading, spacing: 8) {
@@ -146,18 +214,7 @@ struct TasksView: View {
           }
         }
         if expanded.contains(task.id) {
-          ForEach(task.works) { w in
-            Button {
-              open(w.id)
-            } label: {
-              HStack {
-                Text(w.name).lineLimit(1)
-                if school.news.contains(w.id) { NewDot() }
-                Spacer()
-                w.label.font(.callout)
-              }.frame(minHeight: 30).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-          }
+          ForEach(task.works) { row($0, $0.name) }
         }
       }.padding(12).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
     }
