@@ -17,8 +17,8 @@ old=$(docker inspect -f '{{.Image}}' "$container")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/image.tar.gz"; rmdir "$tmp"' EXIT
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-8afa52305b61/inkadium-amd64.tar.gz -o "$tmp/image.tar.gz"
-echo "0f581a4918fa23ab9ed6dfb59151743411bc33839503906c78de3712cab9050e  $tmp/image.tar.gz" | sha256sum -c -
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/makro5652/inkadium/releases/download/server-640b86d482c4/inkadium-amd64.tar.gz -o "$tmp/image.tar.gz"
+echo "f866b3d0301e9ac8c23040efc173b489301903b24bee1424ece169efab5263e7  $tmp/image.tar.gz" | sha256sum -c -
 mkdir -p backups
 file="backups/kurse-$stamp.sqlite"
 # Bis 1.6 fehlte dem Container ein Ordner für Zwischendateien.
@@ -41,7 +41,7 @@ restart_app() {
 }
 if docker load -i "$tmp/image.tar.gz" && docker tag ghcr.io/makro5652/inkadium:latest "$repo:latest" && restart_app &&
   docker compose exec -T app node -e "fetch('http://127.0.0.1:8080/app.js').then(r=>r.text()).then(s=>process.exit(s.includes('Inhaltsbibliothek')?0:1))"; then
-  echo "Inkadium 1.10.0 ist bereit. Browser neu laden."
+  echo "Inkadium 1.11.0 ist bereit. Browser neu laden."
 else
   echo "Fehler beim Update. Starte bisheriges Image."
   docker compose stop app
