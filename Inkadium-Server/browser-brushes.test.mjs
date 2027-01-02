@@ -109,8 +109,8 @@ test("Webapp · Pinsel", { skip: missing && "Firefox fehlt", timeout: 120000 }, 
   await push(book, "node", { v: 1, node: { id: book.toUpperCase(), title: "Kunst", kind: "Heft" } });
   await push(page, "page", { v: 1, page: { id: page.toUpperCase(), book: "", name: "Bild", node: book.toUpperCase(), paper: "A4 Hoch", grid: "Blanko", items: [] } });
   await p.js(`location.href='/app/#heft/${book}';location.reload()`);
-  await p.until("document.querySelector('.tree .page')");
-  await p.js("document.querySelector('.tree .page').click()");
+  // Found and clicked in one step, the reload may still come in between.
+  await p.until("(()=>{const e=document.querySelector('.tree .page');e?.click();return !!e})()");
   await p.until("document.querySelector('.tree .page.on')");
   await p.until("document.querySelector('.saved')?.textContent==='Gesichert'");
   await p.js("import('/app/ui.js').then(u=>u.toggleStudio())");
