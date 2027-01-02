@@ -3,6 +3,7 @@ package de.inkadium.app
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -497,6 +498,68 @@ class CoreTest {
         assertTrue(view.tap(middle))
         assertTrue(view.peeled.isEmpty())
         assertSame(before, editor.page)
+    }
+
+    @Test fun openTapeLetsThroughToWhatLiesBelow() {
+        val tape = Item.make("Rechteck", Box(100.0, 100.0, 200.0, 40.0), Ink.base().put("color", "F2C14E").put("width", 1)) { put("fill", "F2C14E").put("role", "klebeband").put("layer", "Klebeband") }
+        val link = Item.make("Link", Box(180.0, 105.0, 60.0, 30.0)) { put("value", "https://example.org") }
+        val page = Sheets.make("X", "Lösung", "A4 Hoch", "Blanko").with(listOf(stroke(Pt(50.0, 120.0), Pt(350.0, 120.0)), link, tape))
+        val c = Core(app, Plain)
+        val b = c.store.addBook("A")
+        val id = c.store.addSheets(b, c.store.tree(b).all().single(), listOf(page))
+        val editor = Editor(c.store, c.store.open(id)!!) {}
+        val views = mutableMapOf<String, SheetView.View3>()
+        val view = SheetView(app, editor, c.media, views)
+        view.layout(0, 0, 600, 600)
+        val opened = mutableListOf<String>()
+        view.open = { t, _ -> opened += t.kind }
+        fun touch(x: Double, y: Double, rest: Long = 500) {
+            val v = views.getValue(id)
+            val down = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                MotionEvent.obtain(down, down, action, (x * v.z + v.x).toFloat(), (y * v.z + v.y).toFloat(), 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            }
+            // Long enough that the next one is no double tap.
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(rest))
+        }
+        fun strokes() = editor.page.items.filter { it.kind == "Stift" }
+
+        editor.tool = Tool.Eraser
+        val before = editor.page
+        touch(130.0, 120.0)
+        assertSame("Unter geschlossenem Band wird nichts radiert", before, editor.page)
+        editor.tool = Tool.Hand
+        touch(210.0, 120.0)
+        assertEquals(1, view.peeled.size)
+        assertTrue("Der Tipp gehörte dem Band", opened.isEmpty())
+        touch(210.0, 120.0)
+        assertEquals(listOf("Link"), opened)
+        assertEquals("Das Band bleibt offen", 1, view.peeled.size)
+        editor.tool = Tool.Select
+        opened.clear()
+        editor.selection = emptySet()
+        for (n in 1..2) touch(210.0, 120.0, 100)
+        assertEquals(listOf("Link"), opened)
+        editor.tool = Tool.Eraser
+        touch(130.0, 120.0)
+        assertTrue("Unter offenem Band wird radiert", strokes().size != 1 || strokes()[0] !== before.items.first { it.kind == "Stift" })
+        assertEquals("Das Band selbst bleibt", 1, editor.page.items.count { it.tape })
+        editor.tool = Tool.Hand
+        touch(150.0, 101.0)
+        assertTrue("Am Rand schließt es", view.peeled.isEmpty())
+        touch(130.0, 120.0)
+        touch(130.0, 120.0)
+        assertTrue("Wo nichts darunter liegt, auch in der Mitte", view.peeled.isEmpty())
+    }
+
+    @Test fun signingOutKeepsCourseWorkOfOtherAccounts() {
+        val c = Core(app, Plain)
+        c.courses.keep("sent", de.inkadium.app.Work(JSONObject(), emptyList(), emptyList(), "1", false))
+        val dir = File(app.filesDir, "kurse")
+        val other = File(dir, "frueher-b2.json.gz").apply { writeText("ungesendet") }
+        c.sync.leaves().invoke()
+        assertEquals(listOf(other.name), dir.list()!!.toList())
+        assertEquals("ungesendet", other.readText())
     }
 
     @Test fun firstSheetAndOutput() {

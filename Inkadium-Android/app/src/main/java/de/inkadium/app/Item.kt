@@ -159,6 +159,14 @@ class Item(val j: JSONObject) {
             hypot(x - a.x - f * dx, y - a.y - f * dy) < near + ink.width / 2 * breadth(i)
         }
     }
+    /** Only the edge of the box, which is all that is seen of open tape. */
+    fun onFrame(point: Pt, radius: Double): Boolean {
+        val p = turn.back()(point)
+        val (x, y) = p.x - box.x to p.y - box.y
+        val near = radius / max(0.01, min(abs(sx), abs(sy)))
+        fun within(d: Double) = x >= -d && y >= -d && x <= box.w + d && y <= box.h + d
+        return within(near) && !within(-near)
+    }
     private fun inside(x: Double, y: Double): Boolean {
         if (kind == "Rechteck") return x >= 0 && y >= 0 && x <= box.w && y <= box.h
         if (kind == "Ellipse") return (x / box.w * 2 - 1).let { it * it } + (y / box.h * 2 - 1).let { it * it } <= 1

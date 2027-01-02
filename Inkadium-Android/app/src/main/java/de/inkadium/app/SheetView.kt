@@ -64,11 +64,22 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     /** Tape that is open right now. Only this view knows it: never saved or exported, closed again on another page. */
     var peeled = emptySet<String>()
         private set
-    private fun tape(p: Pt) = editor.page.items.lastOrNull { it.tape && editor.page.shows(it) && !(guest && it.hidden) && it.touches(p, 0.0) }
+    /** Closed tape hides and protects what lies below it. */
+    private fun covered(p: Pt) = editor.page.items.any { it.tape && it.id !in peeled && editor.page.shows(it) && it.touches(p, 0.0) }
+    /** The tape a tap at this place opens or closes. Open tape leaves links and files below to answer, except on its frame. */
+    private fun tape(p: Pt): Item? {
+        val here = editor.page.items.filter { it.tape && editor.page.shows(it) && !(guest && it.hidden) && it.touches(p, 0.0) }
+        here.lastOrNull { it.id !in peeled }?.let { return it }
+        val below = editor.page.hit(p, 0.0) { it.kind in answers && !(guest && it.hidden) } != null
+        return here.lastOrNull { !below || it.onFrame(p, 8 / (at.z / density)) }
+    }
+    private val answers get() = setOf("Link", "Audio", "Datei")
+    private var tapeTook = false
     /** A tap opens or closes the tape at this place. */
     fun tap(p: Pt): Boolean {
         val t = tape(p) ?: return false
         peeled = if (t.id in peeled) peeled - t.id else peeled + t.id
+        tapeTook = true
         draw()
         return true
     }
@@ -256,7 +267,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
             // Two quick taps on tape open and close it, the view stays.
-            if (tape(p) != null) return true
+            if (tapeTook || covered(p)) return true
             val t = editor.page.hit(p, 8 / (at.z / density)) { it.kind in opens && !(guest && (it.hidden || it.kind == "Text" || it.kind == "Tabelle")) }
             if (t != null) open(t, p) else fit()
             return true
@@ -265,9 +276,9 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             if (editor.tool != Tool.Hand) return false
             val p = toPage(e.x, e.y)
             // What lies below tape is not opened, and the tap belonged to the tape.
-            if (tape(p) != null) return true
+            if (tapeTook || covered(p)) return true
             // Links and sounds answer to one tap, also below other objects.
-            editor.page.hit(p, 0.0) { it.kind in setOf("Link", "Audio", "Datei") && !(guest && it.hidden) }?.let { open(it, p) }
+            editor.page.hit(p, 0.0) { it.kind in answers && !(guest && it.hidden) }?.let { open(it, p) }
             return true
         }
     })
@@ -349,6 +360,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val id = e.getPointerId(i)
         val p = toPage(e.getX(i), e.getY(i))
         val tool = editor.tool
+        tapeTook = false
         act = if (laser) Pointing(id, p) else if (tool == Tool.Hand && !rub || !pen && editor.penOnly && tool in setOf(Tool.Pen, Tool.Eraser)) Panning(id, e.getX(i), e.getY(i))
         else if (editor.page.readOnly != null) Panning(id, e.getX(i), e.getY(i))
         else if (rub) Rubbing(id, p)
@@ -460,11 +472,11 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         val screen = 11.0
         init { rub(start) }
         fun rub(p: Pt) {
-            if (page.items.any { it.tape && it.touches(p, 0.0) }) return
+            if (covered(p)) return
             val r = screen / (at.z / density)
             var hit = false
             val next = page.items.flatMap { t ->
-                if (page.fixed(t) || !page.shows(t) || t.kind !in lineKinds || !t.bounds.grown(r).has(p) || !t.touches(p, r)) listOf(t)
+                if (t.tape || page.fixed(t) || !page.shows(t) || t.kind !in lineKinds || !t.bounds.grown(r).has(p) || !t.touches(p, r)) listOf(t)
                 else { hit = true; if (editor.wholeStrokes) emptyList() else fragments(t, p, r) }
             }
             if (hit) { page = page.with(next); preview = page; draw() }
@@ -488,7 +500,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
     private var tapped: Pair<String, Long>? = null
     private fun choose(id: Int, p: Pt, x: Float, y: Float): Act {
         val z = at.z / density
-        val over = editor.page.hit(p, 12 / z)
+        val over = editor.page.hit(p, 12 / z) { !editor.page.fixed(it) && !(it.tape && it.id in peeled && !it.onFrame(p, 12 / z)) }
         var hold = editor.chosen.takeIf { it.isNotEmpty() }?.let { Frame(it, z).grip(p, z) }
         if (hold == null || hold.grip == Frame.Grip.Move && over != null && over.id !in editor.selection) {
             if (over == null) return Framing(id, p)
