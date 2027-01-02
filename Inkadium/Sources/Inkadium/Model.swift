@@ -87,15 +87,151 @@ enum Tool: String, Codable, CaseIterable {
     }
   }
 }
-struct Ink: Codable, Equatable {
+// A JSON value from a newer version. It is carried along and written back.
+// shortcut: numbers beyond 64 bits or double precision are rounded, keep the text if one ever needs them.
+enum Unknown: Codable, Equatable {
+  case null, bool(Bool), int(Int64), uint(UInt64), double(Double), text(String), list([Unknown]), object([String: Unknown])
+  init(from decoder: Decoder) throws {
+    let c = try decoder.singleValueContainer()
+    if c.decodeNil() {
+      self = .null
+    } else if let x = try? c.decode(Bool.self) {
+      self = .bool(x)
+    } else if let x = try? c.decode(Int64.self) {
+      self = .int(x)
+    } else if let x = try? c.decode(UInt64.self) {
+      self = .uint(x)
+    } else if let x = try? c.decode(Double.self) {
+      self = .double(x)
+    } else if let x = try? c.decode(String.self) {
+      self = .text(x)
+    } else if let x = try? c.decode([Unknown].self) {
+      self = .list(x)
+    } else {
+      self = .object(try c.decode([String: Unknown].self))
+    }
+  }
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.singleValueContainer()
+    switch self {
+    case .null: try c.encodeNil()
+    case .bool(let x): try c.encode(x)
+    case .int(let x): try c.encode(x)
+    case .uint(let x): try c.encode(x)
+    case .double(let x): try c.encode(x)
+    case .text(let x): try c.encode(x)
+    case .list(let x): try c.encode(x)
+    case .object(let x): try c.encode(x)
+    }
+  }
+}
+// Reads and writes like the automatic Codable, but keeps what this version does not know.
+// Every stored property has to be named once in `fields`, BackupTest checks that.
+protocol Keeping: Codable {
+  init()
+  static var known: Set<String> { get }  // All names in `fields`.
+  var extra: [String: Unknown]? { get set }
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws
+}
+protocol FieldCoder {
+  mutating func field<T: Codable>(_ name: String, _ value: inout T) throws
+  mutating func field<T: Codable>(_ name: String, _ value: inout T?) throws
+}
+struct FieldKey<Owner: Keeping>: CodingKey {
+  var stringValue: String
+  var intValue: Int? { nil }
+  init(_ name: String) { stringValue = name }
+  // Used by `allKeys`, which therefore lists only what is unknown. Listing everything takes too long.
+  init?(stringValue: String) {
+    if Owner.known.contains(stringValue) { return nil }
+    self.stringValue = stringValue
+  }
+  init?(intValue: Int) { nil }
+}
+struct FieldReader<Owner: Keeping>: FieldCoder {
+  let box: KeyedDecodingContainer<FieldKey<Owner>>
+  mutating func field<T: Codable>(_ name: String, _ value: inout T) throws {
+    value = try box.decode(T.self, forKey: FieldKey(name))
+  }
+  mutating func field<T: Codable>(_ name: String, _ value: inout T?) throws {
+    // Most fields are missing. Asking first is much faster than the general way.
+    let key = FieldKey<Owner>(name)
+    value = box.contains(key) ? try box.decodeIfPresent(T.self, forKey: key) : nil
+  }
+}
+struct FieldWriter<Owner: Keeping>: FieldCoder {
+  var box: KeyedEncodingContainer<FieldKey<Owner>>
+  mutating func field<T: Codable>(_ name: String, _ value: inout T) throws {
+    try box.encode(value, forKey: FieldKey(name))
+  }
+  mutating func field<T: Codable>(_ name: String, _ value: inout T?) throws {
+    if let value { try box.encode(value, forKey: FieldKey(name)) }
+  }
+}
+struct FieldNames: FieldCoder {
+  var names = Set<String>()
+  mutating func field<T: Codable>(_ name: String, _ value: inout T) { names.insert(name) }
+  mutating func field<T: Codable>(_ name: String, _ value: inout T?) { names.insert(name) }
+}
+extension Keeping {
+  static func names() -> Set<String> {
+    var (empty, c) = (Self(), FieldNames())
+    try? empty.fields(&c)
+    return c.names
+  }
+  init(from decoder: Decoder) throws {
+    self.init()
+    var c = FieldReader<Self>(box: try decoder.container(keyedBy: FieldKey<Self>.self))
+    try fields(&c)
+    for k in c.box.allKeys {
+      extra = extra ?? [:]
+      extra![k.stringValue] = try c.box.decode(Unknown.self, forKey: k)
+    }
+  }
+  func encode(to encoder: Encoder) throws {
+    var (copy, c) = (self, FieldWriter<Self>(box: encoder.container(keyedBy: FieldKey<Self>.self)))
+    try copy.fields(&c)
+    for (name, value) in extra ?? [:] { try c.box.encode(value, forKey: FieldKey(name)) }
+  }
+}
+struct Ink: Keeping, Equatable {
   var color = "000000", end = "00A991", gradient = false, width = 2.5, smooth = 25.0, enabled = true
   var tip: BrushTip?
   var opacity: Double?, spacing: Double?, texture: Double?, taper: Double?
   var nib: String?, presetTool: Tool?, pressure: Bool?
   // Brush dynamics since 1.10, all 0...1. Nil draws exactly like before.
   var scatter: Double?, sizeJitter: Double?, angleJitter: Double?, hueJitter: Double?, tilt: Double?
+  var foreignTip: String?  // Name of a newer tip, drawn as .nib here. Gone as soon as another tip is chosen.
+  static let known = names()
+  var extra: [String: Unknown]?
   var dynamic: Bool {
     scatter != nil || sizeJitter != nil || angleJitter != nil || hueJitter != nil || tilt != nil
+  }
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws {
+    try c.field("color", &color)
+    try c.field("end", &end)
+    try c.field("gradient", &gradient)
+    try c.field("width", &width)
+    try c.field("smooth", &smooth)
+    try c.field("enabled", &enabled)
+    var name = tip == .nib ? foreignTip ?? tip?.rawValue : tip?.rawValue
+    try c.field("tip", &name)
+    if let name {
+      let known = BrushTip(rawValue: name)
+      (tip, foreignTip) = (known ?? .nib, known == nil ? name : nil)
+    }
+    try c.field("opacity", &opacity)
+    try c.field("spacing", &spacing)
+    try c.field("texture", &texture)
+    try c.field("taper", &taper)
+    try c.field("nib", &nib)
+    try c.field("presetTool", &presetTool)
+    try c.field("pressure", &pressure)
+    try c.field("scatter", &scatter)
+    try c.field("sizeJitter", &sizeJitter)
+    try c.field("angleJitter", &angleJitter)
+    try c.field("hueJitter", &hueJitter)
+    try c.field("tilt", &tilt)
   }
 }
 extension NSColor {
@@ -112,7 +248,7 @@ extension NSColor {
       Int(c.blueComponent * 255))
   }
 }
-struct Item: Identifiable, Codable, Equatable {
+struct Item: Identifiable, Keeping, Equatable {
   var id = UUID(), kind: Tool = .pen, box: CGRect = .zero, ink = Ink(), points = [CGPoint](),
     value = "", asset = "", index = 1, locked = false, hidden = false
   var fill: String?
@@ -128,6 +264,45 @@ struct Item: Identifiable, Codable, Equatable {
   var angle: Double?, sx: Double?, sy: Double?, layer: String?, second: Double?,
     recordingID: String?
   var bold: Bool?, italic: Bool?, underline: Bool?, face: String?, tiltWidths: [Double]?
+  static let known = names()
+  var extra: [String: Unknown]?
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws {
+    try c.field("id", &id)
+    try c.field("kind", &kind)
+    try c.field("box", &box)
+    try c.field("ink", &ink)
+    try c.field("points", &points)
+    try c.field("value", &value)
+    try c.field("asset", &asset)
+    try c.field("index", &index)
+    try c.field("locked", &locked)
+    try c.field("hidden", &hidden)
+    try c.field("fill", &fill)
+    try c.field("label", &label)
+    try c.field("strokeStart", &strokeStart)
+    try c.field("strokeLength", &strokeLength)
+    try c.field("grain", &grain)
+    try c.field("formula", &formula)
+    try c.field("textWidth", &textWidth)
+    try c.field("marks", &marks)
+    try c.field("pdfCount", &pdfCount)
+    try c.field("rich", &rich)
+    try c.field("cells", &cells)
+    try c.field("group", &group)
+    try c.field("role", &role)
+    try c.field("crop", &crop)
+    try c.field("angle", &angle)
+    try c.field("sx", &sx)
+    try c.field("sy", &sy)
+    try c.field("layer", &layer)
+    try c.field("second", &second)
+    try c.field("recordingID", &recordingID)
+    try c.field("bold", &bold)
+    try c.field("italic", &italic)
+    try c.field("underline", &underline)
+    try c.field("face", &face)
+    try c.field("tiltWidths", &tiltWidths)
+  }
   var isStroke: Bool { kind == .pen || kind == .marker || kind == .felt }
   mutating func finish() {
     guard let p = points.first else { return }
@@ -189,7 +364,7 @@ struct Assignment: Codable, Equatable {
   var server: String, user: String, job: String, batch: UUID, index: Int, count: Int, rev: Int,
     body: String, answer: String, landscape: Bool
 }
-struct Sheet: Identifiable, Codable, Equatable {
+struct Sheet: Identifiable, Keeping, Equatable {
   var id = UUID(), book = "Unterricht", name = "Neue Seite", paper = Paper.free, grid = Grid.dots,
     items = [Item]()
   var sourcePage: UUID?  // Only snapshots remember the original page.
@@ -202,6 +377,29 @@ struct Sheet: Identifiable, Codable, Equatable {
   var pdfText: String?
   var tint: String?, star: Bool?, tags: String?
   var sheets: Int?  // A4 sheets below each other, nil: one.
+  static let known = names()
+  var extra: [String: Unknown]?
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws {
+    try c.field("id", &id)
+    try c.field("book", &book)
+    try c.field("name", &name)
+    try c.field("paper", &paper)
+    try c.field("grid", &grid)
+    try c.field("items", &items)
+    try c.field("sourcePage", &sourcePage)
+    try c.field("section", &section)
+    try c.field("assignment", &assignment)
+    try c.field("course", &course)
+    try c.field("node", &node)
+    try c.field("parent", &parent)
+    try c.field("off", &off)
+    try c.field("layers", &layers)
+    try c.field("pdfText", &pdfText)
+    try c.field("tint", &tint)
+    try c.field("star", &star)
+    try c.field("tags", &tags)
+    try c.field("sheets", &sheets)
+  }
   var extent: CGRect {
     items.filter { visible($0) && !$0.hidden && $0.kind != .frame }.reduce(CGRect.null) {
       $0.union($1.bounds)
@@ -223,7 +421,7 @@ extension Sheet {
 struct PageShare: Codable, Equatable {
   var account: String, course: String, section: String, remote: String, rev: Int, signature: String
 }
-struct Library: Codable, Equatable {
+struct Library: Keeping, Equatable {
   var autoDrafts: [String: String]?
   var courseBooks: [String: String]?, sharedPages: [String: PageShare]?
   var colors: [String: String]?, cards: [Card]?
@@ -241,6 +439,27 @@ struct Library: Codable, Equatable {
     syncOff = (syncOff ?? []) + [book]
   }
   var pages = [Sheet(book: "Mein erstes Notizbuch", name: "Meine erste Notiz")], presets = [String: Ink]()
+  static let known = names()
+  var extra: [String: Unknown]?
+  mutating func fields<C: FieldCoder>(_ c: inout C) throws {
+    try c.field("autoDrafts", &autoDrafts)
+    try c.field("courseBooks", &courseBooks)
+    try c.field("sharedPages", &sharedPages)
+    try c.field("colors", &colors)
+    try c.field("cards", &cards)
+    try c.field("handouts", &handouts)
+    try c.field("trash", &trash)
+    try c.field("versions", &versions)
+    try c.field("templates", &templates)
+    try c.field("nodes", &nodes)
+    try c.field("trashNodes", &trashNodes)
+    try c.field("sync", &sync)
+    try c.field("syncAll", &syncAll)
+    try c.field("syncOff", &syncOff)
+    try c.field("syncWas", &syncWas)
+    try c.field("pages", &pages)
+    try c.field("presets", &presets)
+  }
 }
 struct Editor: Identifiable {
   let id = UUID()
