@@ -26,6 +26,8 @@ export function expire(list, now) {
   done.forEach((t) => (t.rang = true));
   return done.length > 0;
 }
+// Signals that ran out and were not heard yet, each as timer and end.
+export const due = (list, heard) => list.filter((t) => t.rang).map((t) => t.id + ":" + t.end).filter((k) => !heard.includes(k));
 export function load(text) {
   try {
     const list = JSON.parse(text);
@@ -37,14 +39,13 @@ export function load(text) {
 // MARK: Interface
 
 let list = [quickOne()], ticking, audio, panel;
-// Browsers allow sound only after a click, so every start prepares it.
+// Browsers allow sound only after an action of the user, so starting and the first touch after a reload prepare it.
 function unlock() {
   try {
-    (audio ??= new AudioContext()).resume();
+    (audio ??= new AudioContext()).resume().then(tick, () => {});
   } catch {}
 }
 function chime() {
-  if (!audio) return;
   for (const [i, f] of [880, 880, 1175].entries()) {
     const o = audio.createOscillator(), v = audio.createGain(), at = audio.currentTime + i * 0.28;
     o.frequency.value = f;
@@ -54,6 +55,24 @@ function chime() {
     o.start(at);
     o.stop(at + 0.26);
   }
+}
+// What was heard is shared by all tabs and kept apart from the list, which every tab writes.
+const heardKey = key + "-gehoert";
+const heard = () => {
+  try { return JSON.parse(localStorage.getItem(heardKey)) ?? []; } catch { return []; }
+};
+// A missed signal stays due until a tab could really play it. The lock lets only one tab ring.
+function signal() {
+  if (audio?.state !== "running" || !due(list, heard()).length) return;
+  const play = () => {
+    const done = heard(), open = due(list, done);
+    if (!open.length) return;
+    chime();
+    try { localStorage.setItem(heardKey, JSON.stringify([...done, ...open].slice(-50))); } catch {}
+    return new Promise((ok) => setTimeout(ok, 900));
+  };
+  if (navigator.locks) navigator.locks.request(key, play);
+  else play();
 }
 function save() {
   try { localStorage.setItem(key, JSON.stringify(list)); } catch {}
@@ -68,9 +87,9 @@ function tick() {
   const now = Date.now();
   if (expire(list, now)) {
     save();
-    chime();
     build();
   }
+  signal();
   const going = running(list), ringing = list.filter((t) => t.rang), shown = ringing[0] ?? going[0], box = $(".timer");
   box.hidden = !shown;
   if (shown) {
@@ -92,17 +111,40 @@ function tick() {
   if (!going.length && ticking) ticking = clearInterval(ticking);
 }
 const touch = { style: { minHeight: "44px" } };
-function row(t) {
-  const going = t.end && !t.rang, act = (text, label, run) => say(text, { ...touch, "aria-label": t.name + " " + label, onclick: () => (run(), changed()) });
-  return h("div", { class: "row" },
-    t === list[0] ? h("b", { style: { flex: "1" } }, "Einfacher Timer") : h("input", { value: t.name, maxLength: 60, "aria-label": "Name des Timers", style: { flex: "1", width: "auto", minWidth: "7em" }, onchange: (e) => ((t.name = e.target.value.trim() || t.name), changed()) }),
-    h("b", { "data-time": t.id, style: { fontVariantNumeric: "tabular-nums", color: t.rang ? "var(--danger)" : "" } }, clock(remaining(t, Date.now()))),
-    going ? act("Anhalten", "anhalten", () => pause(t, Date.now())) : act("Start", "starten", () => (unlock(), start(t, Date.now()))),
-    act("Zurück", "zurücksetzen", () => set(t)),
-    t !== list[0] && btn("trash", t.name + " löschen", () => ((list = list.filter((x) => x !== t)), changed()), touch));
+// A row is built once and then only updated: a field or button in use must not be replaced.
+function row(id) {
+  const now = () => list.find((t) => t.id === id), act = (run) => say("", { ...touch, onclick: () => (run(now()), changed()) });
+  const name = id === "0" ? h("b", { style: { flex: "1" } }, "Einfacher Timer") : h("input", {
+    maxLength: 60, "aria-label": "Name des Timers", style: { flex: "1", width: "auto", minWidth: "7em" },
+    oninput: (e) => e.target.value.trim() && ((now().name = e.target.value.trim()), save(), build(), tick()),
+    onchange: (e) => (e.target.value = now().name),
+  });
+  const time = h("b", { "data-time": id, style: { fontVariantNumeric: "tabular-nums" } });
+  const go = act((t) => (t.end && !t.rang ? pause(t, Date.now()) : (unlock(), start(t, Date.now())))), back = act((t) => set(t));
+  back.textContent = "Zurück";
+  const trash = id !== "0" && btn("trash", "Löschen", () => ((list = list.filter((t) => t.id !== id)), changed()), touch);
+  const line = h("div", { class: "row", "data-id": id }, name, time, go, back, trash);
+  line.update = (t) => {
+    const going = t.end && !t.rang;
+    if (id !== "0" && name !== document.activeElement) name.value = t.name;
+    time.textContent = clock(remaining(t, Date.now()));
+    time.style.color = t.rang ? "var(--danger)" : "";
+    if (go.textContent !== (going ? "Anhalten" : "Start")) go.textContent = going ? "Anhalten" : "Start";
+    go.setAttribute("aria-label", t.name + (going ? " anhalten" : " starten"));
+    back.setAttribute("aria-label", t.name + " zurücksetzen");
+    if (trash) trash.title = t.name + " löschen", trash.setAttribute("aria-label", t.name + " löschen");
+  };
+  return line;
 }
 function build() {
-  panel?.querySelector(".timers").replaceChildren(...list.map(row));
+  const box = panel?.querySelector(".timers");
+  if (!box) return;
+  const rows = new Map([...box.children].map((e) => [e.dataset.id, e]));
+  for (const t of list) {
+    (rows.get(t.id) ?? box.appendChild(row(t.id))).update(t);
+    rows.delete(t.id);
+  }
+  rows.forEach((e) => e.remove());
 }
 function open() {
   const field = (value, label, max) => h("input", { type: "number", value, min: 0, max, "aria-label": label });
@@ -132,6 +174,9 @@ export function timerInit() {
       changed();
     }),
     h("button", { type: "button", class: "time", style: { background: "none", border: "0", minHeight: "44px", fontWeight: "700" }, onclick: open }));
+  // The first action after a reload allows the sound again. Touch counts when the finger lifts.
+  const wake = () => audio?.state !== "running" && list.some((t) => t.end) && unlock();
+  for (const e of ["pointerup", "keydown"]) addEventListener(e, wake, true);
   addEventListener("storage", (e) => e.key === key && ((list = load(e.newValue)), build(), tick()));
   tick();
 }

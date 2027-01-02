@@ -7,6 +7,7 @@ import Foundation
 final class LibraryWriter {
   private var cache = [UUID: (sheet: Sheet, data: Data)]()
   private(set) var encodedSheets = 0
+  private static let block = 128
 
   func encode(_ library: Library) throws -> Data {
     encodedSheets = 0
@@ -38,37 +39,31 @@ final class LibraryWriter {
       }
       slots.append((range, group.key, group.sheets))
     }
-    // Sheets not yet encoded are encoded on all cores: after a start that is every one of them.
-    // In the order of the file, which is not the order of the lists.
-    let ordered = slots.sorted { $0.range.lowerBound < $1.range.lowerBound }
-    let missing = ordered.flatMap(\.sheets).filter { cache[$0.id]?.sheet != $0 }
-    var done = [Result<Data, Error>?](repeating: nil, count: missing.count)
-    done.withUnsafeMutableBufferPointer { out in
-      let out = out
-      DispatchQueue.concurrentPerform(iterations: missing.count) { i in
-        out[i] = Result { try JSONEncoder().encode(missing[i]) }
-      }
-    }
-    encodedSheets = missing.count
-    var fresh = zip(missing, done).makeIterator()
-    var pending = fresh.next()
     var next = [UUID: (sheet: Sheet, data: Data)]()
     var result = Data()
     var position = frame.startIndex
-    for slot in ordered {
+    for slot in slots.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
       result.append(frame[position..<slot.range.lowerBound])
       result.append(Data("\"\(slot.key)\":[".utf8))
-      for (i, sheet) in slot.sheets.enumerated() {
-        if i > 0 { result.append(UInt8(ascii: ",")) }
-        let data: Data
-        if let old = cache[sheet.id], old.sheet == sheet {
-          data = old.data
-        } else {
-          data = try pending!.1!.get()
-          pending = fresh.next()
+      // New sheets are encoded on all cores, after a start that is every one of them. In blocks,
+      // so that not all of them are in the making at the same time.
+      for start in stride(from: 0, to: slot.sheets.count, by: Self.block) {
+        let sheets = Array(slot.sheets[start..<min(start + Self.block, slot.sheets.count)])
+        var fresh = [Result<Data, Error>?](repeating: nil, count: sheets.count)
+        let old = cache
+        fresh.withUnsafeMutableBufferPointer { out in
+          let out = out
+          DispatchQueue.concurrentPerform(iterations: sheets.count) { i in
+            if old[sheets[i].id]?.sheet != sheets[i] { out[i] = Result { try JSONEncoder().encode(sheets[i]) } }
+          }
         }
-        next[sheet.id] = (sheet, data)
-        result.append(data)
+        for (i, sheet) in sheets.enumerated() {
+          if start + i > 0 { result.append(UInt8(ascii: ",")) }
+          if fresh[i] != nil { encodedSheets += 1 }
+          let data = try fresh[i]?.get() ?? old[sheet.id]!.data
+          next[sheet.id] = (sheet, data)
+          result.append(data)
+        }
       }
       result.append(UInt8(ascii: "]"))
       position = slot.range.upperBound
