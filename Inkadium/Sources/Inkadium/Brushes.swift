@@ -321,7 +321,9 @@ final class BrushGeometry {
       dabs = variant.map { v in samples.map { v.dab(stamp($0)) } } ?? samples.map(stamp)
       // The regular distance. First and last step are shorter and differ after erasing.
       let gap = samples.count > 3
-        ? samples[2].distance - samples[1].distance : style.width * CGFloat(style.spacing ?? 0.17)
+        ? samples[2].distance - samples[1].distance
+        : variant != nil && samples.count == 1
+          ? style.width : style.width * CGFloat(style.spacing ?? 0.17)
       flow = 1 - pow(soft, min(1, gap / max(0.001, style.width) * 2))
     } else {
       dabs = []
@@ -633,7 +635,7 @@ final class BrushGeometry {
   }
   func extent(_ size: CGSize) -> CGRect {
     // Pressure can widen pens beyond their box.
-    let room = style.width * (style.tip == nil ? 0.8 : 0.4 + 0.5 * (style.scatter ?? 0))
+    let room = style.width * (style.tip == nil ? 0.8 : 0.4 + (style.stamps ? 0.5 * (style.scatter ?? 0) : 0))
     return CGRect(origin: .zero, size: size).insetBy(dx: -room, dy: -room)
   }
   // The grain belongs to the place where the stroke began. It must not swim while drawing.
@@ -745,7 +747,7 @@ final class BrushGeometry {
     let (a, b) = (BrushTexture.rgb(style.color), BrushTexture.rgb(style.end))
     let square = max(0.001, bounds.width * bounds.width + bounds.height * bounds.height)
     let plain = BrushTexture.dab(a)
-    let jitter = style.hueJitter ?? 0
+    let jitter = style.stamps ? style.hueJitter ?? 0 : 0
     c.saveGState()
     defer { c.restoreGState() }
     c.setAlpha(flow)
