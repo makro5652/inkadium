@@ -2,15 +2,33 @@
 // CGPoint is [x, y], CGRect is [[x, y], [w, h]], Data is base64, marks is { "1": [items] } by page of a PDF.
 export const strokes = ["Stift", "Textmarker", "Marker"];
 export const papers = { Endlos: null, "A4 Hoch": [595.2755905511812, 841.8897637795276], "A4 Quer": [841.8897637795276, 595.2755905511812] };
+// Pages of a higher version are only shown.
+export const newest = 4;
+const dynamic = (t) => ["scatter", "sizeJitter", "angleJitter", "hueJitter", "tilt"].some((k) => t.ink?.[k] != null) || Object.values(t.marks ?? {}).some((l) => l.some(dynamic));
+// What every page goes through before it is kept: objects in the order of their layers, and the version.
 export function versioned(body) {
-  const p = body?.page;
-  if (!p || body.v > 3) return body;
-  const v = p.sheets > 1 ? 3 : p.parent ? 2 : 1;
+  let p = body?.page;
+  if (!p || body.v > newest) return body;
+  p = arranged(p);
+  const v = p.layers != null || p.items?.some(dynamic) ? 4 : p.sheets > 1 ? 3 : p.parent ? 2 : 1;
   if (p.sheets === 1) {
     const { sheets, ...page } = p;
     return { ...body, v, page };
   }
-  return v === body.v ? body : { ...body, v };
+  return v === body.v && p === body.page ? body : { ...body, v, page: p };
+}
+
+// Layers, see Layers.swift. `layers` goes from bottom to top, objects name theirs.
+export const blends = { Normal: "source-over", Multiplizieren: "multiply", "Negativ multiplizieren": "screen", Ineinanderkopieren: "overlay", Abdunkeln: "darken", Aufhellen: "lighten", Farbe: "color" };
+export const layerOf = (t) => t.layer ?? "Notizen";
+export const style = (page, name) => page?.layers?.find((l) => l.name === name);
+export const fixed = (page, t) => !!(t.locked || style(page, layerOf(t))?.locked);
+// Unknown layers lie on top.
+export function arranged(page) {
+  if (!page.layers || !page.items) return page;
+  const rank = new Map(page.layers.map((l, i) => [l.name, i]).reverse()), place = (t) => rank.get(layerOf(t)) ?? page.layers.length;
+  if (page.items.every((t, i, all) => !i || place(all[i - 1]) <= place(t))) return page;
+  return { ...page, items: page.items.toSorted((a, b) => place(a) - place(b)) };
 }
 export const sheetCount = (p) => papers[p.paper] && Number.isSafeInteger(p.sheets) && p.sheets > 1 ? p.sheets : 1;
 export function pageSize(p) {

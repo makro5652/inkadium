@@ -90,7 +90,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     var more by remember { mutableStateOf(false) }
     val sound = remember { Sound() }
     val tape = remember { Recorder(context, core.store) }
-    fun keepTape(a: String?) = a?.let { editor.add(listOf(Item.make("Audio", around(sheet.spot(), 288.0, 56.0)) { put("asset", a).put("value", "Aufnahme " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, java.util.Locale.GERMANY).format(System.currentTimeMillis())) })) }
+    fun keepTape(a: String?) = a?.let { editor.add(listOf(Item.make("Audio", around(sheet.spot(), 288.0, 56.0)) { put("asset", a).put("value", "Aufnahme " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, java.util.Locale.GERMANY).format(System.currentTimeMillis())) }), always = true) }
     val record = rememberRecording(core) { sound.stop(); tape.start(core::say) }
     DisposableEffect(Unit) {
         val leave = { keepTape(tape.stopNow()); Unit }
@@ -122,8 +122,8 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     fun work(text: String, run: suspend () -> Unit) = scope.launch { core.say(text); runCatching { run() }.onFailure { core.say(it.message ?: "Das hat nicht geklappt.") } }
     fun open(t: Item, at: Pt) {
         when (t.kind) {
-            "Text" -> if (editor.page.readOnly != null || t.locked) core.say(editor.page.readOnly ?: "Dieser Text ist gesperrt.") else over = if (t.isText) Over.Words(t, false) else Over.Term(t, at)
-            "Tabelle" -> if (editor.page.readOnly == null && !t.locked) Grid.of(t).let { g -> g.at(t, at)?.let { (r, c) -> over = Over.Cell(t, r, c, g.cells[r][c].value) } }
+            "Text" -> if (editor.page.readOnly != null || editor.page.fixed(t)) core.say(editor.page.readOnly ?: "Dieser Text ist gesperrt.") else over = if (t.isText) Over.Words(t, false) else Over.Term(t, at)
+            "Tabelle" -> if (editor.page.readOnly == null && !editor.page.fixed(t)) Grid.of(t).let { g -> g.at(t, at)?.let { (r, c) -> over = Over.Cell(t, r, c, g.cells[r][c].value) } }
             "Link" -> if (t.value.startsWith("notizwerk://")) t.value.drop(12).low().let { to -> if (core.store.entry(to)?.kind == "page") core.turn(to) else core.say("Diese Seite gibt es hier nicht.") }
             else if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(t.value)) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(t.value))) }.onFailure { core.say("Dafür fehlt eine passende App.") }
             else core.say("Dieser Link lässt sich nicht öffnen.")
@@ -141,7 +141,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
         }
     }
     sheet.open = ::open
-    sheet.newText = { at -> if (editor.page.readOnly == null) over = Over.Words(textItem(at), true) else core.say(editor.page.readOnly!!) }
+    sheet.newText = { at -> editor.blocked?.let(core::say) ?: run { over = Over.Words(textItem(at), true) } }
 
     // MARK: Things from outside
 
@@ -228,7 +228,7 @@ fun SheetScreen(core: Core, bar: SnackbarHostState, id: String) {
     when (val o = over) {
         is Over.Words -> WordsEditor(o.item, shut) { runs -> editor.write(o.item, runs, o.isNew).also { if (it && o.isNew && runs.any { r -> r.text.isNotBlank() }) editor.tool = Tool.Select } }
         is Over.Term -> TermEditor(o.item, shut) { text, size ->
-            if (o.item == null) { editor.add(listOf(formulaItem(text, size, o.at)), true); true }
+            if (o.item == null) { editor.add(listOf(formulaItem(text, size, o.at)), true) }
             else editor.replace(o.item) { if (it.j.optBoolean("formula")) formulaItem(text, it.ink.width, o.at, it) else null }
         }
         is Over.Cell -> Ask("Zelle ${'A' + o.col % 26}${o.row + 1}", o.text, empty = true, lines = 3, close = shut,

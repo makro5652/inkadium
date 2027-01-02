@@ -145,5 +145,18 @@ test("Eigenes Heft im Browser beschreiben", { skip: missing && "Firefox fehlt" }
   await p.press("Meiose", "aside");
   await p.until("document.querySelectorAll('.sheet canvas').length === 2 && document.querySelector('.sheets').dataset.ready === '" + id + "'");
   assert.equal(await p.js("(()=>{const c=document.querySelectorAll('.sheet canvas')[1],k=c.width/595;return [...c.getContext('2d').getImageData(250*k,100*k,1,1).data].slice(0,3).join()})()"), red);
+  // The app adds layers while something is written here. Both stay, from then on the page is only shown.
+  await p.press("Zelle", "aside");
+  await p.until("document.querySelector('.sheets').dataset.ready === '" + page + "'");
+  now = await load();
+  const layers = [{ name: "Notizen", opacity: 0.5, neu: 1 }, { name: "Oben" }], top = { ...line(crypto.randomUUID().toUpperCase(), 700), layer: "Oben" };
+  await push(page, "page", now.rev, { v: 4, page: { ...now.page, layers, items: [...now.page.items, top] } });
+  await p.press("Stift", ".pens");
+  await p.drag([0.2, 0.6], [0.6, 0.6]);
+  await p.until("document.querySelector('#saved').textContent.includes('Ebenen')");
+  assert.ok(await p.js("[...document.querySelectorAll('.pens button')].every(b=>b.hidden)"));
+  const both = await load();
+  assert.deepEqual([JSON.parse(both.body).v, both.page.layers, both.page.items.length], [4, layers, now.page.items.length + 2]);
+  assert.deepEqual(both.page.items.at(-1), top, "der Strich liegt in seiner Ebene, nicht obenauf");
   assert.deepEqual(errors, []);
 });

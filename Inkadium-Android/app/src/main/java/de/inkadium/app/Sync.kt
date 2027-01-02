@@ -111,7 +111,7 @@ class Sync(context: Context, private val store: Store, private val api: Api) {
                 var size = 0
                 while (list.isNotEmpty() && part.size < 500 && (size < 5_000_000 || part.isEmpty())) {
                     val o = store.out(list.removeAt(0)) ?: continue
-                    if (o.body != null && o.body.optInt("v", 1) > 3) continue
+                    if (o.body != null && o.body.optInt("v", 1) > newest) continue
                     val files = if (o.kind == "page" && o.body != null) Page(o.body).media.mapNotNull { n -> store.hash(n)?.let { n to it } } else emptyList()
                     // Without its pictures a page waits, the others go on.
                     try { upload(files.map { it.second }.distinct()) } catch (e: IOException) { if (e !is ServerError) throw e; problem = e; continue }

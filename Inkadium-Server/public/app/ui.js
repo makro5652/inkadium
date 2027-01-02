@@ -9,6 +9,7 @@ import * as I from "./insert.js";
 import * as P from "./panels.js";
 import { faces, format, looks, sizes, textBar, sized } from "./write.js";
 import { editFormula, studio } from "./studio.js";
+import { layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 const { board, selection } = T;
@@ -384,7 +385,7 @@ const spotTool = (n) => () => T.tool(n);
 const insertMenu = (a) => menu(a, [["Haftnotiz", T.noteColors.map(([n, c]) => [n, () => T.stickyNote(V.spot(), c)]), { icon: "page" }], ["Bild", I.choosePicture, { icon: "image" }], ["PDF", I.choosePDF, { icon: "pdf" }], ["Datei", I.chooseFile, { icon: "clip" }], ["Tabelle", () => I.newTable(V.spot()), { icon: "table" }], ["Link", I.insertLink, { icon: "link" }], ["Formel", () => editFormula(), { icon: "formula" }], ["Sticker", () => I.stickers(a), { icon: "smile" }], [board.recording ? "Aufnahme beenden" : "Aufnahme", I.record, { icon: "mic" }]]);
 const shapeMenu = (a) => menu(a, [...shapes.map((n) => [n, spotTool(n), { checked: board.tool === n, icon: n }]), "-", ...["Raute", "Parallelogramm", "Koordinatensystem"].map((n) => [n, () => T.place(n, V.spot()), { icon: n }]), ["Chemie", g.chemistry.map((n) => [n, () => T.place(n, V.spot())])], "-", ["Auch ohne Stillhalten erkennen", () => T.set({ recognize: !board.recognize }), { checked: board.recognize }]]);
 function eraserMenu(a) {
-  menu(a, ["Radierer", ...["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"].map((n) => [n, () => (T.set({ erase: n }), T.tool("Radierer")), { checked: board.erase === n }]), "Größe für Teilstück", ...Object.keys(T.eraserSizes).map((n) => [n, () => (T.set({ erase: "Teilstück", eraserSize: n }), T.tool("Radierer")), { checked: board.eraserSize === n }]), "-", ["Nach Typ entfernen · Seite", Object.keys(T.types).map((n) => [n, () => T.clearType(n)])], ["Nach Typ entfernen · ganzes Heft", Object.keys(T.types).map((n) => [n, async () => (await confirmed("Aus dem ganzen Heft entfernen", `${n} auf allen Seiten von „${S.title(state.book)}“ entfernen?`, "Entfernen", true)) && T.clearType(n, true)])]]);
+  menu(a, ["Radierer", ...["Teilstück", "Alles", "Handschrift", "Textmarker", "Formen"].map((n) => [n, () => (T.set({ erase: n }), T.tool("Radierer")), { checked: board.erase === n }]), "Größe für Teilstück", ...Object.keys(T.eraserSizes).map((n) => [n, () => (T.set({ erase: "Teilstück", eraserSize: n }), T.tool("Radierer")), { checked: board.eraserSize === n }]), "-", ["Nur aktive Ebene", () => T.set({ eraseLayer: !board.eraseLayer }), { checked: !!board.eraseLayer }], ["Nach Typ entfernen · Seite", Object.keys(T.types).map((n) => [n, () => T.clearType(n)])], ["Nach Typ entfernen · ganzes Heft", Object.keys(T.types).map((n) => [n, async () => (await confirmed("Aus dem ganzen Heft entfernen", `${n} auf allen Seiten von „${S.title(state.book)}“ entfernen?`, "Entfernen", true)) && T.clearType(n, true)])]]);
 }
 const basic = () => [
   toolBtn("Auswahl", "select"), toolBtn("Lasso", "lasso"), toolBtn("Hand", "hand"), penBtn("Stift"), penBtn("Textmarker"),
@@ -423,10 +424,26 @@ const quick = guard(async () => {
   T.add([sized(g.make("Text", [[40, 90], [420, 30]], { value: text.trim(), textWidth: 420, ink: { width: 17 } }))], { choose: false });
 });
 const layerMenu = () => {
-  const p = T.current();
-  return [...T.layers().map((n) => [n + (p?.off?.includes(n) ? " · ausgeblendet" : ""), [["Auf dieser Ebene schreiben", () => (p.off?.includes(n) && T.toggleLayer(n), T.set({ layer: n })), { checked: board.layer === n }], [p?.off?.includes(n) ? "Einblenden" : "Ausblenden", () => T.toggleLayer(n), { icon: "eye" }], ["Auswahl hierher verschieben", () => T.changeItems(T.selected(), (t) => ({ ...t, layer: n })), { disabled: !selection.size }]], { checked: board.layer === n }]), "-", ["Neue Ebene …", async () => {
+  const p = T.current(), all = T.layers(), pc = (v) => Math.round((v ?? 1) * 100) + " %";
+  const about = (n) => {
+    const l = T.styleOf(n), off = p.off?.includes(n), i = all.indexOf(n), custom = async () => {
+      const v = parseFloat((await ask("Deckkraft in Prozent", String(Math.round((l.opacity ?? 1) * 100))) ?? "").replace(",", "."));
+      if (v >= 0) T.restyle(n, { opacity: Math.min(100, v) / 100 });
+    };
+    return [["Auf dieser Ebene schreiben", () => (off && T.toggleLayer(n), T.set({ layer: n })), { checked: board.layer === n }], [off ? "Einblenden" : "Ausblenden", () => T.toggleLayer(n), { icon: "eye" }],
+      ["Auswahl hierher verschieben", () => T.toLayer(n), { disabled: !selection.size || l.locked }], "-",
+      ["Deckkraft · " + pc(l.opacity), [...[1, 0.75, 0.5, 0.25].map((v) => [pc(v), () => T.restyle(n, { opacity: v }), { checked: (l.opacity ?? 1) === v }]), ["Andere …", custom]]],
+      ["Mischmodus · " + (l.blend ?? "Normal"), T.blendNames.map((v) => [v, () => T.restyle(n, { blend: v }), { checked: (l.blend ?? "Normal") === v }])],
+      ["Nur auf der Ebene darunter zeigen", () => T.restyle(n, { clip: !l.clip }), { checked: l.clip }], ["Gesperrt", () => T.restyle(n, { locked: !l.locked }), { checked: l.locked }],
+      ["Nach oben", () => T.moveLayer(n, 1), { disabled: p.layers && !i }], ["Nach unten", () => T.moveLayer(n, -1), { disabled: p.layers && i === all.length - 1 }],
+      !T.fixedName(n) && ["Umbenennen …", async () => {
+        const name = (await ask("Name der Ebene", n))?.trim().slice(0, 60);
+        if (name && name !== n) T.renameLayer(n, name);
+      }]];
+  };
+  return [...(p ? all : []).map((n) => [n + (p.off?.includes(n) ? " · ausgeblendet" : "") + (T.styleOf(n).locked ? " · gesperrt" : ""), about(n), { checked: board.layer === n }]), "-", ["Neue Ebene …", async () => {
     const n = await ask("Name der Ebene");
-    if (n?.trim()) T.set({ layer: n.trim().slice(0, 60) });
+    if (n?.trim()) T.newLayer(n.trim().slice(0, 60));
   }, { icon: "plus" }]];
 };
 export function toggleStudio() {
@@ -505,7 +522,7 @@ function drawFloat() {
     one && drop("Strecken", () => [["Breite ändern …", () => askStretch(true)], ["Höhe ändern …", () => askStretch(false)], "-", ["Breiter", () => T.stretch(true, 1.1)], ["Schmaler", () => T.stretch(true, 1 / 1.1)], ["Höher", () => T.stretch(false, 1.1)], ["Flacher", () => T.stretch(false, 1 / 1.1)]]),
     drop("Transformieren", () => [["Horizontal spiegeln", () => T.flip(false)], ["Vertikal spiegeln", () => T.flip(true)], ["Originalform", T.straighten], one && g.isMedia(one) && ["Zuschneiden …", () => I.crop(one), { icon: "crop" }], ["Als Sticker sichern …", I.saveSticker, { icon: "smile" }]]),
     btn("copy", "Duplizieren", () => T.duplicate()), btn("lock", "Sperren", T.lockItems), btn(list.every((t) => t.hidden) ? "eye" : "eyeoff", list.every((t) => t.hidden) ? "Nicht mehr privat" : "Privat · fehlt im Präsentationsmodus und PDF", T.hide),
-    drop("Anordnen", () => [["Ganz nach vorn", () => T.order("front")], ["Eine Ebene nach vorn", () => T.order("up")], ["Eine Ebene nach hinten", () => T.order("down")], ["Ganz nach hinten", () => T.order("back")], "-", list.length > 1 && !all && ["Gruppieren", T.group], list.some((t) => t.group) && ["Gruppe lösen", T.ungroup], list.length > 1 && ["Ausrichten", T.arrangements.map((n) => [n, () => T.arrange(n)])], ["Ebene", T.layers().map((n) => [n, () => T.changeItems(T.selected(), (t) => ({ ...t, layer: n })), { checked: list.every((t) => (t.layer ?? "Notizen") === n) }])]]),
+    drop("Anordnen", () => [["Ganz nach vorn", () => T.order("front")], ["Eine Ebene nach vorn", () => T.order("up")], ["Eine Ebene nach hinten", () => T.order("down")], ["Ganz nach hinten", () => T.order("back")], "-", list.length > 1 && !all && ["Gruppieren", T.group], list.some((t) => t.group) && ["Gruppe lösen", T.ungroup], list.length > 1 && ["Ausrichten", T.arrangements.map((n) => [n, () => T.arrange(n)])], ["Ebene", T.layers().map((n) => [n, () => T.toLayer(n), { disabled: !!T.styleOf(n).locked, checked: list.every((t) => (t.layer ?? "Notizen") === n) }])]]),
     btn("trash", "Löschen", T.removeSelected, { cls: "danger" })));
 }
 async function askStretch(wide) {
@@ -556,7 +573,7 @@ export function draw() {
   document.body.classList.toggle("focus", board.focus || board.privacy);
   document.body.classList.toggle("class", board.privacy);
   board.editor?.check();
-  for (const id of selection) if (!T.current()?.items.some((t) => t.id === id)) selection.delete(id);
+  for (const id of selection) if (!T.current()?.items.some((t) => t.id === id && !style(T.current(), layerOf(t))?.locked)) selection.delete(id);
   if (state.page && !S.page(state.page)) {
     const next = state.book && S.entries.get(state.book)?.body ? state.book : S.library()[0];
     state.page = state.book = null;

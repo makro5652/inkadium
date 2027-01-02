@@ -412,23 +412,45 @@ class Page(val body: JSONObject) {
     val off: Set<String> = j.optJSONArray("off")?.strings().orEmpty().toSet()
     /** Written by a newer app, or work of a course: only to look at. */
     val readOnly: String? = when {
-        body.optInt("v", 1) > 3 -> "Diese Seite stammt aus einer neueren App und lässt sich hier nur ansehen."
+        body.optInt("v", 1) > newest -> "Diese Seite stammt aus einer neueren App und lässt sich hier nur ansehen."
         !j.isNull("assignment") || !j.isNull("course") -> "Aufgaben aus Kursen lassen sich hier nur ansehen."
         else -> null
     }
+    /** From bottom to top. Null: layers only group objects. */
+    val layers: List<JSONObject>? = j.optJSONArray("layers")?.objects()
     var items: List<Item> = emptyList()
         private set
 
-    init { items = j.optJSONArray("items")?.objects().orEmpty().map(::Item) }
+    init { items = arranged(j.optJSONArray("items")?.objects().orEmpty().map(::Item), layers) { it.layer } }
 
     private constructor(body: JSONObject, items: List<Item>) : this(body.with { put("page", (body.obj("page") ?: JSONObject()).with { remove("items") }) }) {
-        this.items = items
+        this.items = arranged(items, layers) { it.layer }
+    }
+    fun style(layer: String) = layers?.firstOrNull { it.optString("name") == layer }
+    /** Locked on its own or together with its layer. */
+    fun fixed(t: Item) = t.locked || closed(t.layer)
+    fun closed(layer: String) = style(layer)?.optBoolean("locked") == true
+    fun opacity(layer: String) = style(layer)?.optDouble("opacity", 1.0)?.coerceIn(0.0, 1.0) ?: 1.0
+
+    /** Objects of one layer. "mask" is what they show through: the next layer below that is not masked itself. */
+    class Layer(val list: List<Item>, val opacity: Double = 1.0, val blend: String = "Normal", val mask: Layer? = null) {
+        val plain get() = opacity == 1.0 && blend == "Normal" && mask == null
+    }
+    fun stack(list: List<Item>): List<Layer> {
+        if (layers == null) return listOf(Layer(list))
+        val groups = list.groupBy { it.layer }.toMutableMap()
+        var base: Layer? = null
+        val known = layers.map { l ->
+            val name = l.optString("name")
+            Layer(groups.remove(name).orEmpty(), opacity(name), l.text("blend") ?: "Normal", base.takeIf { l.optBoolean("clip") }).also { if (it.mask == null) base = it }
+        }
+        return known.filter { it.list.isNotEmpty() } + Layer(groups.values.flatten())
     }
     fun shows(t: Item) = t.sound && t.layer !in off
     fun with(items: List<Item>) = Page(body, items)
     fun edit(change: JSONObject.() -> Unit) = Page(body.with { put("page", this@Page.j.with(change)) }, items)
     fun json(): JSONObject = body.with { put("page", this@Page.j.with { put("items", array(items.map { it.j })) }) }.pageVersion()
-    fun hit(p: Pt, tolerance: Double, accept: (Item) -> Boolean = { !it.locked }) = items.lastOrNull { shows(it) && accept(it) && it.touches(p, tolerance) }
+    fun hit(p: Pt, tolerance: Double, accept: (Item) -> Boolean = { !fixed(it) }) = items.lastOrNull { shows(it) && accept(it) && it.touches(p, tolerance) }
     /** The part of the sheet that has to be seen when it is printed or shown as a small picture. */
     val area: Box
         get() = size?.let { Box(0.0, 0.0, it.x, it.y) } ?: Box.hull(items.filter { shows(it) && !it.hidden })

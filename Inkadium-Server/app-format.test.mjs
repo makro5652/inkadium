@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { a4, paperBox, setPaper } from "./public/app/geo.js";
-import { majorityLandscape, versioned, bounds, finish, hit, matrix, apply } from "./public/app/format.js";
+import { arranged, majorityLandscape, versioned, bounds, finish, hit, matrix, apply } from "./public/app/format.js";
 import { brushSamples, seed } from "./public/app/brushes.js";
 import { readRich, writeRich } from "./public/app/rtf.js";
 
@@ -36,6 +36,29 @@ test("Seitenformat: Box, Drehung, Treffer, Pinsel", () => {
   const dots = { ...line, ink: { ...ink, tip: "Perlen", spacing: 2 } }, piece = { ...dots, points: [[42, 2], [102, 2]], strokeStart: 40, strokeLength: 100 };
   const places = (t) => brushSamples(t).map((s) => [Math.round(s.x), s.index]);
   assert.deepEqual(places(piece), places(dots).filter(([x]) => x >= 42));
+});
+
+test("Fassung 4: Ebenen und Pinseldynamik wie in Layers.swift", async () => {
+  const ink = { color: "000000", end: "00A991", gradient: false, width: 10, smooth: 0, enabled: true }, v = (page) => versioned({ v: 1, page }).v;
+  const t = { id: "a", kind: "Stift", ink, points: [] };
+  assert.deepEqual([v({ items: [t] }), v({ items: [t], parent: "x" }), v({ items: [t], sheets: 2 }), v({ items: [t], sheets: 2, layers: [] })], [1, 2, 3, 4]);
+  assert.deepEqual([v({ items: [{ ...t, ink: { ...ink, tilt: 0 } }] }), v({ items: [{ ...t, marks: { 1: [{ ...t, ink: { ...ink, scatter: 0.2 } }] } }] }), v({ items: [{ ...t, ink: { ...ink, tilt: null } }], layers: null })], [4, 4, 1]);
+  assert.equal(versioned({ v: 4, page: { items: [t] } }).v, 1, "ohne Ebenen wieder für alle lesbar");
+  const plain = { v: 1, page: { items: ["B", "A"].map((layer) => ({ ...t, layer })) } }, later = { v: 5, page: { items: [], layers: [] } };
+  assert.ok(versioned(plain) === plain && versioned(later) === later);
+  // The case of LayerTests.swift, and a layer without a place on top.
+  const list = ["B", "A", undefined, "B"].map((layer, i) => ({ id: i, layer }));
+  const sorted = (names) => arranged({ items: list, layers: names.map((name) => ({ name })) }).items.map((x) => x.id);
+  assert.deepEqual([sorted(["A", "B"]), sorted(["Notizen", "B"])], [[1, 0, 3, 2], [2, 0, 3, 1]]);
+  // Brushes of newer apps draw their tip, and erased pieces keep everything.
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { fragments, mirrored } = await import("./public/app/geo.js");
+  const studio = { ...finish({ ...t, points: [[0, 0], [200, 0]], layer: "A" }), fremd: 7 };
+  studio.ink = { ...ink, tip: "Kreide", nib: "studio.funken", spacing: 0.17, scatter: 0.3, sizeJitter: 0.1, angleJitter: 0.2, hueJitter: 0.4, tilt: 0.5, neu: 1 };
+  assert.ok(brushSamples(studio).length > 50);
+  const parts = fragments(studio, [100, 0], 10);
+  assert.equal(parts.length, 2);
+  for (const p of [...parts, ...mirrored(studio, "Vierfach", [0, 0])]) assert.deepEqual([{ ...p.ink, enabled: true }, p.layer, p.fremd], [studio.ink, "A", 7]);
 });
 
 test("Formatierter Text: lesen, was die App schreibt, und verlustfrei zurück", () => {

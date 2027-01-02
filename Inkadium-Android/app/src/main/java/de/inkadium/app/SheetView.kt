@@ -110,9 +110,13 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         // What was added since the picture was drawn.
         shot?.let { s ->
             val (old, now) = s.page.items to shown(preview ?: page).items
-            if (now !== old && now.size > old.size && old.indices.all { now[it] === old[it] }) for (i in old.size until now.size) if (now[i].id !in skip) above.item(c, now[i])
+            if (now !== old && now.size > old.size) {
+                var n = 0
+                val fresh = now.filter { t -> if (n < old.size && t === old[n]) { n++; false } else true }
+                if (n == old.size) for (t in fresh) if (t.id !in skip) lifted(c, page, t)
+            }
         }
-        act?.items()?.forEach { above.item(c, it) }
+        act?.items()?.forEach { lifted(c, page, it) }
         if (page.count > 1) {
             val unit = (density / at.z).toFloat()
             mark.style = Paint.Style.FILL
@@ -135,6 +139,13 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         act?.paint(c)
         if (act?.moves != true) editor.chosen.takeIf { it.isNotEmpty() }?.let { frame(c, Frame(it, at.z / density)) }
         c.restore()
+    }
+    // shortcut: an object in motion shows the opacity of its layer, but no blend mode or mask until the picture is drawn again.
+    private fun lifted(c: Canvas, page: Page, t: Item) {
+        val n = c.save()
+        page.opacity(t.layer).let { if (it < 1) c.saveLayerAlpha(null, (255 * it).toInt()) }
+        above.item(c, t)
+        c.restoreToCount(n)
     }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dark get() = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -325,6 +336,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         act = if (laser) Pointing(id, p) else if (tool == Tool.Hand && !rub || !pen && editor.penOnly && tool in setOf(Tool.Pen, Tool.Eraser)) Panning(id, e.getX(i), e.getY(i))
         else if (editor.page.readOnly != null) Panning(id, e.getX(i), e.getY(i))
         else if (rub) Rubbing(id, p)
+        else if (tool in setOf(Tool.Pen, Tool.Shape) && editor.blocked != null) { editor.refuse(); Panning(id, e.getX(i), e.getY(i)) }
         else when (tool) {
             Tool.Pen -> Drawing(id, p, if (pen) e.getPressure(i) else null)
             Tool.Eraser -> Rubbing(id, p)
@@ -350,7 +362,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         override fun move(p: Pt, e: MotionEvent, h: Int, x: Float, y: Float) { if (hypot(x - this.x, y - this.y) > 12 * density) far = true; if (far) pan(0.0, 0.0) }
         override fun end() {
             if (far) return
-            val t = editor.page.hit(p, 6 / (at.z / density)) { it.isText && !it.locked }
+            val t = editor.page.hit(p, 6 / (at.z / density)) { it.isText && !editor.page.fixed(it) }
             if (t != null) open(t, p) else newText(p)
         }
     }
@@ -429,7 +441,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
             val r = screen / (at.z / density)
             var hit = false
             val next = page.items.flatMap { t ->
-                if (t.locked || !page.shows(t) || t.kind !in lineKinds || !t.bounds.grown(r).has(p) || !t.touches(p, r)) listOf(t)
+                if (page.fixed(t) || !page.shows(t) || t.kind !in lineKinds || !t.bounds.grown(r).has(p) || !t.touches(p, r)) listOf(t)
                 else { hit = true; if (editor.wholeStrokes) emptyList() else fragments(t, p, r) }
             }
             if (hit) { page = page.with(next); preview = page; draw() }
@@ -497,7 +509,7 @@ class SheetView(context: Context, private val editor: Editor, private val media:
         }
         override fun end() {
             val r = Box.of(a, b)
-            editor.selection = if (max(r.w, r.h) * at.z / density < 4) emptySet() else editor.page.items.filter { !it.locked && editor.page.shows(it) && it.bounds.touches(r) }.flatMap(editor::grouped).toSet()
+            editor.selection = if (max(r.w, r.h) * at.z / density < 4) emptySet() else editor.page.items.filter { !editor.page.fixed(it) && editor.page.shows(it) && it.bounds.touches(r) }.flatMap(editor::grouped).toSet()
             editor.refresh()
         }
     }

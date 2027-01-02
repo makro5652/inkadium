@@ -3,7 +3,7 @@
 // media.get(asset, index) returns what the object shows, for a PDF the page with that number, first is 1:
 //   { image } or { pdf, page } with something drawImage accepts, { missing: true } if the file does not exist,
 //   null while it is not there yet. Whoever fills media draws the page again afterwards (media.ready).
-import { StrokeCurve, apply, bounds, closed, color, filtered, inverse, isMedia, isStroke, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
+import { StrokeCurve, apply, blends, bounds, closed, color, filtered, inverse, isMedia, isStroke, layerOf, matrix, pageSize, papers, sheetCount, sound, visible } from "./format.js";
 import { drawBrush, gradient, isBrush, signature } from "./brushes.js";
 import { formula } from "./formula.js";
 import { readRich } from "./rtf.js";
@@ -259,6 +259,29 @@ function shown(c) {
   const p = [[0, 0], [width, 0], [0, height], [width, height]].map((q) => apply(back, q)), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
+// Objects by layer from bottom to top. Only layers with `style` need a picture of their own,
+// `mask` is what the layer shows through: the next one below that is not masked itself.
+export function stacked(page, list) {
+  if (!page.layers) return [{ list }];
+  const groups = Map.groupBy(list, ({ t }) => layerOf(t)), out = [];
+  let base = null;
+  for (const style of page.layers) {
+    const list = groups.get(style.name) ?? [], { opacity = 1, blend = "Normal", clip } = style;
+    groups.delete(style.name);
+    const mask = clip ? base : null;
+    if (!mask) base = { list, opacity };
+    if (list.length) out.push(mask || opacity !== 1 || blend !== "Normal" ? { style, mask, list } : { list });
+  }
+  return [...out, { list: [...groups.values()].flat() }];
+}
+// Empty canvases like the given one, for layers.
+const spare = [];
+function sheetFor(c, i) {
+  const s = (spare[i] ??= document.createElement("canvas")), { width, height } = c.canvas;
+  Object.assign(s, { width, height }); // Also clears it and resets its state.
+  s.getContext("2d").setTransform(c.getTransform());
+  return s;
+}
 // Paper and objects of a rectangle [left, top, right, bottom] of the sheet.
 function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
   const size = pageSize(page), left = size ? Math.max(0, x) : x, top = size ? Math.max(0, y) : y;
@@ -267,14 +290,16 @@ function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
   within(c, () => {
     clip(c, left, top, w, h);
     within(c, () => drawPaper(c, page.grid, [left, top, w, h], scale, page.tint));
-    for (const { t, frame, room } of list) {
-      if (room[0] > r || room[1] > b || room[2] < x || room[3] < y) continue;
+    const seen = list.filter(({ room }) => !(room[0] > r || room[1] > b || room[2] < x || room[3] < y));
+    const item = (c, t) => {
       try {
         drawItem(c, t, media, { playing });
       } catch (e) {
         console.error(e);
         within(c, () => unknown(c, t));
       }
+    };
+    const marks = ({ t, frame }) => {
       if (frame) label(c, `A4  ·  ${frame}`, t.box[0][0] + 5, t.box[0][1] + 4, 13 / scale, teal, true);
       if (t.hidden)
         within(c, () => {
@@ -284,6 +309,32 @@ function paintArea(c, page, media, list, [x, y, r, b], { scale, playing }) {
           c.strokeRect(u, v, w, h);
           label(c, "Privat", u, v - 16 / scale, 12 / scale, orange, true);
         });
+    };
+    for (const { style, mask, list } of stacked(page, seen)) {
+      if (!style)
+        for (const entry of list) {
+          item(c, entry.t);
+          marks(entry);
+        }
+      else {
+        const own = sheetFor(c, 0), on = own.getContext("2d"), { opacity = 1 } = style;
+        for (const { t } of list) item(on, t);
+        within(c, () => {
+          if (mask) {
+            const under = sheetFor(c, 1), to = under.getContext("2d");
+            to.globalAlpha = mask.opacity;
+            for (const { t } of mask.list) item(to, t);
+            on.setTransform(1, 0, 0, 1, 0, 0);
+            on.globalCompositeOperation = "destination-in";
+            on.drawImage(under, 0, 0);
+          }
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.globalAlpha = Math.min(1, Math.max(0, opacity));
+          c.globalCompositeOperation = blends[style.blend] ?? "source-over";
+          c.drawImage(own, 0, 0);
+        });
+        list.forEach(marks);
+      }
     }
   });
 }
@@ -349,7 +400,7 @@ export function drawPage(c, page, media, { skip, area: [x, y, w, h] = shown(c), 
     if (count > 1 && (v > area[3] + more || v + h < y - more)) continue;
     list.push({ t, frame, room: [u - more, v - more, u + w + more, v + h + more] });
   }
-  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.sheets, page.grid, page.tint, plain]), board = boards.get(c.canvas);
+  const m = c.getTransform(), mode = JSON.stringify([m.a, scale, page.id, page.paper, page.sheets, page.grid, page.tint, plain, page.layers]), board = boards.get(c.canvas);
   if (board?.mode === mode && !m.b && !m.c && m.a === m.d && m.a > 0) drawTiles(c, page, media, list, area, options, board, m);
   else {
     // First time or zooming: straight to the canvas.

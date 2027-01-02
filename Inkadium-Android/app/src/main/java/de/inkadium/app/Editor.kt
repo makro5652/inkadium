@@ -48,7 +48,7 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
     val chosen: List<Item> get() = page.items.filter { it.id in selection }
 
     fun refresh() {
-        selection = selection.intersect(page.items.map { it.id }.toSet())
+        selection = selection.intersect(page.items.filter { !page.closed(it.layer) }.map { it.id }.toSet())
         tick++
         changed()
     }
@@ -61,10 +61,16 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
         return true
     }
     fun items(change: (List<Item>) -> List<Item>) = edit { it.with(change(it.items)) }
-    fun add(list: List<Item>, choose: Boolean = false) {
+    /** Why nothing new can be put on the page. Everything made here belongs to the layer "Notizen". */
+    val blocked get() = page.readOnly ?: if (page.closed("Notizen")) "Die Ebene „Notizen“ ist gesperrt." else null
+    fun refuse() { blocked?.let(say) }
+    /** "always" is for what would be lost otherwise, like a recording that has just ended. */
+    fun add(list: List<Item>, choose: Boolean = false, always: Boolean = false): Boolean {
+        if (!always) blocked?.let { say(it); return false }
         val ready = list.map { t -> t.edit { put("layer", "Notizen"); remove("role") } }
         val done = edit { p -> (if ("Notizen" in p.off) p.edit { put("off", array(p.off.filter { it != "Notizen" })) } else p).let { it.with(it.items + ready) } }
         if (done && choose) { tool = Tool.Select; selection = ready.map { it.id }.toSet(); refresh() }
+        return done
     }
     fun change(list: List<Item>, f: (Item) -> Item) = list.map { it.id }.toSet().let { ids -> items { all -> all.map { if (it.id in ids) f(it) else it } } }
 
@@ -114,13 +120,13 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
         }
     }
     fun lock() { change(chosen) { it.edit { put("locked", true) } }; selection = emptySet(); refresh() }
-    fun unlockAll() { change(page.items.filter { it.locked && it.kind != "PDF" }) { it.edit { put("locked", false) } } }
+    fun unlockAll() { change(page.items.filter { it.locked && it.kind != "PDF" && !page.closed(it.layer) }) { it.edit { put("locked", false) } } }
     fun hide() { val on = !chosen.all { it.hidden }; change(chosen) { it.edit { put("hidden", on) } } }
     fun color(hex: String) = change(chosen) { t ->
         if (t.isText) Texts.written(t, Texts.runs(t).map { it.copy(color = hex) }) ?: t.also { say("Die Farbe dieses Textes lässt sich hier nicht ändern.") }
         else t.inked { put("color", hex).put("gradient", false) }
     }
-    fun grouped(t: Item) = if (t.group == null) setOf(t.id) else page.items.filter { it.group == t.group && !it.locked }.map { it.id }.toSet()
+    fun grouped(t: Item) = if (t.group == null) setOf(t.id) else page.items.filter { it.group == t.group && !page.fixed(it) }.map { it.id }.toSet()
 
     // MARK: Form
 
@@ -140,7 +146,7 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
     private fun update(t: Item, change: (Page, Item) -> Page?): Boolean {
         var saved = false
         return edit { p ->
-            val current = p.items.firstOrNull { it.id == t.id && it.kind == t.kind && !it.locked }
+            val current = p.items.firstOrNull { it.id == t.id && it.kind == t.kind && !p.fixed(it) }
             val next = current?.let { change(p, it) }
             saved = next != null
             next ?: p
@@ -152,8 +158,7 @@ class Editor(val store: Store, val live: Live, val desk: Desk = Desk(), private 
     fun write(t: Item, runs: List<Run>, isNew: Boolean): Boolean {
         val text = runs.joinToString("") { it.text }
         if (isNew) {
-            if (text.isNotBlank()) add(listOf(Texts.written(t, runs) ?: return false))
-            return true
+            return text.isBlank() || add(listOf(Texts.written(t, runs) ?: return false))
         }
         return update(t) { p, current ->
             // Somebody else wrote here in the meantime.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { combine, entries, lock, setOwn } from "./public/app/store.js";
+import { change, combine, entries, lock, setOwn, stop } from "./public/app/store.js";
 
 test("Hilfe · identische Kapitel auf Mac, iPad und Web", () => {
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
@@ -38,10 +38,39 @@ test("Abgleich · Blattzahl hat Vorrang vor Unterseite", () => {
   const merged = combine(base, local, remote, "page").body;
   assert.deepEqual(merged, { v: 3, page: { ...local.page, parent: "oben" } });
   assert.deepEqual(combine(merged, remote, merged, "page").body, remote);
-  assert.equal(combine(base, local, { ...remote, v: 4 }, "page").body.v, 4);
+  assert.equal(combine(base, local, { ...remote, v: 5 }, "page").body.v, 5);
   entries.set("test", { body: merged });
   assert.equal(lock("test"), null);
   entries.set("test", { body: { ...merged, v: 4 } });
+  assert.equal(lock("test"), null);
+  entries.set("test", { body: { ...merged, v: 5 } });
   assert.ok(lock("test"));
   entries.delete("test");
+});
+
+test("Abgleich · Ebenen: Reihenfolge, Stile von beiden Seiten, neuere Fassungen", async () => {
+  const t = (id, layer) => ({ id, ...(layer ? { layer } : {}) }), ids = (b) => b.page.items.map((x) => x.id).join("");
+  const page = (items, layers) => ({ v: layers ? 4 : 1, page: { id: "s", items, ...(layers ? { layers } : {}) } });
+  const merge = (...x) => combine(...x, "page");
+  // Layers came there, a new object here: it lands in its layer, not at the end.
+  const base = page([t("a", "A"), t("b", "B")]), there = page([t("b", "B"), t("a", "A")], [{ name: "B" }, { name: "A", opacity: 0.5, neu: 1 }]);
+  const r = merge(base, page([t("a", "A"), t("b", "B"), t("c", "B")]), there);
+  assert.deepEqual([r.clash, r.body.v, ids(r.body), r.body.page.layers], [false, 4, "bca", there.page.layers]);
+  assert.equal(ids(merge(base, there, page([t("a", "A"), t("b", "B"), t("c", "B"), t("d")])).body), "bcad", "ohne Platz in der Liste obenauf");
+  // Both changed layers: every property survives, the order of the one who moved them too.
+  const old = page([t("a", "A"), t("b", "B")], [{ name: "A" }, { name: "B" }, { name: "Alt" }]);
+  const both = merge(old, page([t("b", "B"), t("a", "A")], [{ name: "B" }, { name: "A", locked: true }, { name: "Alt" }]), page([t("a", "A"), t("b", "B")], [{ name: "A", opacity: 0.5 }, { name: "B" }, { name: "Neu" }])).body;
+  assert.deepEqual(both.page.layers, [{ name: "A", opacity: 0.5, locked: true }, { name: "B" }, { name: "Neu" }]);
+  const moved = merge(old, page([t("b", "B"), t("a", "A")], [{ name: "B" }, { name: "A" }, { name: "Alt" }]), page([t("a", "A"), t("b", "B")], [{ name: "A", opacity: 0.5 }, { name: "B" }, { name: "Alt" }])).body;
+  assert.deepEqual([moved.page.layers.map((l) => l.name), moved.page.layers[1].opacity, ids(moved)], [["B", "A", "Alt"], 0.5, "ba"]);
+  // Changing and undoing keep what nobody here knows. Newer pages stay as they are.
+  entries.set("s", { id: "s", book: "h", kind: "page", rev: 1, base: there, body: there, files: [] });
+  change("h", [["s", "page", { ...there, page: { ...there.page, items: [...there.page.items, t("n", "B")] } }]]);
+  assert.deepEqual([entries.get("s").body.v, ids(entries.get("s").body), entries.get("s").body.page.layers], [4, "bna", there.page.layers]);
+  const newer = { ...there, v: 5 };
+  entries.get("s").body = newer;
+  change("h", [["s", "page", base]]);
+  assert.equal(entries.get("s").body, newer);
+  entries.delete("s");
+  await stop();
 });

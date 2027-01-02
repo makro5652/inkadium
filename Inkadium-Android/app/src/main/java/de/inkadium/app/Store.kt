@@ -234,7 +234,7 @@ class Store(context: Context) {
         } else change { body(id)?.let { b -> set(e.book, id, "node", b.with { put("node", (obj("node") ?: JSONObject()).with { put("title", name) }) }) } }
     }
     private fun editablePage(id: String): Page = page(id)!!.also {
-        if (it.body.optInt("v", 1) > 3) error(it.readOnly!!)
+        if (it.body.optInt("v", 1) > newest) error(it.readOnly!!)
     }
     fun star(id: String) = change {
         val e = entries[id]!!
@@ -387,7 +387,7 @@ class Store(context: Context) {
                 // Deleted there, but changed here: it stays.
                 if (mine != null && body == null) next = mine
                 else if (mine != null && body != null) {
-                    if (body.optInt("v", 1) > 3 || mine.optInt("v", 1) > 3) copy = mine
+                    if (body.optInt("v", 1) > newest || mine.optInt("v", 1) > newest) copy = mine
                     else combine(before, mine, body, kind).let { next = it.body; if (it.clash) copy = mine }
                 } else if (body != null && same(before, body)) next = null
             }

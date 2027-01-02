@@ -1,6 +1,7 @@
 // Tools, selection and everything that changes the objects of the open page.
 import { change, editPage, entries, learn, page, lock, names, rename, state, tree, uid, undo as step } from "./store.js";
 import { around, hull, isStroke, isText, make, middle, molecule, shape, shifted, sizes, visible } from "./geo.js";
+import { blends, fixed, layerOf, style } from "./format.js";
 import { toast } from "./dom.js";
 
 export const pens = {
@@ -41,7 +42,9 @@ export const selection = new Set();
 export const current = () => (state.page ? page(state.page) : null);
 export const locked = () => (!current() ? "Keine Seite offen." : board.privacy ? "Im Präsentationsmodus wird nicht geschrieben." : lock(state.page));
 export const seen = (p, t) => visible(p, t) && !(board.privacy && t.hidden);
-export const free = (p, t) => seen(p, t) && !t.locked;
+export const free = (p, t) => seen(p, t) && !fixed(p, t);
+// Why nothing new can be put on the page, or null.
+export const blocked = () => locked() ?? (style(current(), board.layer)?.locked ? `Die Ebene „${board.layer}“ ist gesperrt.` : null);
 export const selected = () => current()?.items.filter((t) => selection.has(t.id)) ?? [];
 export const select = (ids) => {
   selection.clear();
@@ -103,7 +106,13 @@ export const fresh = (t) => {
   const { role, recordingID, second, ...rest } = t;
   return { ...rest, layer: board.layer, ...(board.recording?.page === state.page ? { recordingID: board.recording.name, second: (Date.now() - board.recording.start) / 1000 } : {}) };
 };
-export function add(list, { choose = true, join } = {}) {
+// `always` for what would be lost otherwise, like a recording that has just ended.
+export function add(list, { choose = true, join, always } = {}) {
+  const reason = !always && blocked();
+  if (reason) {
+    toast(reason);
+    return null;
+  }
   const ready = list.map(fresh);
   const done = edit((p) => ({ ...p, ...(p.off?.includes(board.layer) ? { off: p.off.filter((x) => x !== board.layer) } : {}), items: [...p.items, ...ready] }), join);
   if (done && choose) {
@@ -157,7 +166,7 @@ export const lockItems = () => {
 };
 export function unlockAll() {
   // The sheet of a PDF stays where it is.
-  const list = current()?.items.filter((t) => t.locked && t.kind !== "PDF") ?? [];
+  const p = current(), list = p?.items.filter((t) => t.locked && t.kind !== "PDF" && !style(p, layerOf(t))?.locked) ?? [];
   if (list.length) changeItems(list, (t) => ({ ...t, locked: false }));
   toast(list.length ? `${list.length} ${list.length === 1 ? "Objekt" : "Objekte"} entsperrt` : "Nichts gesperrt.");
 }
@@ -207,14 +216,14 @@ export const eraserSizes = { Klein: 4, Mittel: 10, Groß: 24 };
 // On screen. Only the eraser for parts has a size, the others take whatever they touch.
 export const eraserRadius = () => (board.erase === "Teilstück" && eraserSizes[board.eraserSize]) || 10;
 export const types = { Handschrift: ["Stift", "Marker"], Textmarker: ["Textmarker"], Formen: ["Rechteck", "Ellipse", "Linie", "Pfeil"], Bilder: ["Bild"], Text: ["Text"], Audio: ["Audio"], Tabellen: ["Tabelle"] };
-export const erasable = (t) =>
-  ["Alles", "Teilstück"].includes(board.erase) ? ["Stift", "Textmarker", "Marker", "Rechteck", "Ellipse", "Linie", "Pfeil"].includes(t.kind) : types[board.erase]?.includes(t.kind);
+export const erasable = (t) => (!board.eraseLayer || layerOf(t) === board.layer) &&
+  (["Alles", "Teilstück"].includes(board.erase) ? ["Stift", "Textmarker", "Marker", "Rechteck", "Ellipse", "Linie", "Pfeil"].includes(t.kind) : types[board.erase]?.includes(t.kind));
 export function clearType(type, all) {
   let n = 0;
   const list = [];
   for (const id of all ? tree(state.book).treePages() : [state.page]) {
     if (lock(id)) continue;
-    const p = page(id), left = p.items.filter((t) => t.locked || !types[type].includes(t.kind));
+    const p = page(id), left = p.items.filter((t) => fixed(p, t) || !types[type].includes(t.kind) || (board.eraseLayer && layerOf(t) !== board.layer));
     n += p.items.length - left.length;
     if (left.length < p.items.length) list.push([id, "page", { ...entries.get(id).body, page: { ...p, items: left } }]);
   }
@@ -235,7 +244,52 @@ export function undo(redo) {
 
 // MARK: Layers
 
-export const layers = () => [...new Set([...(current()?.items ?? []).map((t) => t.layer ?? "Notizen"), "Material", "Notizen", "Lösungen", board.layer])].sort((a, b) => a.localeCompare(b, "de"));
+const standard = ["Material", "Notizen", "Lösungen"];
+// With an order of their own from top to bottom, otherwise by name.
+export function layers() {
+  const p = current(), all = new Set([...(p?.items ?? []).map(layerOf), ...standard, board.layer]);
+  return p?.layers ? stack(p).map((l) => l.name).reverse() : [...all].sort((a, b) => a.localeCompare(b, "de"));
+}
+export const styleOf = (name) => style(current(), name) ?? { name };
+// All layers from bottom to top. Those without a place yet lie on top, as they are drawn.
+function stack(p) {
+  // The sheet of a PDF is a note too. Material must not disappear behind it.
+  const sheet = p.items.some((t) => t.kind === "PDF" && t.locked && layerOf(t) === "Notizen");
+  const list = p.layers ?? (sheet ? ["Notizen", "Material", "Lösungen"] : standard).map((name) => ({ name })), known = new Set(list.map((l) => l.name));
+  const more = [...new Set([...p.items.map(layerOf), ...standard, board.layer])].filter((n) => !known.has(n));
+  return [...list, ...more.map((name) => ({ name }))];
+}
+// Only what differs from a usual layer is written, like in the app.
+export const restyle = (name, values) => {
+  if (values.locked) selection.clear();
+  return edit((p) => ({ ...p, layers: stack(p).map((l) => {
+    if (l.name !== name) return l;
+    const { opacity, blend, locked, clip, ...rest } = { ...l, ...values };
+    return { ...rest, ...(opacity != null && opacity !== 1 ? { opacity } : {}), ...(blend && blend !== "Normal" ? { blend } : {}), ...(locked ? { locked } : {}), ...(clip ? { clip } : {}) };
+  }) }));
+};
+export const moveLayer = (name, by) => edit((p) => {
+  const list = stack(p), i = list.findIndex((l) => l.name === name), j = i + by;
+  if (i < 0 || !list[j]) return p;
+  [list[i], list[j]] = [list[j], list[i]];
+  return { ...p, layers: list };
+});
+export const newLayer = (name) => {
+  set({ layer: name });
+  if (current()?.layers && !style(current(), name)) edit((p) => ({ ...p, layers: stack(p) }));
+};
+export const toLayer = (name) => !styleOf(name).locked && changeItems(selected(), (t) => ({ ...t, layer: name }));
+export const fixedName = (name) => standard.includes(name);
+export function renameLayer(old, name) {
+  if (layers().includes(name)) return toast(`Die Ebene „${name}“ gibt es schon.`);
+  const swap = (n) => (n === old ? name : n);
+  const done = edit((p) => ({
+    ...p, items: p.items.map((t) => (layerOf(t) === old ? { ...t, layer: name } : t)),
+    ...(p.off ? { off: p.off.map(swap) } : {}), ...(p.layers ? { layers: p.layers.map((l) => ({ ...l, name: swap(l.name) })) } : {}),
+  }));
+  if (done && board.layer === old) set({ layer: name });
+}
+export const blendNames = Object.keys(blends);
 export function toggleLayer(name) {
   selection.clear();
   edit((p) => {
@@ -324,12 +378,12 @@ export function stickyNote([x, y], color) {
   add([make("Rechteck", [[x - 85, y - 85], [170, 170]], { group, fill: color, ink: { color, width: 1 } }),
     make("Text", [[x - 73, y - 73], [146, 28]], { group, value: "Notiz", textWidth: 146, ink: { color: "101820", width: 18 } })]);
 }
-export function growNote(list, before, text) {
+export function growNote(list, before, text, page) {
   if (!text.group || !isText(text) || before.box[1][1] === text.box[1][1]) return list;
   const group = list.filter((t) => t.group === text.group);
   if (group.length !== 2 || group.some((t) => t.angle || (t.sx ?? 1) !== 1 || (t.sy ?? 1) !== 1)) return list;
   const card = group.find((t) => t.kind === "Rechteck" && t.fill);
-  if (!card || card.locked) return list;
+  if (!card || fixed(page, card)) return list;
   const [[x, y], [w, h]] = card.box, [[left, top], [width, height]] = before.box;
   if (left < x || top < y || left + width > x + w || top + height > y + h) return list;
   const needed = text.box[1][1] + 2 * (top - y);

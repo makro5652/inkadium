@@ -2,6 +2,7 @@
 import { $, toast } from "./dom.js";
 import { state } from "./store.js";
 import { bounds, drawItem, drawPage, finish, hit } from "./render.js";
+import { layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
@@ -78,7 +79,12 @@ function paint() {
   const p = T.current();
   if (!p) return;
   oc.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
-  if (act?.items) for (const t of act.items()) drawItem(oc, t, media);
+  // shortcut: an object in motion shows the opacity of its layer, but no blend mode or mask until it is put down.
+  if (act?.items) for (const t of act.items()) {
+    oc.globalAlpha = style(p, act.fresh ? board.layer : layerOf(t))?.opacity ?? 1;
+    drawItem(oc, t, media);
+  }
+  oc.globalAlpha = 1;
   if (!board.privacy && !T.locked()) {
     const t = T.titleOf(p);
     if (t && !t.value && board.editor?.item.id !== t.id && g.visible(p, t)) {
@@ -392,9 +398,17 @@ function begin(e, p) {
     toast(`Die Ebene „${board.layer}“ ist ausgeblendet.`);
     return null;
   }
+  // Also these only change what is there, each object by the lock of its own layer.
+  if (!["Radierer", "Verformen", "Platz einfügen", "Fläche füllen", "Text"].includes(t) && T.blocked()) {
+    toast(T.blocked());
+    return null;
+  }
   if (g.strokes.includes(t)) return stroke(e, p);
   if (t === "Radierer") return erasing(p);
-  if (t === "Text") return { end: () => hooks.text(pick(p, reach(e), (x) => g.isText(x) && T.free(s, x)), p) };
+  if (t === "Text") return { end: () => {
+    const old = pick(p, reach(e), (x) => g.isText(x) && T.free(s, x)), reason = !old && T.blocked();
+    reason ? toast(reason) : hooks.text(old, p);
+  } };
   if (t === "Platz einfügen") return spacing(p);
   if (t === "Verformen") return warping(p);
   if (t === "Fläche füllen") return { end: (_, u) => filling(p, u.altKey) };
@@ -417,7 +431,7 @@ function stroke(e, p) {
     redraw();
   };
   return {
-    many: true, items: build,
+    many: true, fresh: true, items: build,
     move(q, m) {
       cached = null;
       if (shape) return (at = q);
@@ -460,7 +474,7 @@ function shaping(p) {
     return [g.make(kind, g.rectOf(p, to), { ink: k })];
   };
   return {
-    follows: true, items: () => (g.dist(p, q) * view.z < 4 ? [] : build()),
+    follows: true, fresh: true, items: () => (g.dist(p, q) * view.z < 4 ? [] : build()),
     move: (x, m) => ((q = x), (shift = m.shiftKey ?? shift)),
     end: () => T.add(build()),
   };

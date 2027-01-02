@@ -44,12 +44,39 @@ private fun fields(base: JSONObject?, mine: JSONObject, theirs: JSONObject): JSO
     return r
 }
 
+/** Pages of a higher version are only shown. */
+const val newest = 4
+private fun dynamic(t: JSONObject): Boolean = t.obj("ink")?.let { k -> listOf("scatter", "sizeJitter", "angleJitter", "hueJitter", "tilt").any { !k.isNull(it) } } == true ||
+    t.obj("marks")?.let { m -> m.keys().asSequence().any { k -> m.optJSONArray(k)?.objects().orEmpty().any(::dynamic) } } == true
+
+/** With layers, objects follow their order from bottom to top, see Layers.swift. Unknown layers lie on top. */
+fun <T> arranged(list: List<T>, layers: List<JSONObject>?, layer: (T) -> String): List<T> {
+    if (layers == null) return list
+    val rank = HashMap<String, Int>()
+    layers.forEachIndexed { i, l -> rank.putIfAbsent(l.optString("name"), i) }
+    val places = list.map { rank[layer(it)] ?: layers.size }
+    return if (places.zipWithNext().all { (a, b) -> a <= b }) list else list.indices.sortedBy { places[it] }.map { list[it] }
+}
+
 fun JSONObject.pageVersion(): JSONObject {
-    if (optInt("v", 1) > 3) return this
+    if (optInt("v", 1) > newest) return this
     val page = getJSONObject("page")
+    val items = page.optJSONArray("items")?.objects().orEmpty()
+    arranged(items, page.optJSONArray("layers")?.objects()) { it.text("layer") ?: "Notizen" }.let { if (it !== items) page.put("items", array(it)) }
     val n = page.optInt("sheets", 1)
     if (n <= 1) page.remove("sheets")
-    return put("v", if (n > 1) 3 else if (!page.isNull("parent")) 2 else 1)
+    return put("v", if (!page.isNull("layers") || items.any(::dynamic)) 4 else if (n > 1) 3 else if (!page.isNull("parent")) 2 else 1)
+}
+
+/** Layers of a page that were changed in both places, by name. Whoever moved them decides on the order. */
+private fun joined(b: List<JSONObject>, m: List<JSONObject>, t: List<JSONObject>): List<JSONObject> {
+    fun names(l: List<JSONObject>) = l.map { it.optString("name") }
+    fun List<JSONObject>.named(n: String) = firstOrNull { it.optString("name") == n }
+    val (first, rest) = if (names(b) == names(t)) m to t else t to m
+    return (names(first) + names(rest)).distinct().mapNotNull { n ->
+        val (old, own, other) = Triple(b.named(n), m.named(n), t.named(n))
+        if (own != null && other != null) fields(old, own, other) else (own ?: other).takeUnless { old != null && same(old, it) }
+    }
 }
 
 class Combined(val body: JSONObject, val clash: Boolean)
@@ -92,6 +119,8 @@ fun combine(base: JSONObject?, mine: JSONObject, theirs: JSONObject, kind: Strin
         }
         for ((id, x) in mt) if (id !in tt && !(id in bt && same(bt[id], x))) items += x
         inner.put("items", array(items))
+        val (bl, ml, tl) = Triple(b?.optJSONArray("layers"), m.optJSONArray("layers"), t.optJSONArray("layers"))
+        if (ml != null && tl != null && !same(ml, bl) && !same(tl, bl)) inner.put("layers", array(joined(bl?.objects().orEmpty(), ml.objects(), tl.objects())))
         return Combined(body.put("page", inner).pageVersion(), clash)
     }
     return Combined(body.with { put(kind, inner) }, clash)

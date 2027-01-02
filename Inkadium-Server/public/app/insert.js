@@ -19,7 +19,7 @@ const inside = (w, hh, W, H) => {
 };
 const around = ([x, y], [w, hh]) => [[x - w / 2, y - hh / 2], [w, hh]];
 const allowed = () => {
-  const reason = T.locked();
+  const reason = T.blocked();
   if (reason) toast(reason);
   return !reason;
 };
@@ -184,7 +184,7 @@ export async function record() {
       if (!mp4) blob = await wav(blob);
       await addFile(blob, name.slice(37), name);
       if (state.page !== where && page(where)) T.go(where);
-      T.add([g.make("Audio", around(spot(), [288, 56]), { asset: name, value: "Aufnahme " + new Date(start).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) })]);
+      T.add([g.make("Audio", around(spot(), [288, 56]), { asset: name, value: "Aufnahme " + new Date(start).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) })], { always: true });
     } catch (e) {
       toast("Die Aufnahme ließ sich nicht sichern. " + e.message);
     }

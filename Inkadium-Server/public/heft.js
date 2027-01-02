@@ -1,7 +1,7 @@
 // Shows one private notebook. Address: /heft#LINK with a password, /heft#mein/ID after signing in.
 // Signed in, the own notebooks can also be written on. The picture of the app stays below.
 // /code#CODE shows a part of a course to everybody who knows its code.
-import { sheetCount, versioned } from "/app/format.js";
+import { newest, sheetCount, versioned } from "/app/format.js";
 import { changes, drawable, hit, merge, page as blank, paint, pictured, ruled, sizes, stroke, strokes, text, visible, without, worded } from "/seite.js";
 const $ = (s) => document.querySelector(s),
   main = $("main");
@@ -391,6 +391,8 @@ function opened(page, data) {
   const e = { page, body, rev: data.rev, files: data.files, undo: [], redo: [], sheets: data.shown ? JSON.parse(data.shown.sheets) : [] };
   const app = "Zum Beschreiben Inkadium auf Mac oder iPad auf 0.23 aktualisieren und dort einmal abgleichen.";
   const wait = "Inkadium bereitet diese Seite noch auf. Öffne die App auf Mac oder iPad und warte kurz, dann kannst du hier schreiben.";
+  // This small editor knows neither layers with a look nor brush dynamics.
+  if (body.v === 4) return { ...e, locked: "Diese Seite nutzt Ebenen oder Pinsel, die es hier nicht gibt. Zum Schreiben die Web-App oder Inkadium auf Mac oder iPad öffnen." };
   if (!(body.v <= 3) || !Array.isArray(body.page?.items) || !sizes[body.page.paper]) return { ...e, locked: "Diese Seite lässt sich nur in der App beschreiben." };
   if (body.page.assignment || body.page.course) return { ...e, locked: "Aufgaben lassen sich hier nur ansehen." };
   if (body.page.off?.includes("Notizen")) return { ...e, locked: "Die Ebene „Notizen“ ist ausgeblendet. Zum Schreiben in der App einblenden." };
@@ -490,7 +492,7 @@ async function send(e) {
       }
       // Somebody wrote on it in the meantime, for example the iPad. Both changes stay.
       const data = await api("webPage", { book: mine, id: e.page.id }), body = JSON.parse(data.body);
-      if (!(body.v <= 3)) throw Error("Die Seite wurde mit einer neueren App geändert. Bitte neu laden.");
+      if (!(body.v <= newest)) throw Error("Die Seite wurde mit einer neueren App geändert. Bitte neu laden.");
       const theirs = body.page.items, own = e.body.page;
       if (own.name !== e.name) body.page.name = own.name;
       else e.name = body.page.name;
@@ -498,7 +500,7 @@ async function send(e) {
       Object.assign(e, { body, base: theirs, rev: data.rev, files: data.files, undo: [], redo: [] });
       const old = [...e.seen.values()];
       e.seen = pictured({ items: old.map((t) => ({ ...t, hidden: false })) }, body.page);
-      e.foreign = !changes(e.seen, body.page).fresh.every(drawable);
+      e.foreign = body.v > 3 || !changes(e.seen, body.page).fresh.every(drawable);
       if (ed === e) refresh();
     }
     if (e.dirty) throw Error("Die Seite wird gerade woanders geändert.");

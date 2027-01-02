@@ -1,4 +1,4 @@
-import { versioned } from "./format.js";
+import { newest, versioned } from "./format.js";
 import { clearFeedback, hasFeedback } from "./course-tools.js";
 // Notebooks of the signed-in person: a copy in the browser, kept in step with the server.
 // A page is the JSON of the app. What this code does not know stays in it untouched.
@@ -82,7 +82,7 @@ export const mayWrite = () => can("webapp");
 export function lock(id) {
   const e = entries.get(id);
   if (!mayWrite()) return "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.";
-  if (e?.body?.v > 3) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
+  if (e?.body?.v > newest) return "Diese Seite wurde mit einer neueren App geschrieben und lässt sich hier nur ansehen.";
   if (e?.body?.page?.assignment || e?.body?.page?.course) return "Aufgaben lassen sich hier nur ansehen.";
   return null;
 }
@@ -218,7 +218,7 @@ export function change(book, bodies, join) {
   if (!mayWrite()) return hear(null, "Mit diesem Tarif lassen sich Hefte im Browser nur ansehen.");
   for (const [id, kind, body] of bodies) {
     const old = entries.get(id), before = old?.body ?? null, home = old?.body ? old.book : book;
-    if (before === body || before?.v > 3) continue;
+    if (before === body || before?.v > newest) continue;
     const after = set(home, id, kind, body);
     step.push({ book: home, id, kind, before, after });
   }
@@ -251,7 +251,7 @@ export function undo(redo) {
   for (const s of step) {
     if (!books.has(s.book)) continue;
     const now = entries.get(s.id)?.body ?? null;
-    if (now?.v > 3) continue;
+    if (now?.v > newest) continue;
     let next = s.before;
     if (now !== s.after && !same(now, s.after)) {
       if (!now) continue;
@@ -544,6 +544,16 @@ function fields(b, m, t) {
     }
   return r;
 }
+// Layers of a page that were changed in both places, by name. Whoever moved them decides on the order.
+function joined(b = [], m, t) {
+  const find = (l, x) => l.find((y) => y.name === x.name), names = (l) => l.map((x) => x.name);
+  const [first, rest] = same(names(b), names(t)) ? [m, t] : [t, m];
+  return [...first, ...rest.filter((x) => !find(first, x))].flatMap((x) => {
+    const [old, own, other] = [b, m, t].map((l) => find(l, x));
+    if (own && other) return [fields(old, own, other)];
+    return old && same(old, own ?? other) ? [] : [own ?? other];
+  });
+}
 // Two versions of one entry with a common origin, like SyncScan.merge of the app.
 export function combine(base, mine, theirs, kind) {
   if (kind === "order") {
@@ -559,6 +569,7 @@ export function combine(base, mine, theirs, kind) {
   const inner = fields(b, m, t);
   let clash = false;
   if (kind === "page") {
+    if (m.layers && t.layers && !same(m.layers, b?.layers) && !same(t.layers, b?.layers)) inner.layers = joined(b?.layers ?? undefined, m.layers, t.layers);
     const table = (p) => new Map((p?.items ?? []).map((x) => [x.id, x]));
     const [bt, mt, tt] = [table(b), table(m), table(t)];
     inner.items = [];
@@ -674,7 +685,7 @@ function take(book, row) {
     if (!theirs) {
       // Deleted there, but changed here: it stays.
       e.body = mine;
-    } else if (theirs.v > 3) copy = 1;
+    } else if (theirs.v > newest) copy = 1;
     else {
       const r = combine(base, mine, theirs, e.kind);
       e.body = r.body;
@@ -715,7 +726,7 @@ async function send(stuck) {
   let clean = true, problem;
   if (!mayWrite()) return true;
   for (const b of [...books.values()]) {
-    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > 3));
+    const list = [...entries.values()].filter((e) => e.book === b.id && e.changed && !(e.body?.v > newest));
     if (!list.length) continue;
     list.sort((x, y) => rank(x) - rank(y));
     const files = new Map(list.map((e) => [e, e.body?.page ? media(e.body.page).filter((n) => names.has(n)).map((n) => ({ name: n, hash: names.get(n) })) : []]));

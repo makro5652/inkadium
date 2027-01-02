@@ -301,3 +301,117 @@ trailer<</Root 1 0 R>>
   assert.equal(await p.js("indexedDB.databases().then(l=>l.length)"), 0);
   assert.deepEqual(errors, []);
 });
+
+test("Webapp · Ebenen", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) => {
+  const { person, password, errors, cmd } = await browser(t);
+  const p = await person("admin", 1280, 860);
+  await p.fill("login", { login: "admin", password });
+  const ink = { color: "FF0000", end: "00A991", gradient: false, width: 10, smooth: 0, enabled: true };
+  const uid = () => crypto.randomUUID().toUpperCase();
+  const rect = (layer, [x, y, w, h], fill, more) => ({ id: uid(), kind: "Rechteck", box: [[x, y], [w, h]], ink: { ...ink, color: fill, width: 1 }, fill, points: [], value: "", asset: "", index: 1, locked: false, hidden: false, ...(layer ? { layer } : {}), ...more });
+
+  // What the canvas shows, straight and from the tiles of the second time.
+  await p.open("app/");
+  const look = async (page, ...points) => {
+    const [a, b] = JSON.parse(await p.js(`import('/app/render.js').then(({drawPage})=>{const c=document.createElement('canvas').getContext('2d');const get=()=>{c.clearRect(0,0,300,150);drawPage(c,${JSON.stringify(page)},null,{});return ${JSON.stringify(points)}.map(([x,y])=>[...c.getImageData(x,y,1,1).data].slice(0,3))};return JSON.stringify([get(),get()])})`));
+    assert.deepEqual(a, b, "Kacheln wie direkt gezeichnet");
+    return a;
+  };
+  const near = (a, b) => a.forEach((c, i) => c.forEach((v, k) => assert.ok(Math.abs(v - b[i][k]) <= 1, JSON.stringify([a, b]))));
+  const sheet = (items, layers, more) => ({ id: uid(), paper: "A4 Hoch", grid: "Blanko", items, ...(layers ? { layers } : {}), ...more });
+  const low = rect("A", [0, 0, 100, 100], "FF0000"), high = rect("B", [50, 0, 100, 100], "0000FF"), twice = rect("B", [60, 20, 100, 60], "0000FF");
+  const spots = [[25, 50], [75, 50], [125, 50], [200, 50]], [R, B, W] = [[255, 0, 0], [0, 0, 255], [255, 255, 255]];
+  const A = { name: "A" }, both = [low, high, twice];
+  near(await look(sheet(both), ...spots), [R, B, B, W]);
+  near(await look(sheet(both, [A, { name: "B" }]), ...spots), [R, B, B, W]);
+  // Two objects of a layer do not add up.
+  near(await look(sheet(both, [A, { name: "B", opacity: 0.5 }]), ...spots), [R, [127, 0, 128], [127, 127, 255], W]);
+  near(await look(sheet(both, [A, { name: "B", blend: "Multiplizieren" }]), ...spots), [R, [0, 0, 0], B, W]);
+  near(await look(sheet(both, [A, { name: "B", blend: "Negativ multiplizieren" }]), ...spots), [R, [255, 0, 255], W, W]);
+  near(await look(sheet(both, [A, { name: "B", blend: "Zukunft" }]), ...spots), [R, B, B, W]);
+  near(await look(sheet(both, [A, { name: "B", clip: true }]), ...spots), [R, B, W, W]);
+  near(await look(sheet(both, [A, { name: "B", clip: true }], { off: ["A"] }), ...spots), [W, W, W, W]);
+  near(await look(sheet(both, [{ ...A, clip: true }, { name: "B" }]), ...spots), [R, B, B, W]);
+
+  // A page of the app with everything that is new, and fields nobody here knows.
+  const book = crypto.randomUUID(), page = crypto.randomUUID();
+  const { born } = await p.call("bookOn", { book, title: "Kunst" });
+  const push = (id, kind, base, x) => p.call("push", { book, born, entries: [{ id, kind, base, files: [], body: JSON.stringify(x) }] });
+  const stroke = (layer, y, more) => ({ id: uid(), kind: "Stift", box: [[95, y - 5], [310, 10]], ink, points: [[5, 5], [305, 5]], value: "", asset: "", index: 1, locked: false, hidden: false, layer, ...more });
+  const below = stroke("Skizze", 200, { ink: { ...ink, tip: "Kreide", nib: "studio.neu", scatter: 0.3, hueJitter: 0.2 } }), middle = stroke("Mitte", 200), above = stroke("Oben", 200, { fremd: [1] });
+  const content = { v: 4, extra: 7, page: { id: page.toUpperCase(), book: "", name: "Bild", node: book.toUpperCase(), paper: "A4 Hoch", grid: "Punkte", items: [below, middle, above], layers: [{ name: "Skizze", opacity: 0.4, neu: "x" }, { name: "Mitte" }, { name: "Oben", blend: "Zukunft", locked: true }] } };
+  await push(book, "node", 0, { v: 1, node: { id: book.toUpperCase(), title: "Kunst", kind: "Heft" } });
+  await push(page, "page", 0, content);
+  const load = async () => JSON.parse((await p.call("pull", { books: [{ id: book, born, since: 0 }] })).books[0].entries.find((e) => e.id === page).body);
+  const saved = () => p.until("document.querySelector('.saved')?.textContent==='Gesichert'");
+  const change = async () => {
+    await p.until("document.querySelector('.saved').textContent==='Sichere …'");
+    await saved();
+    return load();
+  };
+  await p.js(`location.href='/app/#heft/${book}';location.reload()`);
+  await p.until("document.querySelector('.tree .page.on')");
+  await saved();
+  assert.ok(await p.js("document.querySelector('.locked').hidden"), "lässt sich beschreiben");
+  // At a height of the sheet, along the strokes from x to x.
+  const draw = async (y, from = 150, to = 350) => {
+    const [x, top] = JSON.parse(await p.js("import('/app/canvas.js').then(({view:v})=>{const r=document.querySelector('.stage').getBoundingClientRect();return JSON.stringify([[r.left+v.x+" + from + "*v.z,r.left+v.x+" + to + "*v.z],r.top+v.y+" + y + "*v.z])})"));
+    await cmd("input.performActions", { context: p.context, actions: [{ type: "pointer", id: "m", actions: [{ type: "pointerMove", x: Math.round(x[0]), y: Math.round(top) }, { type: "pointerDown", button: 0 }, { type: "pointerMove", x: Math.round(x[1]), y: Math.round(top), duration: 80 }, { type: "pointerUp", button: 0 }] }] });
+  };
+  const layer = async (name, ...path) => {
+    await p.press("Ansicht");
+    await p.press("Ebenen");
+    for (const text of [name, ...path]) await p.js(`(()=>{const b=[...document.querySelectorAll('.menu button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(text)}));if(!b)throw Error('${text} fehlt: '+document.querySelector('.menu')?.innerText);b.click()})()`);
+    await p.press("Zeichnen");
+  };
+  const names = (b) => b.page.items.map((x) => x.layer);
+  await layer("Mitte", "Auf dieser Ebene");
+  await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
+  await draw(300);
+  let now = await change();
+  assert.deepEqual([now.v, now.extra, now.page.layers, names(now)], [4, 7, content.page.layers, ["Skizze", "Mitte", "Mitte", "Oben"]]);
+  assert.deepEqual([now.page.items[0], now.page.items[1], now.page.items[3]], [below, middle, above], "Unbekanntes bleibt erhalten");
+  await p.shot("app-ebenen");
+  // Three strokes on top of each other: the locked one stays, with the option also the one below.
+  const eraser = "document.querySelector('[aria-label^=Radierer]')";
+  await p.js(eraser + ".click()");
+  await p.js(eraser + ".click()");
+  await p.press("Nur aktive Ebene", ".menu");
+  await draw(200, 250, 252);
+  now = await change();
+  assert.deepEqual(names(now), ["Skizze", "Mitte", "Mitte", "Mitte", "Oben"]);
+  assert.deepEqual([now.page.items[0], now.page.items.at(-1)], [below, above]);
+  await p.js(eraser + ".click()");
+  await p.press("Nur aktive Ebene", ".menu");
+  await draw(200, 210, 212);
+  now = await change();
+  assert.deepEqual([names(now).filter((n) => n === "Skizze").length, now.page.items.at(-1)], [2, above]);
+  assert.deepEqual({ ...now.page.items[0].ink, enabled: true }, below.ink);
+  // Nothing new on a locked layer, and nothing of it is selected.
+  await layer("Oben", "Auf dieser Ebene");
+  await p.js("document.querySelector('.pen[title=Kugelschreiber]').click()");
+  await draw(400);
+  await p.js("import('/app/tools.js').then(T=>T.add([]))");
+  await p.until("document.body.innerText.includes('„Oben“ ist gesperrt')");
+  assert.ok(await p.js(`import('/app/tools.js').then(T=>!T.free(T.current(),T.current().items.at(-1)))`));
+  // The menu: look, order, lock and name.
+  await layer("Mitte", "Deckkraft", "50 %");
+  now = await change();
+  assert.deepEqual([now.page.layers[1], now.page.items.length], [{ name: "Mitte", opacity: 0.5 }, 7], "kein neuer Strich auf der gesperrten Ebene");
+  await layer("Mitte", "Mischmodus", "Multiplizieren");
+  await change();
+  await layer("Mitte", "Nach oben");
+  now = await change();
+  assert.deepEqual([now.page.layers.map((l) => l.name).slice(0, 3), names(now).at(-1)], [["Skizze", "Oben", "Mitte"], "Mitte"]);
+  assert.deepEqual([now.page.layers[0], now.page.layers[1]], [content.page.layers[0], content.page.layers[2]]);
+  await layer("Skizze", "Umbenennen");
+  await p.until("document.querySelector('dialog input')");
+  await p.js("(()=>{const i=document.querySelector('dialog input');i.value='Entwurf';i.form.requestSubmit()})()");
+  now = await change();
+  assert.deepEqual([now.page.layers[0], names(now)[0]], [{ ...content.page.layers[0], name: "Entwurf" }, "Entwurf"]);
+  await p.shot("app-ebenen-menue");
+  await p.js("document.querySelector('[title=Zurück]').click()");
+  now = await change();
+  assert.deepEqual([now.page.layers[0], names(now)[0]], [content.page.layers[0], "Skizze"]);
+  assert.deepEqual(errors, []);
+});

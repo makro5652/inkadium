@@ -89,6 +89,101 @@ class CoreTest {
         combine(base, page("a" to "2", "b" to "1", "m" to "1"), page("a" to "1", "t" to "1", name = "Neu"), "page").let { assertFalse(it.clash); assertEquals(listOf("a2", "t1", "m1"), ids(it.body)); assertEquals("Neu", it.body.getJSONObject("page").getString("name")) }
         combine(base, page("a" to "2", "b" to "1"), page("a" to "3", "b" to "1"), "page").let { assertTrue(it.clash); assertEquals(listOf("a3", "b1"), ids(it.body)) }
     }
+    private fun layers(vararg l: String) = JSONArray("[" + l.joinToString { if (it.startsWith("{")) it else """{"name":"$it"}""" } + "]")
+    private fun rect(x: Double, w: Double, color: String, layer: String?) = Item.make("Rechteck", Box(x, 0.0, w, 100.0), Ink.base().put("width", 1).put("color", color)) { put("fill", color); layer?.let { put("layer", it) } }
+    private fun sheet(items: List<Item>, l: JSONArray?) = Page(JSONObject().put("v", 1).put("page", JSONObject().put("id", newID()).put("paper", "A4 Hoch").put("grid", "Blanko").apply { l?.let { put("layers", it) } })).with(items)
+
+    @Test fun layersDecideVersionAndOrder() {
+        fun v(p: Page) = p.json().getInt("v")
+        val t = stroke(Pt(0.0, 0.0), Pt(50.0, 0.0))
+        assertEquals(1, v(sheet(listOf(t), null)))
+        assertEquals(4, v(sheet(listOf(t), layers("A")).edit { put("sheets", 2) }))
+        assertEquals(4, v(sheet(listOf(t.inked { put("tilt", 0) }), null)))
+        assertEquals(1, v(sheet(listOf(t.inked { put("tilt", JSONObject.NULL) }), null)))
+        assertEquals(4, v(sheet(listOf(t.edit { put("marks", JSONObject().put("2", array(listOf(t.inked { put("scatter", 0.2) }.j)))) }), null)))
+        // The case of LayerTests.swift, and a layer without a place on top.
+        val four = listOf("B", "A", null, "B").map { rect(0.0, 9.0, "000000", it) }
+        fun order(vararg l: String) = sheet(four, layers(*l)).items.map { x -> four.indexOfFirst { it.id == x.id } }
+        assertEquals(listOf(1, 0, 3, 2), order("A", "B"))
+        assertEquals(listOf(2, 0, 3, 1), order("Notizen", "B"))
+        assertEquals(four, sheet(four, null).items)
+        // Everything this app does not know stays, also in pieces of an erased stroke.
+        val body = JSONObject("""{"v":4,"extra":7,"page":{"id":"A","name":"Z","layers":[{"name":"A","opacity":0.4,"blend":"Zukunft","neu":[1]}],"items":[{"id":"1","kind":"Stift","layer":"A","box":[[0,0],[100,4]],"points":[[2,2],[98,2]],"ink":{"width":4,"tip":"Kreide","nib":"studio.neu","spacing":0.2,"scatter":0.3,"hueJitter":0.1,"neu":1},"feld":1}]}}""")
+        val p = Page(body)
+        assertNull(p.readOnly)
+        assertTrue(same(body, p.json()))
+        assertTrue(p.items[0].isBrush)
+        val parts = fragments(p.items[0], Pt(50.0, 2.0), 5.0)
+        assertEquals(2, parts.size)
+        for (x in parts) { assertTrue(same(p.items[0].ink.j.with { put("enabled", false) }, x.ink.j)); assertEquals("A", x.layer); assertEquals(1, x.j.getInt("feld")) }
+        assertNotNull(Page(body.with { put("v", 5) }).readOnly)
+    }
+    @Test fun layersFromTwoDevices() {
+        fun page(items: String, l: JSONArray?) = JSONObject().put("v", 1).put("page", JSONObject().put("items", array(items.map { c -> JSONObject().put("id", "$c").put("layer", if (c in "ax") "A" else "B") })).apply { l?.let { put("layers", it) } }).pageVersion()
+        fun ids(b: JSONObject) = b.getJSONObject("page").getJSONArray("items").objects().joinToString("") { it.getString("id") }
+        fun got(b: JSONObject) = b.getJSONObject("page").getJSONArray("layers")
+        combine(page("ab", null), page("abc", null), page("ab", layers("B", "A")), "page").let { assertFalse(it.clash); assertEquals("bca", ids(it.body)); assertEquals(4, it.body.getInt("v")) }
+        val old = page("ab", layers("A", "B", "Alt"))
+        val r = combine(old, page("abx", layers("B", """{"name":"A","locked":true}""", "Alt")), page("ab", layers("""{"name":"A","opacity":0.5}""", "B", "Alt")), "page").body
+        assertTrue(same(layers("B", """{"name":"A","opacity":0.5,"locked":true}""", "Alt"), got(r)))
+        assertEquals("bax", ids(r))
+        val s = combine(old, page("ab", layers("B", "A", "Alt")), page("ab", layers("""{"name":"A","opacity":0.5}""", "B", "Neu")), "page").body
+        assertTrue(same(layers("""{"name":"A","opacity":0.5}""", "B", "Neu"), got(s)))
+    }
+    @Test fun lockedLayersStayAsTheyAre() {
+        val core = Core(app, Plain)
+        val b = core.store.addBook("Ebenen")
+        val id = core.store.tree(b).all().single()
+        val said = mutableListOf<String>()
+        val e = Editor(core.store, core.store.open(id)!!) { said += it }
+        val (low, high) = rect(0.0, 50.0, "FF0000", "Unten") to rect(0.0, 50.0, "0000FF", "Oben")
+        e.edit { it.edit { put("layers", layers("Unten", "Notizen", """{"name":"Oben","locked":true}""")) }.with(it.items + low + high) }
+        // A new object lands in its layer, below the last one.
+        assertTrue(e.add(listOf(stroke(Pt(5.0, 5.0), Pt(40.0, 5.0)))))
+        assertEquals(listOf("Unten", "Oben"), listOf(e.page.items.first().layer, e.page.items.last().layer))
+        assertEquals(1, e.page.items.count { it.layer == "Oben" })
+        assertNotEquals(high.id, e.page.hit(Pt(25.0, 50.0), 2.0)!!.id)
+        assertFalse(e.replace(high) { it.moved(9.0, 9.0) })
+        e.selection = setOf(high.id); e.refresh()
+        assertTrue(e.selection.isEmpty())
+        e.edit { it.edit { put("layers", layers("Unten", """{"name":"Notizen","locked":true}""", "Oben")) } }
+        val n = e.page.items.size
+        assertFalse(e.write(textItem(Pt(10.0, 10.0)), listOf(Run("Neu")), true))
+        assertTrue(said.single().contains("gesperrt"))
+        assertEquals(n, e.page.items.size)
+        assertTrue(e.add(listOf(textItem(Pt(10.0, 10.0))), always = true))
+        e.undo(); e.undo()
+        assertEquals(listOf(low.id, high.id), listOf(e.page.items.first().id, e.page.items.last().id))
+        core.store.close()
+        assertEquals(4, core.store.body(id)!!.getInt("v"))
+    }
+    private fun look(p: Page, vararg x: Int): List<List<Int>> {
+        val b = Bitmap.createBitmap(300, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+        Painter { _, _ -> Picture.Missing }.page(Canvas(b), p, Box(0.0, 0.0, 300.0, 100.0), 1.0)
+        return x.map { b.getPixel(it, 50).let { c -> listOf(c shr 16 and 255, c shr 8 and 255, c and 255) } }
+    }
+    private fun layersLook() {
+        val items = listOf(rect(0.0, 100.0, "FF0000", "A"), rect(50.0, 100.0, "0000FF", "B"), rect(60.0, 100.0, "0000FF", "B"))
+        fun check(want: List<List<Int>>, l: JSONArray?, off: String? = null) {
+            val got = look(sheet(items, l).edit { off?.let { put("off", array(listOf(it))) } }, 25, 75, 125, 200)
+            assertTrue("$l: $got", got.flatten().zip(want.flatten()).all { (a, b) -> kotlin.math.abs(a - b) <= 2 })
+        }
+        val (r, b, w) = listOf(listOf(255, 0, 0), listOf(0, 0, 255), listOf(255, 255, 255))
+        check(listOf(r, b, b, w), null)
+        check(listOf(r, b, b, w), layers("A", "B"))
+        // Two objects of a layer do not add up.
+        check(listOf(r, listOf(127, 0, 128), listOf(127, 127, 255), w), layers("A", """{"name":"B","opacity":0.5}"""))
+        check(listOf(r, listOf(0, 0, 0), b, w), layers("A", """{"name":"B","blend":"Multiplizieren"}"""))
+        check(listOf(r, listOf(127, 0, 0), listOf(127, 127, 255), w), layers("A", """{"name":"B","blend":"Multiplizieren","opacity":0.5}"""))
+        check(listOf(r, listOf(255, 0, 255), w, w), layers("A", """{"name":"B","blend":"Negativ multiplizieren"}"""))
+        check(listOf(r, listOf(0, 0, 0), b, w), layers("A", """{"name":"B","blend":"Abdunkeln"}"""))
+        check(listOf(r, b, b, w), layers("A", """{"name":"B","blend":"Zukunft"}"""))
+        check(listOf(r, b, w, w), layers("A", """{"name":"B","clip":true}"""))
+        check(listOf(w, w, w, w), layers("A", """{"name":"B","clip":true}"""), off = "A")
+        check(listOf(r, listOf(0, 0, 0), w, w), layers("A", """{"name":"B","clip":true,"blend":"Multiplizieren"}"""))
+    }
+    @Test fun layersAreDrawn() = layersLook()
+    @Test @Config(sdk = [28]) fun layersAreDrawnBeforeAndroid10() = layersLook()
     @Test fun notebooksOnTheDevice() {
         val s = Store(app)
         val b = s.addBook("Biologie")
@@ -305,7 +400,7 @@ class CoreTest {
         val folder = s.addNode(b, b, "Ordner", "Ziel")
         val id = s.tree(b).all().single()
         val sub = Sheets.make(b, "Neu").edit { put("parent", id.up()) }
-        val body = sub.json().put("v", 4).put("unknown", 4)
+        val body = sub.json().put("v", 5).put("unknown", 4)
         assertTrue(same(body, Page(body).json()))
         s.take(b, sub.id, "page", 1, body, JSONArray())
         assertThrows(IllegalStateException::class.java) { s.star(sub.id) }
@@ -599,6 +694,21 @@ class CoreTest {
         val merged = JSONObject(pad.rows(b).getValue(p).getString("body")).getJSONObject("page").getJSONArray("items").objects()
         assertEquals(ids.toSet(), merged.map { it.getString("id") }.toSet())
         assertEquals(3, merged.first { it.getString("id") == there.id }.getInt("nurAmMac"))
+        assertTrue(notes.isEmpty())
+
+        // Layers from the Mac: the own stroke of this moment lies below them, and everything arrives there again.
+        val top = stroke(Pt(70.0, 70.0), Pt(90.0, 90.0)).edit { put("layer", "Oben") }
+        val style = layers("Notizen", """{"name":"Oben","opacity":0.5,"blend":"Multiplizieren","neu":1}""")
+        pad.write(b, p) { Page(it).let { q -> q.edit { put("layers", style) }.with(q.items + top) }.json() }
+        core.store.commit(live) { it.with(it.items + stroke(Pt(3.0, 3.0), Pt(9.0, 9.0))) }
+        core.sync.round(); idle()
+        assertNull(live.page.readOnly)
+        JSONObject(pad.rows(b).getValue(p).getString("body")).let {
+            assertEquals(4, it.getInt("v"))
+            assertTrue(same(style, it.getJSONObject("page").getJSONArray("layers")))
+            assertEquals(ids.size + 2, it.getJSONObject("page").getJSONArray("items").length())
+            assertEquals(top.id, it.getJSONObject("page").getJSONArray("items").objects().last().getString("id"))
+        }
         assertTrue(notes.isEmpty())
 
         // The same object in both places: theirs counts, the own version becomes a copy.

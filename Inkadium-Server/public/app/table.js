@@ -19,10 +19,11 @@ function sized(t, c) {
 export function newTable([x, y]) {
   let t = sized(T.fresh(g.make("Tabelle", [[x, y], [0, 0]], { ink: T.shapeInk() })), gridOf({ value: "", box: [[0, 0], [0, 0]], ink: { color: "000000" } }));
   t = g.shifted(t, -t.box[1][0] / 2, -t.box[1][1] / 2);
-  if (T.add([t])) edit(T.current().items.at(-1));
+  // With layers it need not be the last object.
+  if (T.add([t])) edit(T.current().items.find((x) => x.id === t.id));
 }
 export function edit(t, at) {
-  if (T.locked() || t.locked) return;
+  if (T.locked() || fixed(T.current(), t)) return;
   T.finishEdit();
   let c = structuredClone(gridOf(t)), row = 0, col = 0, last = t, pending = false, joinNext = false, saver, done = false;
   if (at) {
@@ -83,7 +84,7 @@ export function edit(t, at) {
     collide() {
       const typed = pending;
       ed.close();
-      if (typed) T.add([g.shifted({ ...sized(last, c), id: crypto.randomUUID().toUpperCase() }, 0, last.box[1][1] + 12)], { choose: false });
+      if (typed) T.add([g.shifted({ ...sized(last, c), id: crypto.randomUUID().toUpperCase() }, 0, last.box[1][1] + 12)], { choose: false, always: true });
     },
     check() {
       if (!done && T.current()?.items.find((x) => x.id === t.id) !== last) T.current() ? ed.collide() : ed.close();

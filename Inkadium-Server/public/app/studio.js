@@ -72,7 +72,8 @@ export function studio(close) {
 
 const samples = { Bruch: "{a + b} over {c + d}", Wurzel: "sqrt {a^2 + b^2}", "Potenz und Index": "x_1^2 + x_2^2", Lösungsformel: "x_{1,2} = {-b +- sqrt {b^2 - 4 a c}} over {2 a}", Summe: "sum from {i=1} to n i^2", Integral: "int from 0 to 1 x^2 dx = 1 over 3", Matrix: "( matrix {a # b ## c # d} )", Trigonometrie: "sin (%alpha) = a over c", Chemie: "2 H_2 + O_2 rightarrow 2 H_2 O", Reaktionsgleichung: "Ca^{2+} + 2 Cl^- rightarrow CaCl_2", "N-te Wurzel": "nroot 3 {x + 1}", Mehrzeilig: "a^2 + b^2 = c^2 newline c = sqrt {a^2 + b^2}" };
 export function editFormula(t) {
-  if (T.locked()) return toast(T.locked());
+  const reason = t ? T.locked() : T.blocked();
+  if (reason) return toast(reason);
   const source = h("textarea", { rows: 3, value: t?.value ?? "", "aria-label": "Term" }), size = h("input", { type: "number", min: 8, max: 96, value: t?.ink.width ?? 22, "aria-label": "Schriftgröße" });
   const view = h("canvas", { class: "formula" }), note = h("p", { class: "dim", role: "status" });
   const draw = () => {

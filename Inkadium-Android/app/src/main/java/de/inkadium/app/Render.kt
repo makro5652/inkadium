@@ -19,6 +19,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What an object shows. */
@@ -144,16 +145,48 @@ class Painter(private val pictures: (String, Int) -> Picture) {
         c.keep {
             c.clipRect(seen.f())
             paper(c, page, seen, zoom)
-            for (t in page.items) {
+            fun private(t: Item) {
+                if (!t.hidden) return
+                c.drawRect(t.bounds.f(), pen(Paint.Style.STROKE, 0xFFFF8D28.toInt(), 1 / zoom))
+                label(c, "Privat", t.bounds.x, t.bounds.y - 16 / zoom, 12 / zoom, "FF8D28", true)
+            }
+            val list = page.items.filter { page.shows(it) && it.id !in skip && !(plain && (it.hidden || it.kind == "Druckrahmen")) && it.bounds.grown(24.0).touches(seen) }
+            for (l in page.stack(list)) {
                 if (stop()) return
-                if (!page.shows(t) || t.id in skip || plain && (t.hidden || t.kind == "Druckrahmen") || !t.bounds.grown(24.0).touches(seen)) continue
-                item(c, t)
-                if (t.hidden) {
-                    c.drawRect(t.bounds.f(), pen(Paint.Style.STROKE, 0xFFFF8D28.toInt(), 1 / zoom))
-                    label(c, "Privat", t.bounds.x, t.bounds.y - 16 / zoom, 12 / zoom, "FF8D28", true)
-                }
+                if (l.plain) for (t in l.list) { if (stop()) return; item(c, t); private(t) }
+                else { layer(c, l); l.list.forEach(::private) }
             }
         }
+    }
+    /** A layer with a look of its own, drawn apart and then laid on the page. */
+    private fun layer(c: Canvas, l: Page.Layer) = c.keep {
+        fun paint(mode: PorterDuff.Mode?, alpha: Double) = Paint().apply { this.alpha = (255 * alpha).roundToInt(); mode?.let { xfermode = PorterDuffXfermode(it) } }
+        val modern = android.os.Build.VERSION.SDK_INT >= 29
+        // Before Android 10, multiplying also multiplies what is transparent. White below leaves the page there as it is.
+        val white = !modern && l.blend == "Multiplizieren"
+        c.saveLayer(null, if (white) paint(PorterDuff.Mode.MULTIPLY, 1.0) else paint(if (modern) null else old[l.blend], l.opacity).apply { if (modern) blendMode = blend(l.blend) })
+        l.list.forEach { item(c, it) }
+        l.mask?.let { m ->
+            c.saveLayer(null, paint(PorterDuff.Mode.DST_IN, m.opacity))
+            m.list.forEach { item(c, it) }
+            c.restore()
+        }
+        if (white) {
+            c.drawPaint(paint(PorterDuff.Mode.DST_IN, l.opacity))
+            c.drawColor(-1, PorterDuff.Mode.DST_OVER)
+        }
+    }
+    // "Farbe" has no counterpart before Android 10 and is drawn as usual there.
+    private val old = mapOf("Negativ multiplizieren" to PorterDuff.Mode.SCREEN, "Ineinanderkopieren" to PorterDuff.Mode.OVERLAY, "Abdunkeln" to PorterDuff.Mode.DARKEN, "Aufhellen" to PorterDuff.Mode.LIGHTEN)
+    @androidx.annotation.RequiresApi(29)
+    private fun blend(name: String) = when (name) {
+        "Multiplizieren" -> BlendMode.MULTIPLY
+        "Negativ multiplizieren" -> BlendMode.SCREEN
+        "Ineinanderkopieren" -> BlendMode.OVERLAY
+        "Abdunkeln" -> BlendMode.DARKEN
+        "Aufhellen" -> BlendMode.LIGHTEN
+        "Farbe" -> BlendMode.COLOR
+        else -> BlendMode.SRC_OVER
     }
 
     fun item(c: Canvas, t: Item) {

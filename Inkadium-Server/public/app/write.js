@@ -164,7 +164,7 @@ export function edit(t, at) {
   const s = T.current();
   if (T.locked()) return toast(T.locked());
   T.finishEdit();
-  if (t?.locked) return;
+  if (t && fixed(s, t)) return;
   if (t?.formula) return board.formula?.(t);
   const isNew = !t;
   if (isNew) {
@@ -200,7 +200,7 @@ export function edit(t, at) {
       if (!next.value.trim() && !next.role) return;
       const store = (p) => {
         const list = now ? p.items.map((x) => (x.id === t.id ? next : x)) : [...p.items, next];
-        if (!isTitle) return { ...p, items: now ? T.growNote(list, now, next) : list };
+        if (!isTitle) return { ...p, items: now ? T.growNote(list, now, next, p) : list };
         const name = next.value.split("\n")[0].trim().slice(0, 150);
         return { ...p, items: T.dateBelow(list), name: name || p.items.find((x) => x.role === "date")?.value || p.name };
       };
@@ -215,7 +215,7 @@ export function edit(t, at) {
       const typed = pending;
       ed.close();
       if (!typed) return;
-      T.add([g.shifted({ ...next, id: crypto.randomUUID().toUpperCase() }, 0, next.box[1][1] + 12)], { choose: false });
+      T.add([g.shifted({ ...next, id: crypto.randomUUID().toUpperCase() }, 0, next.box[1][1] + 12)], { choose: false, always: true });
       toast(now ? "Der Text wurde an einem anderen Gerät geändert. Deine Fassung steht darunter." : "Der Text wurde an einem anderen Gerät gelöscht. Deine Fassung bleibt.");
     },
     check() {
@@ -549,7 +549,7 @@ export function format(values) {
         if (runs) changed.set(t.id, written(t, runs.map((r) => ({ ...r, ...values }))));
       }
       let result = items.map((t) => changed.get(t.id) ?? t);
-      for (const t of list) if (changed.has(t.id)) result = T.growNote(result, t, changed.get(t.id));
+      for (const t of list) if (changed.has(t.id)) result = T.growNote(result, t, changed.get(t.id), T.current());
       return result;
     });
 }
