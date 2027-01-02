@@ -286,12 +286,16 @@ export function showBooks() {
   directory = !directory || !board.side;
   T.set({ side: true });
 }
+// Only replaced where something changed: most redraws, after a stroke for one, change nothing here.
+function fill(box, nodes) {
+  if (box.childNodes.length !== nodes.length || nodes.some((n, i) => !n.isEqualNode(box.childNodes[i]))) box.replaceChildren(...nodes);
+}
 function drawRail() {
   const list = [...new Set([...board.pins, ...board.recent, state.book])].filter((id) => S.entries.get(id)?.body).slice(0, 12);
-  $(".rail").replaceChildren(
+  fill($(".rail"), [
     btn("book", "Alle Hefte", showBooks, { text: "Hefte", cls: "books", on: directory }), icon("clock"),
-    ...list.map((id) => h("button", { type: "button", class: id === state.book ? "on" : "", title: S.title(id), "aria-label": S.title(id), onclick: () => openBook(id) }, badge(id))),
-    h("span", { class: "gap" }), btn("plus", "Neues Heft", newBook, { cls: "plus" }));
+    ...list.map((id) => h("button", { type: "button", class: id === state.book ? "on" : "", title: S.title(id), "aria-label": S.title(id), "data-id": id, onclick: () => openBook(id) }, badge(id))),
+    h("span", { class: "gap" }), btn("plus", "Neues Heft", newBook, { cls: "plus" })]);
 }
 function drawSide() {
   const side = $(".side");
@@ -343,10 +347,10 @@ function topButtons() {
 
 function drawTop() {
   const p = T.current(), t = state.book && S.tree(state.book), chain = p ? t.chain(place()).map((n) => n.title) : [];
-  $(".path").replaceChildren(h("small", {}, chain.join(" › ") || "Inkadium"), h("b", {}, p?.name ?? "Keine Seite"));
+  fill($(".path"), [h("small", {}, chain.join(" › ") || "Inkadium"), h("b", {}, p?.name ?? "Keine Seite")]);
   document.title = (p?.name ? p.name + " · " : "") + "Inkadium";
-  $(".tabsrow").replaceChildren(...B.apply("reiter", tabs()).shown);
-  $(".topright").replaceChildren(...B.apply("oben", topButtons()).shown);
+  fill($(".tabsrow"), B.apply("reiter", tabs()).shown);
+  fill($(".topright"), B.apply("oben", topButtons()).shown);
   const s = $(".saved");
   s.textContent = state.status;
   s.className = "saved" + (state.failed || state.warning ? " bad" : "");
@@ -686,6 +690,8 @@ export function bars() {
   });
 }
 export function build() {
+  // The tool row at the left or right edge begins below the head, however high that got.
+  new ResizeObserver(([e]) => document.documentElement.style.setProperty("--top", e.target.offsetHeight + "px")).observe($(".top"));
   board.formula = editFormula;
   $(".menu-side").replaceWith(btn("side", "Spalte ein- oder ausklappen", () => T.set({ side: !board.side })));
   $(".starfilter").replaceWith(btn("star", "Nur Favoriten", () => ((starOnly = !starOnly), T.refresh()), { cls: "starfilter" }));
