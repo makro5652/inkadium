@@ -391,6 +391,9 @@ extension CourseTest {
       $0.items[0].layer = "Skizze"
       $0.items[0].extra = ["geheim": .text("x")]
       $0.items[0].ink.scatter = 0.3
+      var mark = stroke("0000FF", 5)
+      mark.extra = ["geheim": .bool(true)]
+      $0.items[0].marks = [1: [mark]]
       let i = $0.items.firstIndex { $0.hidden }!
       $0.items[i].layer = "Lösung"
       $0.layers = ["Notizen", "Lösung", "Skizze"].map { LayerStyle(name: $0) }

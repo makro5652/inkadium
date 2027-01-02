@@ -28,6 +28,7 @@ struct SourceParts {
       t.recordingID = nil
       t.second = nil
       t.extra = nil
+      t.marks = Self.plain(t.marks)
       return t
     }
     let secret = items.filter(Self.personal)
@@ -42,6 +43,9 @@ struct SourceParts {
     own = shared == full ? nil : full
   }
   static func personal(_ t: Item) -> Bool { t.hidden || t.kind == .audio }
+  private static func plain(_ marks: [Int: [Item]]?) -> [Int: [Item]]? {
+    marks?.mapValues { $0.map { var t = $0; t.extra = nil; return t } }
+  }
   private static func layers(_ items: [Item]) -> Set<String> { Set(items.map { $0.layer ?? "Notizen" }) }
 
   // Somebody else went on with the page: their state, plus what only this account has.
@@ -55,6 +59,7 @@ struct SourceParts {
     for i in s.items.indices {
       guard let old = mine[s.items[i].id] else { continue }
       s.items[i].extra = old.extra ?? s.items[i].extra
+      if s.items[i].marks == plain(old.marks) { s.items[i].marks = old.marks }
       guard let recording = old.recordingID else { continue }
       s.items[i].recordingID = recording
       s.items[i].second = old.second
