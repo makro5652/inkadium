@@ -169,7 +169,7 @@ final class PadUITests: XCTestCase {
     func launch(_ extra: [String] = []) {
       app.terminate()
       app = XCUIApplication()
-      app.launchArguments = ["-Test", "-NWKompaktStart", "NO"] + extra
+      app.launchArguments = ["-Test", "-NWKompaktStart", "NO", "-NWDesign", "Kompakt"] + extra
       app.launch()
       XCTAssertTrue(app.otherElements["Zeichenfläche"].firstMatch.waitForExistence(timeout: 20))
       sleep(1)
@@ -185,10 +185,18 @@ final class PadUITests: XCTestCase {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
       sleep(1)
     }
+    func place(_ edge: String) {
+      button("Ansicht").tap()
+      button("Leisten und Darstellung …").tap()
+      sleep(1)
+      if button("Werkzeuge").exists && button("Werkzeuge").isHittable { button("Werkzeuge").tap() }
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lage'")).firstMatch.tap()
+      button(edge).tap()
+      button("Fertig").tap()
+      sleep(1)
+    }
     launch()
-    button("Ansicht").tap()
-    button("Werkzeuge links").tap()
-    close()
+    place("links")
     let screen = app.windows.firstMatch.frame
     let full = canvas.frame
     let share = full.width * full.height / (screen.width * screen.height)
@@ -280,14 +288,10 @@ final class PadUITests: XCTestCase {
     sleep(1)
 
     for (edge, picture) in [("rechts", "30 rechts"), ("oben", "31 oben"), ("unten", "32 unten")] {
-      button("Ansicht").tap()
-      button("Werkzeuge " + edge).tap()
-      close()
+      place(edge)
       shot(picture)
     }
-    button("Ansicht").tap()
-    button("Werkzeuge links").tap()
-    close()
+    place("links")
     button("Ansicht").tap()
     button("Präsentationsmodus").tap()
     sleep(1)
