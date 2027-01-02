@@ -1,6 +1,6 @@
 # Inkadium
 
-**1.10.0 · Build 56** enthält 22 neue Pinsel, Ebenen mit Mischmodi und Sperren, Zeichenhilfen, Klebeband und ein Standbild für das Klassenfenster. Word- und Excel-Dateien lassen sich importieren, extern bearbeiten und wieder übernehmen. Bei Kursen zeigt die Verteilvorschau die neuen Kopien pro Person. Für Rückmeldungen mit Punkten, Entwürfen und Verlauf wird der zugehörige Kursserver benötigt.
+**1.11.0 · Build 57** legt neue Seiten in A4 an, hoch oder quer und mit bis zu zehn Blättern, und öffnet sie auf Wunsch als Endlospapier. Alle Leisten lassen sich anpassen und stufenlos verkleinern, Fenster in der Größe ziehen. Dazu kommen Bewertungsraster mit Teilpunkten, anonymes Zeigen einer Schülerlösung und mehrere benannte Versuchstimer. Für Rückmeldungen und Raster wird der zugehörige Kursserver benötigt.
 
 Native App für macOS und iPadOS in Swift und selbst gehosteter Kursserver mit Browsereditor. Die Apps sind auch ohne Server nutzbar.
 
