@@ -123,6 +123,8 @@ final class FileDesk: ObservableObject {
   }
   weak var m: Board?
   @Published var offers = [FileOffer]()
+  @Published var busy: String?  // Shown while another program works for us.
+  @Published var stale: (card: UUID, name: String)?  // Its printout is older than the file.
   @Published private(set) var copies = [WorkingCopy]()
   private var handled = [UUID: Attachment.Stamp](), seen = [UUID: Attachment.Stamp](), waiting = Set<UUID>()
   private var timer: Timer?, resumed = false
@@ -269,6 +271,7 @@ final class FileDesk: ObservableObject {
     do { try keep(c) } catch { m.error = error.localizedDescription }
     m.canvas?.needsDisplay = true
     if !m.privacy { m.notice = "„\(c.name)“ übernommen" }
+    if m.hasPrintout(c.item.id), Printout.hint((c.name as NSString).pathExtension) == nil { stale = (c.item.id, c.name) }
   }
 
   // MARK: What cannot simply be taken back

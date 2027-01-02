@@ -620,11 +620,11 @@ struct Desk: View {
       HStack {
         name.frame(minWidth: 120, alignment: .leading)
         Spacer()
-        HStack { pdfChoices(pending.sheets) }.fixedSize()
+        HStack { importChoices(pending) }.fixedSize()
       }
       VStack(alignment: .leading) {
         name
-        ScrollView(.horizontal, showsIndicators: false) { HStack { pdfChoices(pending.sheets) }.fixedSize() }
+        ScrollView(.horizontal, showsIndicators: false) { HStack { importChoices(pending) }.fixedSize() }
       }
     }
   }

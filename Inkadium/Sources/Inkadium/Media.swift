@@ -54,7 +54,10 @@ extension Board {
     guard !incoming.isEmpty else { return }
     let request = incoming.removeFirst()
     if let i = lib.pages.firstIndex(where: { $0.id == request.pageID }), i != current { go(i) }
-    do { try load(request.url, at: request.point, pdf: place) } catch {
+    do {
+      let asset = try load(request.url, at: request.point, pdf: place)
+      if request.link != nil || request.card != nil { try tie(asset, request) }
+    } catch {
       self.error = error.localizedDescription
     }
   }
@@ -64,4 +67,6 @@ enum PDFPlace { case object, pages, onePage, here }
 struct PendingPDF {
   let url: URL, pageID: UUID, point: CGPoint
   var sheets = 1
+  var link: UUID?, card: URL?  // Printout of an attachment, one on the page or a file that still comes along.
+  var tables = [String]()  // Names of the sheets in an Excel file.
 }

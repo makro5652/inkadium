@@ -41,9 +41,13 @@ extension Board {
     beginTable(t)
   }
   func attach() {
-    pickFiles([.item]) { [self] urls in
-      guard let url = urls.first else { return }
-      do { insert(try attachment(url, at: middle)) } catch { self.error = error.localizedDescription }
+    pickFiles([.item], multiple: true) { [self] urls in
+      // Documents ask how, everything else becomes an attachment here. Pictures have their own button.
+      receive(urls.filter { Self.asks($0.pathExtension.lowercased()) }, at: middle)
+      for (i, url) in urls.filter({ !Self.asks($0.pathExtension.lowercased()) }).enumerated() {
+        let p = CGPoint(x: middle.x + CGFloat(i * 28), y: middle.y + CGFloat(i * 28))
+        do { insert(try attachment(url, at: p)) } catch { self.error = error.localizedDescription }
+      }
     }
   }
   func saveAttachment(_ t: Item) {

@@ -224,10 +224,7 @@ final class Canvas: NSView {
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
     sender.draggingPasteboard.canReadObject(
       forClasses: [NSURL.self],
-      options: [
-        .urlReadingFileURLsOnly: true,
-        .urlReadingContentsConformToTypes: [UTType.image, .pdf, .audio].map(\.identifier),
-      ]) ? .copy : []
+      options: [.urlReadingFileURLsOnly: true]) ? .copy : []
   }
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard
