@@ -92,6 +92,8 @@ func boardViewTests() throws {
   m.page.items[1].hidden = true
   m.present()
   let window = m.projector!
+  // The size of a connected display would change how large the squares are drawn.
+  window.setFrame(CGRect(x: 0, y: 0, width: 900, height: 648), display: false)
   let screen = window.contentView as! Audience
   precondition(screen.board === m)
   let (lib, past) = (m.lib, m.past.count)
