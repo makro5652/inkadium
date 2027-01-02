@@ -214,6 +214,12 @@ extension Board {
   }
   func paste() {
     if pasteItems() { return }
+    #if !os(macOS)
+      let copied = UIPasteboard.general.itemProviders.filter {
+        $0.suggestedName != nil && !$0.hasItemConformingToTypeIdentifier(UTType.image.identifier) && !$0.canLoadObject(ofClass: NSURL.self)
+      }
+      if !copied.isEmpty { return Dropped.load(copied) { [self] in receive($0, at: middle) } }
+    #endif
     let pb = NSPasteboard.general
     if let files = pb.readObjects(
       forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty

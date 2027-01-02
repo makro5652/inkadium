@@ -91,7 +91,7 @@ extension Desk {
   }
 
   var compactCanvas: some View {
-    Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+    Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
       .overlay { TextBarLayer(m: m, state: m.textBar) }
       .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : mac && toolEdge == "unten" ? 58 : 0) }
       .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) {

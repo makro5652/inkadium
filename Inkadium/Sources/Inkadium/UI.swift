@@ -253,7 +253,7 @@ struct Desk: View {
           if !m.privacy && !m.focusMode {
             CourseBar(m: m, school: school)
           }
-          Surface(board: m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             .overlay(alignment: .bottom) { undoNotice }
             .overlay { TextBarLayer(m: m, state: m.textBar) }
             .overlay(alignment: .top) { ReadingBar(reading: m.reading) }
@@ -643,22 +643,15 @@ struct Desk: View {
       .disabled(!m.canAddSheets || m.page.count < 2)
   }
   @ViewBuilder var exportItems: some View {
+    Button("Exportieren …") {
+      m.finishInline()
+      m.files.exporting = true
+    }.help("PDF, Word, Markdown, Bilder, Tabellen und Anhänge · Seite, Abschnitt oder Heft")
     Button("PDF-Vorschau") {
       m.finishInline()
       do { preview = try m.document([m.page]) } catch { m.error = error.localizedDescription }
     }
     Button("Seite als PDF … (\(m.printRects(m.page).count) Blatt)") { m.export([m.page]) }
-    Button("Abgeflachtes PDF …") { m.export([m.page], flat: true) }
-    Button("Seite ohne Raster …") { m.export([m.page], grid: false) }
-    Button("Heft als abgeflachtes PDF …") {
-      m.export(
-        m.treePages(m.page.book).map { m.lib.pages[$0] }, flat: true,
-        name: m.bookTitle(m.page.book))
-    }
-    Button("Ganzes Heft als PDF …") {
-      m.export(
-        m.treePages(m.page.book).map { m.lib.pages[$0] }, name: m.bookTitle(m.page.book))
-    }
   }
   // The on-screen keyboard leaves little room for the sheet.
   var showBottom: Bool {

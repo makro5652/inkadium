@@ -16,6 +16,7 @@ enum AttachmentTests {
     try reading(root)
     try importing(root.appendingPathComponent("einlesen"))
     try printouts(root.appendingPathComponent("ausdruck"))
+    try exports(root.appendingPathComponent("export"))
     print("attachmentTests OK")
   }
   static func names() throws {
@@ -495,5 +496,119 @@ enum AttachmentTests {
     let calc = box.appendingPathComponent("Noten.xlsx")
     fails("kaputte Datei") { try d("PK kaputt").write(to: calc); _ = try Printout.pdf(calc) }
     print("Ausdruck mit LibreOffice, Auffrischen und Notizen OK")
+  }
+
+  // MARK: Export
+
+  static func exports(_ root: URL) throws {
+    let m = Board(root: root), box = root.deletingLastPathComponent(), fm = FileManager.default
+    m.page.name = "Säuren & <Basen>"
+    m.page.items = []
+    m.page.paper = .portrait
+    func put(_ t: Item, _ y: Double, secret: Bool = false, layer: String? = nil) {
+      var t = t
+      t.box.origin = CGPoint(x: 60, y: y)
+      (t.hidden, t.layer) = (secret, layer)
+      m.page.items.append(t)
+    }
+    func words(_ a: NSAttributedString) throws -> Item {
+      var t = Item(kind: .text)
+      try t.setStyled(a)
+      return t
+    }
+    put(try words(TextFile.markdown("## Kapitel\n\nEin **fetter** Text mit *Betonung* & <Zeichen>, [Netz](https://a.de/?x=1&y=2).\n- eins\n- [ ] offen\n1. Schritt")), 80)
+    put(try words(TextFile.plain("- kein Punkt\u{1}")), 260)
+    var g = CellGrid(rows: [["Stoff", "Wert"], ["=SUMME(A1)", "3,5"], ["-5", "007"], ["@x;\"y\"", "a\nb"]])
+    var table = Item(kind: .table, box: .zero)
+    g.apply(to: &table)
+    put(table, 320)
+    var stroke = Item(kind: .pen, points: [CGPoint(x: 0, y: 0), CGPoint(x: 120, y: 40)])
+    stroke.ink.color = "FF0000"
+    stroke.finish()
+    put(stroke, 560)
+    put(try words(TextFile.plain("GEHEIM")), 610, secret: true)
+    put(try words(TextFile.plain("LOESUNG")), 640, layer: "Lösungen")
+    m.page.off = ["Lösungen"]
+    var secretTable = table
+    secretTable.cells = CellGrid(rows: [["GEHEIM"]])
+    put(secretTable, 660, secret: true)
+    try d("drin").write(to: box.appendingPathComponent("Anlage.txt"))
+    for y in [700.0, 760] { put(try m.attachment(box.appendingPathComponent("Anlage.txt"), at: .zero), y) }
+    try d("GEHEIM").write(to: box.appendingPathComponent("Privat.txt"))
+    put(try m.attachment(box.appendingPathComponent("Privat.txt"), at: .zero), 780, secret: true)
+    put(Item(kind: .file, box: CGRect(x: 0, y: 0, width: 304, height: 56), value: "fort.pdf", asset: "fort.pdf"), 790)
+    let before = m.page
+    func out(_ f: Exporter.Format) throws -> (url: URL, folder: Bool, missing: [String]) { try Exporter.write(f, m.exportPages(.page), m.exportName(.page), m.assets) }
+    func clean(_ s: String, _ what: String) { check(!s.contains("GEHEIM") && !s.contains("LOESUNG"), what) }
+
+    // Markdown, and back.
+    let md = try out(.markdown)
+    check(md.folder && md.url.lastPathComponent == "Säuren & <Basen>", md.url.path)
+    let text = try String(contentsOf: fm.contentsOfDirectory(at: md.url, includingPropertiesForKeys: nil).first { $0.pathExtension == "md" }!, encoding: .utf8)
+    clean(text, "Markdown")
+    check(text.contains("## Kapitel\n") && text.contains("Ein **fetter** Text mit *Betonung* & \\<Zeichen>, [Netz](<https://a.de/?x=1&y=2>).") && text.contains("- eins\n- [ ] offen\n1. Schritt"), text)
+    check(text.contains("\\- kein Punkt") && text.contains("| =SUMME(A1) | 3,5 |") && text.contains("a<br>b") && text.contains("](Bilder/1.png)"), text)
+    try check(NSImage(contentsOf: md.url.appendingPathComponent("Bilder/1.png")) != nil && fm.contentsOfDirectory(atPath: md.url.appendingPathComponent("Bilder").path) == ["1.png"])
+    let again = TextFile.markdown(text)
+    check(again.string.contains("Ein fetter Text mit Betonung & <Zeichen>, Netz.") && again.string.contains("☐ offen") && again.string.contains("- kein Punkt"), again.string)
+    try clean(String(contentsOf: out(.text).url, encoding: .utf8), "Text")
+
+    // Word, read again by ourselves.
+    let docx = try out(.word)
+    check(!docx.folder && docx.url.pathExtension == "docx")
+    let back = try TextFile.docx(docx.url)
+    clean(back.text.string, "Word")
+    clean(String(decoding: try Data(contentsOf: docx.url), as: UTF8.self), "Word roh")
+    check(back.pictures == 1 && back.text.string.contains("Kapitel\nEin fetter Text mit Betonung & <Zeichen>, Netz.\n• eins\n☐ offen\n1. Schritt\n- kein Punkt"), back.text.string)
+    let bold = back.text.attribute(.font, at: (back.text.string as NSString).range(of: "fetter").location, effectiveRange: nil) as! NSFont
+    check(NSFontManager.shared.traits(of: bold).contains(.boldFontMask))
+
+    // Tables: texts stay texts, numbers are numbers.
+    let csv = try out(.csv)
+    check(!csv.folder)
+    let raw = try String(contentsOf: csv.url, encoding: .utf8)
+    clean(raw, "CSV")
+    check(raw.contains("'=SUMME(A1);3,5\r\n-5;007\r\n\"'@x;\"\"y\"\"\";\"a\nb\""), raw)
+    try check(TableFile.csv(TableFile.text(csv.url)) == g.data.map { $0.map(\.value) })
+    let xlsx = try out(.excel)
+    let book = try TableFile.Book(xlsx.url)
+    try check(book.names.count == 1 && book.rows(0) == g.data.map { $0.map(\.value) }, "\(book.names)")
+    let sheet = try String(decoding: Zip(xlsx.url).read("xl/worksheets/sheet1.xml"), as: UTF8.self)
+    check(!sheet.contains("<f>") && sheet.contains("<v>3.5</v>") && sheet.contains(">007<"))
+    g = CellGrid(rows: [["x"]])
+    let many = Exporter.excel((0..<3).map { _ in ("Ein sehr langer Name: mit [Zeichen] / und mehr", g) })
+    try many.write(to: box.appendingPathComponent("m.xlsx"))
+    let names = try TableFile.Book(box.appendingPathComponent("m.xlsx")).names
+    check(Set(names).count == 3 && names.allSatisfy { $0.count <= 31 && !$0.contains("[") }, "\(names)")
+
+    // Attachments with their names, without the private one.
+    let files = try out(.files)
+    try check(files.folder && Set(fm.contentsOfDirectory(atPath: files.url.path)) == ["Anlage.txt", "Anlage 2.txt"] && files.missing == ["fort.pdf"])
+    // A picture of the page, the same as in the PDF.
+    m.addSheet()
+    let png = try out(.png)
+    try check(png.folder && fm.contentsOfDirectory(atPath: png.url.path).count == 2)
+    m.undo()
+    try check(!out(.png).folder)
+    check(m.page == before, "der Export ändert nichts")
+    // Only what lies within the print frames.
+    m.page.paper = .free
+    m.page.items.append(Item(kind: .frame, box: CGRect(x: 0, y: 60, width: 500, height: 190)))
+    let part = try String(contentsOf: out(.text).url, encoding: .utf8)
+    check(part.contains("Kapitel") && !part.contains("kein Punkt") && !part.contains("SUMME"), part)
+    m.page = before
+
+    guard let office = Printout.office() else { return print("Export OK, ohne Gegenprobe in LibreOffice") }
+    _ = office
+    // LibreOffice opens both, with everything in place.
+    let printed = try PDFDocument(url: Printout.pdf(docx.url))!.string!
+    clean(printed, "Word in LibreOffice")
+    check(printed.contains("Kapitel") && printed.contains("fetter") && printed.contains("=SUMME(A1)") && printed.contains("3,5"), printed)
+    let calc = try PDFDocument(url: Printout.pdf(xlsx.url))!.string!
+    check(calc.contains("=SUMME(A1)") && calc.contains("007") && calc.contains("Stoff"), calc)
+    if let keep = ProcessInfo.processInfo.environment["ABLAGE"] {
+      for u in try [docx.url, xlsx.url, Printout.pdf(docx.url)] { try? fm.copyItem(at: u, to: URL(fileURLWithPath: keep).appendingPathComponent("probe." + u.pathExtension)) }
+    }
+    print("Export nach Markdown, Word, Excel, CSV, PNG und Anhänge OK, mit LibreOffice gegengeprüft")
   }
 }

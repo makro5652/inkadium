@@ -123,6 +123,7 @@ final class FileDesk: ObservableObject {
   }
   weak var m: Board?
   @Published var offers = [FileOffer]()
+  @Published var exporting = false  // The export dialog is open.
   @Published var busy: String?  // Shown while another program works for us.
   @Published var stale: (card: UUID, name: String)?  // Its printout is older than the file.
   @Published private(set) var copies = [WorkingCopy]()
