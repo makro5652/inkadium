@@ -1,6 +1,7 @@
 import { majorityLandscape } from "./app/format.js";
 import { courseDrawing } from "./app/course-drawing.js";
 import { recipients, hasFeedback, clearFeedback, feedbackDraft, sendDrafts, unsent, points, number } from "./app/course-tools.js";
+import { scoresHTML, gridHTML, scoreGrid, editRubric, previewShow, withAnswer, endShow } from "./app/grading.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -218,6 +219,7 @@ window.onbeforeunload = (e) => {
   }
 };
 function login() {
+  endShow();
   nav.innerHTML = "";
   document.body.dataset.page = "login";
   main.innerHTML = `<div class="entrance"><div class="scene">${art}<div class="caption">Inkadium</div><div class="subline">Dein digitales Notizbuch</div></div>
@@ -674,7 +676,7 @@ async function changeMaximum(n) {
 function taskHTML(t) {
   const due = t.dues.length > 1 ? "Verschiedene Fristen" : t.dues[0] ? "Frist " + when(t.dues[0]) : "Ohne Frist";
   const open = openTasks.has(t.source);
-  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.people} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}${btn("Punkte …", "maximum", t.list[0].id)}</div>
+  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.people} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}${btn("Punkte …", "maximum", t.list[0].id)}${btn("Raster …", "rubric", t.list[0].id)}</div>
     <details data-key="task:${t.source}" data-task="${t.source}" ${open ? "open" : ""}><summary>Namen<span class="sr"> zu ${esc(t.title)}</span></summary><div>${open ? nameRows(t) : ""}</div></details></div>`;
 }
 // Name lists are only built when somebody opens them.
@@ -1231,7 +1233,7 @@ async function readFile({ title, body = "", asset }) {
 function returnsHTML(list) {
   if (!list?.length) return "";
   const one = (r) =>
-    `<div class="given"><small>${r.at ? "Zurückgegeben am " + when(r.at) : "Früher zurückgegeben"}${r.points === null ? "" : " · <strong>" + score(r.points, r.maximum) + "</strong>"}</small>${r.text ? `<div class="body">${esc(r.text)}</div>` : ""}</div>`;
+    `<div class="given"><small>${r.at ? "Zurückgegeben am " + when(r.at) : "Früher zurückgegeben"}${r.points === null ? "" : " · <strong>" + score(r.points, r.maximum) + "</strong>"}</small>${scoresHTML(r.scores, esc)}${r.text ? `<div class="body">${esc(r.text)}</div>` : ""}</div>`;
   return `<section class="returns"><b>Rückmeldung</b>${one(list[0])}${list.length > 1 ? `<details><summary>Frühere Rückmeldungen · ${list.length - 1}</summary>${list.slice(1).map(one).join("")}</details>` : ""}</section>`;
 }
 async function openPage(data) {
@@ -1263,10 +1265,10 @@ async function openPage(data) {
  <div class="row pageActions">${actions(job.id)}</div>
  ${!staff && data.returns?.length ? "<article>" + returnsHTML(data.returns) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
- <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Voriges", "prev")}<b id="number"></b>${btn("Nächstes ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
+ <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Voriges", "prev")}<b id="number"></b>${btn("Nächstes ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" + btn("Anonym zeigen …", "anonymous") : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div>${btn("⌖ Zentrieren", "center", "", "center")}<label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
  ${review ? '<article class="reviewNote"><h2>Rückmeldung</h2><small id="noteStatus" role="status"></small><div id="clash" class="warn" hidden><strong>Andere Fassung auf dem Server</strong><p></p>' + btn("Andere übernehmen", "theirs") + " " + btn("Meine behalten", "ours") + '</div><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung"></textarea><div class="row points">' +
-    (data.maximum === null ? "" : `<label>Punkte <input id="points" inputmode="decimal" maxlength="7" autocomplete="off"></label><span>von ${number(data.maximum)}</span>`) + btn(data.maximum === null ? "Punkte vergeben …" : "Ändern …", "most") + "</div>" + snippetsHTML() + btn("Zur Überarbeitung zurückgeben", "returned") + " " + btn("Zurückgeben", "reviewed", "", "primary") + returnsHTML(data.returns) + "</article>" : ""}</div>${statusHTML(job.id)}`;
+    (data.rubric ? "" : (data.maximum === null ? "" : `<label>Punkte <input id="points" inputmode="decimal" maxlength="7" autocomplete="off"></label><span>von ${number(data.maximum)}</span>`) + btn(data.maximum === null ? "Punkte vergeben …" : "Ändern …", "most")) + (data.rubric === undefined ? "" : btn("Raster …", "rubric")) + "</div>" + (data.rubric ? gridHTML(data.rubric, esc) : "") + snippetsHTML() + btn("Zur Überarbeitung zurückgeben", "returned") + " " + btn("Zurückgeben", "reviewed", "", "primary") + returnsHTML(data.returns) + "</article>" : ""}</div>${statusHTML(job.id)}`;
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d"),
     ans = $("#answers"),
@@ -1305,7 +1307,7 @@ async function openPage(data) {
   function draw() {
     drawSheet(ctx, index, background);
   }
-  function drawSheet(ctx, index, background) {
+  function drawSheet(ctx, index, background, marked = true) {
     const { width: w, height: h } = ctx.canvas;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, w, h);
@@ -1317,7 +1319,7 @@ async function openPage(data) {
     }
     ctx.lineJoin = ctx.lineCap = "round";
     drawLayer(ctx, content[index], w, h);
-    if (correcting || correction) if (layerBox?.checked ?? true) drawLayer(ctx, red[index], w, h, true);
+    if (marked && (correcting || correction)) if (layerBox?.checked ?? true) drawLayer(ctx, red[index], w, h, true);
   }
   const marks = new Map();
   function drawLayer(ctx, p, w, h, over = false) {
@@ -1493,9 +1495,10 @@ async function openPage(data) {
     }, 1500);
   }
   const note = $("#feedback");
+  const grid = note && data.rubric ? scoreGrid($("#grid"), data.rubric) : null;
   const draft = note && feedbackDraft({
     user: user.id, job, draft: data.draft, legacy: "inkadium:feedback:" + user.id + ":" + job.id + ":" + job.version,
-    text: note, score: $("#points"), status: $("#noteStatus"), clash: $("#clash"),
+    text: note, score: $("#points"), grid, status: $("#noteStatus"), clash: $("#clash"),
     send: (d) => api("draftFeedback", d), fetch: async () => (await api("page", { id: job.id })).draft,
   });
   if (edit)
@@ -1533,6 +1536,22 @@ async function openPage(data) {
         $(".paper").closest("article").scrollIntoView();
       }
       if (a === "print") return printSheets();
+      if (a === "anonymous") {
+        // Only the work of the pupil. The corrections are feedback and stay here.
+        const sheet = document.createElement("canvas");
+        sheet.width = canvas.width;
+        sheet.height = height(index);
+        const ctx = sheet.getContext("2d"), image = await picture(index);
+        drawSheet(ctx, index, image, false);
+        return previewShow(user.id, withAnswer(sheet, content[index].answer));
+      }
+      if (a === "rubric") {
+        if (!(await draft.flush())) return;
+        if (dirty) await save();
+        if (!(await editRubric({ api, ask, esc, id: job.id }))) return;
+        await load();
+        return go(job.id);
+      }
       if (a === "theirs" || a === "ours") return draft.choose(a === "theirs");
       if (a === "most") {
         if (!(await draft.flush())) return;
@@ -1591,6 +1610,7 @@ async function openPage(data) {
         if (saving) throw Error("Speicherung läuft. Bitte kurz warten.");
         if (dirty) await save();
         note.readOnly = true;
+        grid?.lock(true);
         const scoreField = $("#points");
         if (scoreField) scoreField.readOnly = true;
         try {
@@ -1598,6 +1618,7 @@ async function openPage(data) {
           await api("returnFeedback", { state: a, pages: [{ id: job.id, rev: job.rev, draft: draft.rev(), maximum: data.maximum }] });
         } finally {
           note.readOnly = false;
+          grid?.lock(false);
           if (scoreField) scoreField.readOnly = false;
         }
         draft.clear();
@@ -1845,6 +1866,7 @@ document.onclick = (e) => {
     if (a === "restore") await api("restoreNode", { id });
     if (a === "due" && !(await changeDue(id))) return;
     if (a === "maximum" && !(await changeMaximum(n))) return;
+    if (a === "rubric" && !(await editRubric({ api, ask, esc, id }))) return;
     if (a === "renameCourse") {
       const data = await ask("Kurs umbenennen", `<label>Name<input name="title" required maxlength="150" value="${esc(course.course.title)}"></label>`, "Speichern");
       if (!data) return;

@@ -341,7 +341,7 @@ extension School {
         lines.append("\(score.formatted()) von \(max.formatted()) Punkten")
       }
       lines.append(row.text("text").isEmpty ? "Zurückgegeben" : row.text("text"))
-      return lines.joined(separator: " · ")
+      return ([lines.joined(separator: " · ")] + Rubric.summary(row.rows("scores"))).joined(separator: "\n")
     }
     c.rev = info["rev"] as? Int ?? c.rev
     c.shown = c.rev
@@ -738,10 +738,13 @@ extension School {
   struct Assessment {
     let draft: Int
     var maximum: Double?, points: Double?
+    var rubric = [Criterion](), scores = [Score]()
   }
   func saveDraft(_ id: UUID, _ text: String, _ grade: Assessment) async throws -> Int {
+    // With a rubric the server adds up. Without one, points per criterion that are left over go.
     let result = try await call("draftFeedback", [
-      "id": remote(id), "rev": grade.draft, "text": text, "points": grade.points as Any? ?? NSNull()])
+      "id": remote(id), "rev": grade.draft, "text": text, "points": grade.points as Any? ?? NSNull(),
+      "scores": grade.rubric.isEmpty ? NSNull() : grade.scores.map(\.json) as Any])
     guard let rev = result["rev"] as? Int else { throw SchoolError("Entwurf nicht bestätigt.") }
     return rev
   }

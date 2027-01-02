@@ -1751,3 +1751,14 @@ mark {
 .given { margin-top: 8px; }
 .returns details { margin-top: 10px; }
 .bulk { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* Rubric and anonymous show */
+.criterion { margin-block: 6px; }
+.criterion label { display: flex; gap: 6px; align-items: center; }
+.criterion label span:first-child { flex: 1; }
+.criterion [data-points] { width: 5em; min-height: 44px; }
+.criterion [data-comment] { width: 100%; min-height: 44px; }
+.scores { margin: 4px 0; padding-left: 1.2em; }
+dialog.anonymous { max-width: min(760px, 94vw); }
+dialog.anonymous .preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 55vh; margin: auto; border: 1px solid #888; touch-action: none; cursor: crosshair; }
+button.endShow { position: fixed; right: 16px; bottom: 16px; z-index: 50; min-height: 48px; padding: 0 18px; border-radius: 24px; border: 0; background: #b3460f; color: #fff; font-weight: 600; }

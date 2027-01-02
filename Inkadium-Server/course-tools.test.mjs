@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cut } from "./public/app/course-tools.js";
+import { cut, payload } from "./public/app/course-tools.js";
+import { parseRubric, rubricLines } from "./public/app/grading.js";
 
 test("Teilstück und ganzer Strich zwischen zwei weit entfernten Punkten", () => {
   const s = { points: [[0, .5], [1, .5]], width: 3 };
@@ -28,4 +29,14 @@ test("Großes Arbeitsblatt mit 100.000 Punkten", (t) => {
   }
   times.sort((a,b) => a-b);
   t.diagnostic("Radierpunkt, 21 Durchgänge, Median " + times[10].toFixed(2) + " ms, p95 " + times[19].toFixed(2) + " ms");
+});
+
+test("Bewertungsraster: Zeilen lesen und Punkte zum Server schicken", () => {
+  assert.deepEqual(parseRubric("Beobachtung 3\n\n Deutung: 4,5 \n"), [{ name: "Beobachtung", max: 3 }, { name: "Deutung", max: 4.5 }]);
+  assert.throws(() => parseRubric("Ohne Punkte"));
+  assert.equal(rubricLines(parseRubric("Fachsprache 2,5")), "Fachsprache 2,5");
+  const scores = [{ name: "a", max: 3, points: "2,5", comment: "" }, { name: "b", max: 1, points: "", comment: "x" }];
+  assert.deepEqual(payload({ text: "t", points: "", scores }).scores.map((s) => s.points), [2.5, null]);
+  assert.equal(payload({ text: "t", points: "", scores: [{ points: "zwei" }] }), null);
+  assert.deepEqual(payload({ text: "t", points: "7,5" }), { text: "t", points: 7.5, scores: null });
 });

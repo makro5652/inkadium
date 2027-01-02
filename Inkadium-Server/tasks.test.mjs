@@ -704,3 +704,86 @@ test("Rückmeldung: Entwurf, Punkte, Rückgabe und was Lernende davon sehen", as
   assert.equal((await anna("page", { id: a })).returns.length, 4);
   assert.deepEqual(s.sql("pragma foreign_key_check"), []);
 });
+
+test("Bewertungsraster: Rechte, Grenzen, Konflikte, alte Apps und Sichtbarkeit erst nach der Rückgabe", async (t) => {
+  const s = await school(t);
+  const teacher = await s.person("lehrer", "teacher"), co = await s.person("zweit", "teacher"), foreign = await s.person("fremd", "teacher");
+  const anna = await s.person("anna", "student"), ben = await s.person("ben", "student");
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  for (const p of [anna, ben]) await teacher("member", { course, user: p.id, add: true });
+  await teacher("coTeacher", { course, user: co.id, add: true });
+  const sheet = await make(teacher, course, "Versuch");
+  await teacher("distribute", { id: sheet, all: true });
+  const copies = (await nodes(teacher, course)).filter((n) => n.source === sheet);
+  const [a, b] = [anna, ben].map((p) => copies.find((n) => n.owner === p.id).id);
+  const rubric = [{ name: "Beobachtung", max: 3 }, { name: "Deutung", max: 4 }, { name: "Fachsprache", max: 2 }];
+  const scores = (x, y, z, comment = "") => rubric.map((c, i) => ({ ...c, points: [x, y, z][i], comment: i ? "" : comment }));
+
+  for (const who of [anna, foreign]) {
+    await who("setRubric", { id: sheet, criteria: rubric }, 403);
+    await who("draftFeedback", { id: a, rev: 0, text: "", scores: scores(1, 1, 1) }, 403);
+  }
+  await anna("rubricTemplates", {}, 403);
+  await anna("saveRubricTemplate", { name: "x", criteria: rubric }, 403);
+  const one = { name: "K", max: 1 };
+  for (const criteria of [[], "x", Array(21).fill(0).map((_, i) => ({ name: "K" + i, max: 1 })), [{ ...one, max: 0 }], [{ ...one, max: 1.25 }], [{ ...one, max: 101 }], [{ ...one, max: "3" }],
+    [{ ...one, name: " " }], [{ ...one, name: "x".repeat(81) }], [one, one]])
+    await teacher("setRubric", { id: sheet, criteria }, 400);
+  await teacher("draftFeedback", { id: a, rev: 0, text: "", scores: scores(1, 1, 1) }, 412);
+  assert.equal((await teacher("setRubric", { id: sheet, criteria: rubric })).maximum, 9);
+  await co("setRubric", { id: a, criteria: [one] }, 409);
+  await teacher("setMaximum", { id: sheet, maximum: 12, before: 9 }, 409);
+
+  for (const points of [3.5, -1, 1.2, "2"]) await teacher("draftFeedback", { id: a, rev: 0, text: "", scores: scores(points, 1, 1) }, 400);
+  await teacher("draftFeedback", { id: a, rev: 0, text: "", scores: scores(1, 1, 1, "x".repeat(501)) }, 400);
+  await teacher("draftFeedback", { id: a, rev: 0, text: "", scores: scores(1, 1, 1).slice(1) }, 412);
+  await teacher("draftFeedback", { id: a, rev: 0, text: "", scores: scores(2.5, null, null, "Geheim 4711") });
+  await co("draftFeedback", { id: a, rev: 0, text: "", scores: scores(0, 0, 0) }, 409);
+  let draft = (await co("page", { id: a })).draft;
+  assert.deepEqual([draft.points, draft.scores[0].comment], [2.5, "Geheim 4711"]);
+  assert.equal((await node(teacher, course, a)).drafted, true);
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 0, draft: 1 }] }, 400);
+
+  // An app without rubrics may change the text, never the scores.
+  await teacher("draftFeedback", { id: a, rev: 1, text: "Gut", points: 2.5 });
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Gut", points: 5 }, 400);
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Gut", points: null }, 400);
+  assert.equal((await teacher("page", { id: a })).draft.scores[0].points, 2.5);
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Gut", scores: scores(2.5, 4, 1.5, "Genau") });
+
+  for (const [op, data] of [["course", { course }], ["page", { id: a }]]) {
+    const text = JSON.stringify(await anna(op, data));
+    assert.ok(!text.includes("Beobachtung") && !text.includes("Genau") && !text.includes('"scores"') && !text.includes('"rubric"'), op);
+  }
+
+  // A changed rubric: the draft must be looked at again.
+  await teacher("setRubric", { id: sheet, before: rubric, criteria: [{ name: "Neu", max: 10 }] });
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 0, draft: 3 }] }, 409);
+  await teacher("draftFeedback", { id: a, rev: 3, text: "Gut", scores: scores(1, 1, 1) }, 412);
+  await teacher("setRubric", { id: sheet, before: [{ name: "Neu", max: 10 }], criteria: rubric });
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 0, draft: 3, maximum: 9 }] });
+  const got = (await anna("page", { id: a })).returns[0];
+  assert.deepEqual([got.points, got.maximum, got.scores], [8, 9, scores(2.5, 4, 1.5, "Genau")]);
+  await ben("page", { id: a }, 403);
+
+  // Later changes leave what was given back alone.
+  await teacher("setRubric", { id: sheet, before: rubric, criteria: [one] });
+  assert.deepEqual((await anna("page", { id: a })).returns[0], got);
+  await teacher("setRubric", { id: sheet, before: [one], criteria: null });
+  assert.equal((await teacher("page", { id: b })).rubric, null);
+  await teacher("draftFeedback", { id: b, rev: 0, text: "", points: 1 });
+
+  await teacher("setRubric", { id: sheet, criteria: rubric });
+  const copy = await teacher("copyCourse", { course, title: "Neu" });
+  assert.equal(s.sql("select count(*) as n from task_rubrics r join nodes n on n.id=r.node where n.course=?", copy.id)[0].n, 1);
+
+  await teacher("saveRubricTemplate", { name: "Protokoll", criteria: rubric });
+  assert.deepEqual((await teacher("rubricTemplates")).templates, [{ name: "Protokoll", criteria: rubric }]);
+  assert.deepEqual((await co("rubricTemplates")).templates, []);
+  await teacher("saveRubricTemplate", { name: "Protokoll", criteria: null });
+  assert.deepEqual((await teacher("rubricTemplates")).templates, []);
+  await co("saveRubricTemplate", { name: "Bleibt nicht", criteria: rubric });
+  await s.admin("deleteUser", { user: co.id });
+  assert.equal(s.sql("select count(*) as n from rubric_templates")[0].n, 0);
+  assert.deepEqual(s.sql("pragma foreign_key_check"), []);
+});

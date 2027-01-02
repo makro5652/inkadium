@@ -685,7 +685,7 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
         );
         return {};
       },
-      ...notes.ops(staff, leaf),
+      ...notes.ops(staff, leaf, me),
       // Apps before 1.10. The draft of somebody else stays.
       review(a) {
         const p = leaf(a.id);
