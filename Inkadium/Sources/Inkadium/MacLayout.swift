@@ -88,7 +88,8 @@ extension Desk {
         .help("Übersicht").popover(isPresented: popped(.overview)) { compactOverview }
       Button { pop = .view } label: { Label("Ansicht", systemImage: "rectangle.inset.filled") }
         .help("Ansicht").popover(isPresented: popped(.view)) { fitted { compactView } }
-        .background { layersAnchor }
+        // A toolbar item ignores a popover of its background.
+        .popover(isPresented: popped(.layers)) { LayerPanel(m: m) }
       Menu { moreItems } label: { Label("Mehr", systemImage: "ellipsis") }
         .menuIndicator(.hidden).help("Weitere Funktionen")
     }
