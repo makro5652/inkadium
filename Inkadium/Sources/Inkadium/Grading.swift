@@ -50,6 +50,23 @@ enum Rubric {
       return Score(name: c.name, max: c.max, points: old?.number("points").map(number) ?? "", comment: old?.text("comment") ?? "")
     }
   }
+  // What of a saved or typed marking does not fit the rubric on screen. It goes only after a confirmation.
+  // Typed points come as points, comment and highest number by name.
+  static func conflict(_ rubric: [Criterion], draft: JSON, typed: [String: [String]]) -> [String] {
+    var result = [String]()
+    let saved = draft.rows("scores")
+    if !saved.isEmpty {
+      if draft["stale"] as? Bool == true || list(saved) != rubric { result = summary(saved) }
+    } else if !rubric.isEmpty, let total = draft.number("points") {
+      result = ["Gesamtpunkte ohne Aufschlüsselung: \(number(total))"]
+    }
+    for (name, t) in typed.sorted(by: { $0.key < $1.key }) where t.count == 3 && !(t[0].isEmpty && t[1].isEmpty) {
+      if !rubric.contains(where: { $0.name == name && number($0.max) == t[2] }) {
+        result.append("Auf diesem Gerät: \(name): \(t[0].isEmpty ? "–" : t[0])" + (t[1].isEmpty ? "" : " · " + t[1]))
+      }
+    }
+    return result
+  }
   // What was given back, one line per criterion.
   static func summary(_ rows: [JSON]) -> [String] {
     rows.map { r in
@@ -60,7 +77,9 @@ enum Rubric {
 }
 
 extension Board {
+  // Also true for the empty sheet afterwards, which stays until an own page is open.
   var anonymousShown: Bool { still != nil && still === anonymousPicture }
+  var anonymousActive: Bool { anonymousShown && anonymousPicture !== Self.blankSheet }
 
   // One picture per sheet with the work of the pupil only: no correction, no name, no title.
   func anonymousSheets(_ s: Sheet) throws -> [CGImage] {
@@ -106,19 +125,25 @@ extension Board {
     blackout = false
     still = picture
   }
-  // Never back to the sheet of the pupil by itself: there the class gets an empty sheet.
+  // While a sheet of a pupil is open, the class gets an empty sheet and nothing else.
   func endAnonymous() {
     guard anonymousShown else { return }
-    let onPupil = page.course?.tag.area == "student"
-    anonymousPicture = nil
-    still = onPupil ? Self.blankSheet : nil
+    if page.course?.tag.area != "student" {
+      anonymousPicture = nil
+      still = nil
+    } else if anonymousActive {
+      anonymousPicture = Self.blankSheet
+      still = anonymousPicture
+    } else {
+      notice = "Die Klasse sieht ein leeres Blatt. Live geht es erst auf einer eigenen Seite weiter."
+    }
   }
-  private static var blankSheet: CGImage? {
+  private static let blankSheet: CGImage? = {
     let c = CGContext(
       data: nil, width: 1240, height: 1754, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     c?.setFillColor(NSColor.white.cgColor)
     c?.fill(CGRect(x: 0, y: 0, width: 1240, height: 1754))
     return c?.makeImage()
-  }
+  }()
 }

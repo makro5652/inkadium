@@ -20,6 +20,8 @@ const total = (scores) => (scores.some((x) => x.points !== null) ? scores.reduce
 const sameRubric = (rubric, scores) =>
   !!rubric && rubric.length === scores.length && rubric.every((c, i) => c.name === scores[i]?.name && c.max === scores[i].max);
 const outdated = "Das Bewertungsraster wurde geändert. Bitte die Punkte neu prüfen.";
+// With a rubric nothing goes back without points for every criterion.
+const complete = (rubric, scores) => !rubric || (!!scores && sameRubric(rubric, scores) && scores.every((s) => s.points !== null));
 function criteria(list) {
   requireValue(Array.isArray(list) && list.length >= 1 && list.length <= 20, "1 bis 20 Kriterien.", 400);
   const done = list.map((c) => {
@@ -46,9 +48,9 @@ export function feedback({ get, all, run, atomic }) {
   };
   function draft(id) {
     const d = get("select text,points,rev,updated from feedback_drafts where node=?", id) ?? { text: "", points: null, rev: 0, updated: null };
-    const kept = get("select rev,scores from feedback_scores where node=?", id), scores = kept ? JSON.parse(kept.scores) : null;
-    // A server without rubrics may have changed the draft since.
-    return { ...d, scores: kept && (kept.rev === d.rev || (d.points !== null && total(scores) === d.points)) ? scores : null };
+    const kept = get("select rev,scores from feedback_scores where node=?", id);
+    // A server without rubrics may have changed the draft since. Nothing goes until a teacher has seen it.
+    return { ...d, scores: kept ? JSON.parse(kept.scores) : null, ...(kept && kept.rev !== d.rev && { stale: true }) };
   }
   // Points per criterion, only for the rubric the teacher was looking at.
   function graded(p, list) {
@@ -76,6 +78,7 @@ export function feedback({ get, all, run, atomic }) {
   }
   // Work that was not handed in stays with the pupil. Its revision stays too, or the next save would fail.
   function give(p, state, text, points = null, scores = null) {
+    requireValue(complete(rubric(p), scores), "Diese Aufgabe hat ein Bewertungsraster. Zurückgeben geht erst mit Punkten zu allen Kriterien (neue Version nutzen).", 400);
     const given = ["submitted", "reviewed"].includes(p.state);
     const next = state === "returned" ? state : given ? "reviewed" : p.state;
     const [last] = returns(p);
@@ -106,7 +109,7 @@ export function feedback({ get, all, run, atomic }) {
         "select r.id,r.node,r.at,r.points,r.maximum from feedback_returns r where r.id in (select max(x.id) from feedback_returns x join nodes n on n.id=x.node where n.course=? group by x.node)", id);
       if (!staff) return (n) => ({ ...(last.has(n.id) && { returned: last.get(n.id).at, feedbackID: last.get(n.id).id }) });
       const drafts = by("select d.node,d.text,d.points,d.rev from feedback_drafts d join nodes n on n.id=d.node where n.course=?", id);
-      const noted = new Set(all("select s.node from feedback_scores s join nodes n on n.id=s.node join feedback_drafts d on d.node=s.node and d.rev=s.rev where n.course=?", id).map((x) => x.node));
+      const noted = new Set(all("select s.node from feedback_scores s join nodes n on n.id=s.node where n.course=?", id).map((x) => x.node));
       const most = by("select t.node,t.maximum from task_points t join nodes n on n.id=t.node where n.course=?", id);
       const seen = by("select s.node,s.at from node_seen s join nodes n on n.id=s.node and n.owner=s.user where n.course=?", id);
       return (n) => {
@@ -128,15 +131,22 @@ export function feedback({ get, all, run, atomic }) {
         draftFeedback(a) {
           const p = work(a.id), old = draft(p.id);
           requireValue(old.rev === a.rev, "Der Entwurf wurde auf einem anderen Gerät oder von einer anderen Lehrkraft geändert.", 409);
-          const text = str(a.text, 10000, true), most = maximum(p);
+          const text = str(a.text, 10000, true), most = maximum(p), current = rubric(p);
+          // Points of another rubric or another server, or a total without parts: replaced only after a confirmation.
+          const conflict = old.scores ? old.stale || !sameRubric(current, old.scores) : old.points !== null && !!current;
+          if (a.scores !== undefined && (conflict || (old.scores && a.scores === null)))
+            requireValue(a.confirmed === true, "Bewertungsraster oder Entwurf haben sich geändert. Bitte die Seite neu öffnen und prüfen.", 412);
           // Apps without rubrics send no scores. What is there stays, as long as they leave the total alone.
           const scores = a.scores === undefined ? old.scores : a.scores === null ? null : graded(p, a.scores);
           if (scores && a.scores === undefined)
             requireValue((a.points ?? null) === old.points, "Diese Bewertung nutzt ein Raster. Punkte bitte mit der neuen Version vergeben.", 400);
           const points = scores ? total(scores) : amount(a.points ?? null, most ?? -1, most === null ? "Zuerst die Höchstpunktzahl festlegen." : `Punkte von 0 bis ${String(most).replace(".", ",")}.`);
           run("insert or replace into feedback_drafts values(?,?,?,?,?)", p.id, text, points, old.rev + 1, now());
-          if (scores) run("insert or replace into feedback_scores values(?,?,?)", p.id, old.rev + 1, JSON.stringify(scores));
-          else run("delete from feedback_scores where node=?", p.id);
+          // An app without rubrics must not turn a conflict into a plain draft.
+          if (!(a.scores === undefined && old.stale)) {
+            if (scores) run("insert or replace into feedback_scores values(?,?,?)", p.id, old.rev + 1, JSON.stringify(scores));
+            else run("delete from feedback_scores where node=?", p.id);
+          }
           return { rev: old.rev + 1, updated: now() };
         },
         // One page or many at once. Either all of them or none.
@@ -145,23 +155,28 @@ export function feedback({ get, all, run, atomic }) {
           requireValue(Array.isArray(a.pages) && a.pages.length > 0 && a.pages.length <= 500, "Personen auswählen.", 400);
           requireValue(["returned", "reviewed"].includes(a.state), "Eingaben prüfen.", 400);
           requireValue(new Set(a.pages.map((x) => x?.id)).size === a.pages.length, "Eingaben prüfen.", 400);
-          return atomic(() => ({
-            pages: a.pages.map((x) => {
+          return atomic(() => {
+            // Says in one go whose points are missing.
+            const missing = a.pages.map((x) => work(x?.id)).filter((p) => {
+              const { scores, stale } = draft(p.id), current = rubric(p);
+              return current && !stale && (!scores || (sameRubric(current, scores) && !complete(current, scores)));
+            });
+            requireValue(!missing.length,
+              "Im Bewertungsraster fehlen noch Punkte bei: " + missing.map((p) => get("select name from users where id=?", p.owner).name).join(", ") + ".", 400);
+            return { pages: a.pages.map((x) => {
               const p = work(x?.id), d = draft(p.id);
               requireValue(p.rev === x.rev && d.rev === x.draft, changed, 409);
               // An empty draft must not wipe what was given back before.
               requireValue(filled(d) || p.state === "submitted", "Ohne Abgabe braucht es eine Rückmeldung oder Punkte.", 400);
               if (d.points !== null && "maximum" in x) requireValue(maximum(p) === x.maximum, changed, 409);
-              if (d.scores) {
-                requireValue(sameRubric(rubric(p), d.scores), outdated, 409);
-                requireValue(d.scores.every((s) => s.points !== null), "Im Bewertungsraster fehlen noch Punkte.", 400);
-              }
+              requireValue(!d.stale, "Ein Entwurf wurde von einem älteren Server geändert. Bitte erst öffnen und die Punkte bestätigen.", 409);
+              if (d.scores) requireValue(sameRubric(rubric(p), d.scores), outdated, 409);
               const done = give(p, a.state, d.text, d.points, d.scores);
               if (d.rev) run("update feedback_drafts set text='',points=null,rev=rev+1,updated=? where node=?", now(), p.id);
               run("delete from feedback_scores where node=?", p.id);
               return { ...done, draft: d.rev + Number(d.rev > 0) };
-            }),
-          }));
+            }) };
+          });
         },
         setMaximum(a) {
           requireValue(staff);

@@ -9,7 +9,7 @@ import * as P from "./panels.js";
 import * as U from "./ui.js";
 import { edit as editText, reflow, sized } from "./write.js";
 import * as g from "./geo.js";
-import { classView } from "./grading.js";
+import { anonState, classPage, classView } from "./grading.js";
 const { board } = T, { state } = S;
 
 const wall = (text, action, run) => {
@@ -48,6 +48,8 @@ async function begin() {
   await W.init(); U.build();
   V.start();
   Object.assign(V.hooks, { text: (t, at) => editText(t, at), open: I.open, reflow });
+  // While a pupil's solution is shown anonymously, nothing of the own page leaves this tab.
+  anonymous = anonState(me.user.id, (picture) => picture || left || share(channel, true)).shown;
   T.onRefresh(() => {
     if (left) return;
     U.draw();
@@ -99,13 +101,15 @@ addEventListener("online", () => state.user && !left && S.sync());
 
 // MARK: Class view in a tab of its own. It only shows, without private objects.
 
-let sent;
+let sent, anonymous = () => false;
 function share(channel, always) {
   const p = T.current(), v = JSON.stringify([board.dark, V.view.x, V.view.y, V.view.z, V.view.w, V.uncovered()]);
   if (!p || (!always && sent?.p === p && sent.v === v)) return;
   sent = { p, v };
   if (board.dark) return channel.postMessage({ dark: true });
-  channel.postMessage({ version: S.entries.get(state.page).body.v, page: { ...p, items: p.items.filter((t) => !t.hidden) }, view: { ...V.view }, peeled: V.uncovered(), names: S.media(p).map((n) => [n, S.names.get(n)]) });
+  if (anonymous()) return channel.postMessage({ dark: false });
+  const page = classPage(p), ids = new Set(page.items.map((t) => t.id));
+  channel.postMessage({ version: S.entries.get(state.page).body.v, page, view: { ...V.view }, peeled: V.uncovered().filter((id) => ids.has(id)), names: S.media(page).map((n) => [n, S.names.get(n)]) });
 }
 async function watch(channel, me) {
   await S.start(me.user, me.license);
@@ -117,6 +121,7 @@ async function watch(channel, me) {
   const held = classView(me.user.id, () => channel.postMessage({ hello: true }));
   channel.onmessage = ({ data }) => {
     if (data.dark) { $(".blackout").hidden = false; return; }
+    if (data.dark === false) $(".blackout").hidden = true;
     if (!data.page) return;
     $(".blackout").hidden = true;
     if (held()) return;

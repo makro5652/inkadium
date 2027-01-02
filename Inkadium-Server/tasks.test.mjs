@@ -787,3 +787,59 @@ test("Bewertungsraster: Rechte, Grenzen, Konflikte, alte Apps und Sichtbarkeit e
   assert.equal(s.sql("select count(*) as n from rubric_templates")[0].n, 0);
   assert.deepEqual(s.sql("pragma foreign_key_check"), []);
 });
+
+test("Raster: kein stilles Verwerfen, keine Rückgabe ohne Teilpunkte", async (t) => {
+  const s = await school(t);
+  const teacher = await s.person("lehrer", "teacher");
+  const anna = await s.person("anna", "student", "Anna Muster"), ben = await s.person("ben", "student", "Ben Muster");
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  for (const p of [anna, ben]) await teacher("member", { course, user: p.id, add: true });
+  const sheet = await make(teacher, course, "Versuch");
+  await teacher("distribute", { id: sheet, all: true });
+  const copies = (await nodes(teacher, course)).filter((n) => n.source === sheet);
+  const [a, b] = [anna, ben].map((p) => copies.find((n) => n.owner === p.id).id);
+  for (const [who, id] of [[anna, a], [ben, b]]) await who("save", { id, rev: 0, content, submit: true });
+  const draftOf = async (id) => (await teacher("page", { id })).draft;
+  const rubric = [{ name: "A", max: 4 }, { name: "B", max: 6 }];
+  const scores = (x, y, comment = "") => rubric.map((c, i) => ({ ...c, points: [x, y][i], comment: i ? "" : comment }));
+
+  // A total from before the rubric is no breakdown.
+  await teacher("setMaximum", { id: sheet, maximum: 10 });
+  await teacher("draftFeedback", { id: a, rev: 0, text: "Gut", points: 6 });
+  await teacher("setRubric", { id: sheet, criteria: rubric });
+  const give = (pages, status) => teacher("returnFeedback", { state: "reviewed", pages }, status);
+  await give([{ id: a, rev: 1, draft: 1 }], 400);
+  await teacher("draftFeedback", { id: a, rev: 1, text: "Gut", scores: scores(null, null) }, 412);
+  await teacher("draftFeedback", { id: a, rev: 1, text: "Gut", scores: scores(2, 4, "Merke"), confirmed: true });
+
+  // Neither does a text alone go out, nor with an app before rubrics. The names are said.
+  const missing = await give([{ id: a, rev: 1, draft: 2 }, { id: b, rev: 1, draft: 0 }], 400);
+  assert.match(missing.error, /Ben Muster/);
+  assert.ok(!missing.error.includes("Anna"));
+  await teacher("review", { id: b, rev: 1, state: "reviewed", feedback: "Nur Text" }, 400);
+
+  // Another rubric, or none: points and comments only go after a confirmation.
+  const other = [{ name: "A2", max: 4 }, { name: "B", max: 6 }];
+  await teacher("setRubric", { id: sheet, before: rubric, criteria: other });
+  const changedTo = other.map((c) => ({ ...c, points: 1, comment: "" }));
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Gut", scores: changedTo }, 412);
+  await teacher("setRubric", { id: sheet, before: other, criteria: null });
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Gut", points: 6, scores: null }, 412);
+  assert.equal((await draftOf(a)).scores[0].comment, "Merke");
+
+  // A server without rubrics wrote in between, with the same total or only text.
+  await teacher("setRubric", { id: sheet, criteria: rubric });
+  s.sql("update feedback_drafts set text='Alt gespeichert',rev=rev+1 where node=?", a);
+  let draft = await draftOf(a);
+  assert.deepEqual([draft.stale, draft.scores[0].comment], [true, "Merke"]);
+  await give([{ id: a, rev: 1, draft: 3 }], 409);
+  await teacher("draftFeedback", { id: a, rev: 3, text: "Neu", scores: scores(3, 3) }, 412);
+  await teacher("draftFeedback", { id: a, rev: 3, text: "Alte App", points: 6 });
+  draft = await draftOf(a);
+  assert.deepEqual([draft.stale, draft.scores[0].comment], [true, "Merke"]);
+  s.sql("update feedback_drafts set points=null,rev=rev+1 where node=?", a);
+  assert.equal((await draftOf(a)).scores[0].comment, "Merke", "Kommentare bleiben");
+  await teacher("draftFeedback", { id: a, rev: 5, text: "Neu", scores: scores(3, 3), confirmed: true });
+  assert.equal((await draftOf(a)).stale, undefined);
+  await give([{ id: a, rev: 1, draft: 6 }]);
+});
