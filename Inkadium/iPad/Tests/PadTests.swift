@@ -122,6 +122,31 @@ import XCTest
     }
     XCTAssertLessThanOrEqual(share, limit, step)
   }
+  func testLayerStylesInTiles() async throws {
+    for (n, layer) in ["Skizze", "Schatten", "Licht"].enumerated() {
+      for k in 0..<4 {
+        var t = Item(kind: k % 2 == 0 ? .rect : .oval, box: CGRect(x: 40 + 110 * k, y: 60 + 170 * n + 30 * k, width: 260, height: 300))
+        (t.fill, t.layer) = (["3399CC", "CC4D66", "F4C542"][n], layer)
+        t.ink.width = 6
+        m.page.items.append(t)
+      }
+    }
+    m.layer = "Schatten"
+    for (step, change) in [
+      ("Deckkraft", { $0.opacity = 0.5 }), ("Mischmodus", { $0.blend = LayerBlend.multiply.rawValue }), ("Begrenzt", { $0.clip = true }),
+    ] as [(String, (inout LayerStyle) -> Void)] {
+      m.updateLayer("Schatten", change)
+      try await checkTiles("Ebene " + step)
+    }
+    m.moveLayer("Schatten", to: m.layers.count - 1)
+    try await checkTiles("Ebene verschoben")
+    m.updateLayer("Schatten") { $0.locked = true }
+    let before = m.page
+    m.usePen(PenPreset.defaults[1].ink)
+    drag(CGPoint(x: 100, y: 200), CGPoint(x: 400, y: 200))
+    XCTAssertEqual(m.page, before)
+    XCTAssertTrue(m.error?.contains("gesperrt") == true)
+  }
   func testTilesShowTheSameAsACompleteDrawing() async throws {
     SpeedTests.fill(m, strokes: 250, texts: 12)
     m.page.paper = .free
