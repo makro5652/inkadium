@@ -456,10 +456,23 @@ test("Server 0.18 läuft mit derselben Datenbank weiter", async (t) => {
   const folder = await make(teacher, course, "Ordner", { kind: "folder" });
   const page = await make(teacher, course, "Blatt", { parent: folder });
   await teacher("distribute", { id: page, all: true });
+  const second = await make(teacher, course, "Zweites Blatt");
+  await teacher("distribute", { id: second, all: true });
+  const noted = (await nodes(teacher, course)).find((n) => n.source === second).id;
+  await anna("save", { id: noted, rev: 0, content, submit: true });
+  await teacher("review", { id: noted, rev: 1, state: "returned", feedback: "Vom alten Server" });
   await s.stop();
 
   await s.boot();
-  const work = (await nodes(anna, course)).find((n) => n.owner === anna.id && n.kind === "page").id;
+  const work = (await nodes(anna, course)).find((n) => n.owner === anna.id && n.kind === "page" && n.id !== noted).id;
+  // Feedback given before the update is kept, also after the next one.
+  const earlier = { at: null, state: "returned", text: "Vom alten Server", points: null, maximum: null };
+  assert.deepEqual((await anna("page", { id: noted })).returns, [earlier]);
+  await teacher("setMaximum", { id: second, maximum: 10 });
+  await teacher("draftFeedback", { id: noted, rev: 0, text: "Neu", points: 4 });
+  await teacher("returnFeedback", { state: "returned", pages: [{ id: noted, rev: 2, draft: 1 }] });
+  assert.deepEqual((await anna("page", { id: noted })).returns.map((x) => x.text), ["Neu", "Vom alten Server"]);
+  await teacher("draftFeedback", { id: noted, rev: 2, text: "Bleibt liegen", points: null });
   await teacher("setDue", { id: work, due: now() + 3600 });
   await anna("save", { id: work, rev: 0, content, submit: true });
   await anna("seen", { ids: [page, work] });
@@ -473,6 +486,9 @@ test("Server 0.18 läuft mit derselben Datenbank weiter", async (t) => {
   await anna("course", { course });
   await teacher("review", { id: work, rev: 1, state: "returned", feedback: "x" });
   await anna("save", { id: work, rev: 2, content, submit: true });
+  assert.equal((await anna("page", { id: noted })).feedback, "Neu");
+  await anna("save", { id: noted, rev: 2, content, submit: true });
+  await teacher("review", { id: noted, rev: 3, state: "reviewed", feedback: "Wieder alt" });
   await teacher("renameNode", { id: page, title: "Umbenannt" });
   await teacher("moveNode", { id: page, area: "prep", parent: null });
   await teacher("deleteNode", { id: folder });
@@ -487,6 +503,9 @@ test("Server 0.18 läuft mit derselben Datenbank weiter", async (t) => {
   await s.boot();
   assert.deepEqual((await teacher("courses", { archived: true })).courses.map((c) => c.id), [gone]);
   assert.ok((await node(anna, course, work)).due);
+  assert.deepEqual((await anna("page", { id: noted })).returns.map((x) => [x.text, x.points]), [["Wieder alt", null], ["Neu", 4], ["Vom alten Server", null]]);
+  const kept = await teacher("page", { id: noted });
+  assert.deepEqual([kept.draft.text, kept.draft.rev, kept.maximum], ["Bleibt liegen", 3, 10]);
 });
 
 test("Archivierten Kurs endgültig löschen", async (t) => {
@@ -567,4 +586,120 @@ test("Vorschau beim Verteilen nennt neue Kopien je Person", async (t) => {
   await teacher("coTeacher", { course, user: co.id, add: false });
   await co("distribute", { id: folder, all: true, check: true }, 403);
   await co("course", { course }, 403);
+});
+
+test("Rückmeldung: Entwurf, Punkte, Rückgabe und was Lernende davon sehen", async (t) => {
+  const s = await school(t);
+  const teacher = await s.person("lehrer", "teacher"), co = await s.person("zweit", "teacher"), foreign = await s.person("fremd", "teacher");
+  const anna = await s.person("anna", "student"), ben = await s.person("ben", "student"), cem = await s.person("cem", "student");
+  const { id: course } = await teacher("createCourse", { title: "Chemie" });
+  for (const p of [anna, ben, cem]) await teacher("member", { course, user: p.id, add: true });
+  await teacher("coTeacher", { course, user: co.id, add: true });
+  const sheet = await make(teacher, course, "Blatt");
+  await teacher("distribute", { id: sheet, all: true, due: now() + 3600 });
+  const copies = (await nodes(teacher, course)).filter((n) => n.source === sheet);
+  const [a, b, c] = [anna, ben, cem].map((p) => copies.find((n) => n.owner === p.id).id);
+  const list = (id, who = teacher) => node(who, course, id);
+  assert.equal((await teacher("courses")).feedback, true);
+
+  // Looked at: teachers only.
+  assert.equal((await list(a)).viewed, null);
+  await anna("seen", { ids: [a] });
+  assert.ok((await list(a)).viewed > 0);
+
+  // Points need a maximum, and two teachers cannot change it unnoticed.
+  await teacher("draftFeedback", { id: a, rev: 0, text: "", points: 3 }, 400);
+  for (const maximum of [0, -1, 1001, "10"]) await teacher("setMaximum", { id: sheet, maximum }, 400);
+  await teacher("setMaximum", { id: sheet, maximum: 10 });
+  await co("setMaximum", { id: sheet, maximum: 12 }, 409);
+  await co("setMaximum", { id: b, maximum: 12, before: 10 });
+  assert.equal((await list(a)).maximum, 12, "Gilt für die ganze Aufgabe");
+  await teacher("setMaximum", { id: sheet, maximum: 10, before: 12 });
+
+  const secret = "Geheimer Entwurf 4711";
+  for (const points of [-1, 10.5, "7"]) await teacher("draftFeedback", { id: a, rev: 0, text: secret, points }, 400);
+  await teacher("draftFeedback", { id: a, rev: 0, text: "x".repeat(10001) }, 400);
+  assert.equal((await teacher("draftFeedback", { id: a, rev: 0, text: secret, points: 7.5 })).rev, 1);
+  // No silent overwriting.
+  await co("draftFeedback", { id: a, rev: 0, text: "Anderer Text" }, 409);
+  const seen = await co("page", { id: a });
+  assert.deepEqual([seen.draft.text, seen.draft.points, seen.draft.rev, seen.maximum], [secret, 7.5, 1, 10]);
+  await teacher("setMaximum", { id: sheet, maximum: 5, before: 10 }, 409);
+  await teacher("setMaximum", { id: sheet, maximum: null, before: 10 }, 409);
+
+  // Nothing of it reaches a pupil, whatever is asked.
+  const nothing = async (who) => {
+    for (const [op, data] of [["courses"], ["course", { course }], ["page", { id: a }], ["page", { id: sheet }], ["find", { id: a }], ["exportAccount"], ["me"], ["account"]]) {
+      const answer = await who(op, data, op === "page" && data.id === a && who !== anna || op === "find" && who !== anna ? 403 : 200);
+      const text = JSON.stringify(answer);
+      assert.ok(!text.includes("4711") && !text.includes("7.5"), op);
+      for (const word of ["draft", "drafted", "viewed", "maximum"]) assert.ok(!text.includes(`"${word}":`), op + " " + word);
+    }
+  };
+  await nothing(anna);
+  await nothing(ben);
+  for (const who of [anna, ben, foreign]) {
+    await who("draftFeedback", { id: a, rev: 1, text: "" }, 403);
+    await who("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 0, draft: 1 }] }, 403);
+    await who("setMaximum", { id: sheet, maximum: 1, before: 10 }, 403);
+  }
+  for (const op of ["draftFeedback", "returnFeedback"]) await teacher(op, { id: sheet, rev: 0, text: "", state: "reviewed", pages: [{ id: sheet, rev: 1, draft: 0 }] }, 403);
+
+  // Without a submission the pupil goes on working, the next save still fits.
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: b, rev: 0, draft: 0 }] }, 400);
+  await teacher("draftFeedback", { id: b, rev: 0, text: "Bitte noch abgeben" });
+  s.age();
+  const open = await teacher("returnFeedback", { state: "reviewed", pages: [{ id: b, rev: 0, draft: 1 }] });
+  assert.deepEqual(open.pages, [{ id: b, rev: 0, state: "open", draft: 2 }]);
+  assert.equal((await ben("page", { id: b })).feedback, "Bitte noch abgeben");
+  assert.ok((await list(b, ben)).fresh && (await list(b, ben)).returned);
+  await ben("save", { id: b, rev: 0, content, submit: true });
+
+  // Many at once: all or nothing.
+  await anna("save", { id: a, rev: 0, content, submit: true });
+  const both = [{ id: a, rev: 1, draft: 1 }, { id: b, rev: 1, draft: 2 }];
+  await teacher("returnFeedback", { state: "reviewed", pages: [both[0], { ...both[1], rev: 0 }] }, 409);
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ ...both[0], draft: 0 }, both[1]] }, 409);
+  for (const pages of [[], null, [both[0], both[0]], [null]]) assert.ok(await teacher("returnFeedback", { state: "reviewed", pages }, pages?.[0] === null ? 403 : 400));
+  await teacher("returnFeedback", { state: "open", pages: both }, 400);
+  assert.equal((await list(a)).state, "submitted", "Nichts halb zurückgegeben");
+  await nothing(anna);
+  await teacher("returnFeedback", { state: "returned", pages: [both[0]] });
+  await teacher("returnFeedback", { state: "reviewed", pages: [both[1]] });
+  assert.deepEqual([(await list(a)).state, (await list(b)).state], ["returned", "reviewed"]);
+  let mine = await anna("page", { id: a });
+  assert.deepEqual([mine.feedback, mine.returns.length, mine.returns[0].points, mine.returns[0].maximum], [secret, 1, 7.5, 10]);
+  assert.ok(!("draft" in mine) && !("maximum" in mine) && !("viewed" in mine));
+  await ben("page", { id: a }, 403);
+  const after = await list(a);
+  assert.deepEqual([after.drafted, after.draft, after.points, after.pointsOf], [false, 2, 7.5, 10]);
+
+  // The old draft is gone for good: a device that still has it cannot bring it back.
+  await co("draftFeedback", { id: a, rev: 1, text: "Alt" }, 409);
+  // Handed in again: the earlier feedback stays readable, the new draft stays hidden.
+  await anna("save", { id: a, rev: 2, content: [{ answer: "Besser" }], submit: true });
+  await teacher("draftFeedback", { id: a, rev: 2, text: "Zweiter Entwurf", points: 9 });
+  mine = await anna("page", { id: a });
+  assert.ok(mine.returns.length === 1 && !JSON.stringify(mine).includes("Zweiter Entwurf"));
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 3, draft: 3 }] });
+  assert.deepEqual((await anna("page", { id: a })).returns.map((x) => [x.text, x.points, x.state]), [["Zweiter Entwurf", 9, "reviewed"], [secret, 7.5, "returned"]]);
+  // A correction of the feedback, and nobody loses it through an empty one.
+  await teacher("returnFeedback", { state: "reviewed", pages: [{ id: a, rev: 4, draft: 4 }] }, 400);
+  await teacher("draftFeedback", { id: a, rev: 4, text: "Doch nochmal", points: null });
+  await teacher("returnFeedback", { state: "returned", pages: [{ id: a, rev: 4, draft: 5 }] });
+  assert.equal((await anna("page", { id: a })).page.state, "returned");
+  // An app before 1.10 corrects: the list goes on.
+  await anna("save", { id: a, rev: 5, content, submit: true });
+  assert.deepEqual(await teacher("review", { id: a, rev: 6, state: "reviewed", feedback: "Alte App" }), { rev: 7, state: "reviewed" });
+  assert.deepEqual((await anna("page", { id: a })).returns.map((x) => x.text), ["Alte App", "Doch nochmal", "Zweiter Entwurf", secret]);
+
+  // A new school year takes the points of the task, never those of people. Accounts can still go.
+  const copy = await teacher("copyCourse", { course, title: "Neu" });
+  assert.equal(s.sql("select count(*) as n from task_points t join nodes n on n.id=t.node where n.course=?", copy.id)[0].n, 1);
+  assert.equal(s.sql("select count(*) as n from feedback_returns r join nodes n on n.id=r.node where n.course=?", copy.id)[0].n, 0);
+  await teacher("draftFeedback", { id: c, rev: 0, text: "Entwurf", points: 1 });
+  for (const who of [cem, teacher]) await s.admin("deleteUser", { user: who.id });
+  assert.equal(s.sql("select count(*) as n from feedback_drafts where node=?", c)[0].n, 0);
+  assert.equal((await anna("page", { id: a })).returns.length, 4);
+  assert.deepEqual(s.sql("pragma foreign_key_check"), []);
 });

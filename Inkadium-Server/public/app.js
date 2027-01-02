@@ -1,6 +1,6 @@
 import { majorityLandscape } from "./app/format.js";
 import { courseDrawing } from "./app/course-drawing.js";
-import { recipients, hasFeedback, clearFeedback, feedbackDraft } from "./app/course-tools.js";
+import { recipients, hasFeedback, clearFeedback, feedbackDraft, sendDrafts, points, number } from "./app/course-tools.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav");
@@ -21,7 +21,7 @@ const roles = {
     open: "In Arbeit",
     submitted: "Abgegeben",
     returned: "Zur Überarbeitung",
-    reviewed: "Korrigiert",
+    reviewed: "Zurückgegeben",
   };
 const paths = {
   user: "M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
@@ -185,7 +185,7 @@ async function api(op, data = {}) {
     body: JSON.stringify({ op, api: 2, ...data }),
   });
   const v = await r.json();
-  if (!r.ok) throw Error(v.error);
+  if (!r.ok) throw Object.assign(Error(v.error), { status: r.status });
   return v;
 }
 async function run(fn) {
@@ -574,10 +574,18 @@ const dueLine = (n) =>
     n.due ? dueHint(n) : "",
     n.handed && !unfinished(n) ? "abgegeben " + when(n.handed) : "",
     !unfinished(n) && late(n) ? "verspätet" : "",
+    n.returned ? "zurückgegeben " + when(n.returned) : "",
+    staff && n.points != null ? score(n.points, n.pointsOf) : "",
   ].filter(Boolean).join(" · ");
+// Teachers also see whether somebody looked at a page that was not handed in.
+const progress = (n) =>
+  staff && n.owner && n.state === "open" ? (n.viewed ? "Angesehen" : "Nicht abgegeben")
+    : n.state === "submitted" && late(n) ? "Verspätet abgegeben" : states[n.state];
 const stateTags = (n) =>
   (overdue(n) ? '<span class="tag overdue">Überfällig</span>' : "") +
-  (n.state ? `<span class="tag ${n.state}">${states[n.state]}</span>` : "");
+  (n.drafted ? '<span class="tag">Entwurf</span>' : "") +
+  (n.state ? `<span class="tag ${n.state}">${progress(n)}</span>` : "");
+const score = (x, most) => number(x) + " von " + number(most) + (most === 1 ? " Punkt" : " Punkten");
 function dueFields(due) {
   const d = due && new Date(due * 1000 - new Date(due * 1000).getTimezoneOffset() * 6e4).toISOString();
   return `<div class="due"><label>Frist<input type="date" name="date" value="${d ? d.slice(0, 10) : ""}"></label><label>Uhrzeit<input type="time" name="time" value="${d ? d.slice(11, 16) : "23:59"}"></label></div>`;
@@ -612,8 +620,7 @@ function tasks() {
     };
   }).sort((a, b) => !!b.pending - !!a.pending || (a.due === b.due ? a.title.localeCompare(b.title, "de", { numeric: true }) : a.due - b.due));
 }
-// Everything that was handed in at least once, so the position stays while correcting.
-const handedCopies = (source) => (tasks().find((t) => t.source === source)?.list ?? []).filter((n) => n.state !== "open");
+const taskCopies = (source) => tasks().find((t) => t.source === source)?.list ?? [];
 function nextPending(list, id) {
   const i = list.findIndex((p) => p.id === id);
   return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((p) => p.state === "submitted");
@@ -621,11 +628,50 @@ function nextPending(list, id) {
 const openTasks = new Set();
 const nameRows = (t) =>
   t.list.map((n) =>
-    `<div class="row line"><span class="grow"><strong>${esc(person(n.owner))}</strong>${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n))}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`).join("");
+    `<div class="row line"><input type="checkbox" name="chosen" value="${n.id}" aria-label="${esc(person(n.owner))} auswählen"><span class="grow"><strong>${esc(person(n.owner))}</strong>${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n))}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`).join("") +
+  `<div class="row bulk">${btn("Alle mit Abgabe oder Entwurf auswählen", "chooseReady", t.source)}${btn("Ausgewählte zur Überarbeitung …", "bulkReturned", t.source)}${btn("Ausgewählte zurückgeben …", "bulkReviewed", t.source, "primary")}</div>`;
+// Several people at once. Nobody gets an empty answer to work that was never handed in.
+const returnable = (n) => n.state === "submitted" || n.drafted;
+async function bulk(source, state) {
+  const box = $(`[data-task="${source}"]`);
+  const ids = [...box.querySelectorAll("[name=chosen]:checked")].map((x) => x.value);
+  if (!ids.length) throw Error("Zuerst Personen auswählen.");
+  // What this browser still holds belongs to it.
+  await sendDrafts(user.id, null, (d) => api("draftFeedback", d));
+  await load();
+  const chosen = ids.map(node).filter(Boolean), ready = chosen.filter(returnable), rest = chosen.filter((n) => !returnable(n));
+  const names = (list) => esc(list.map((n) => person(n.owner)).join(", "));
+  const people = (n) => n + (n === 1 ? " Person" : " Personen");
+  if (!ready.length) throw Error("Ohne Abgabe und ohne Entwurf gibt es nichts zurückzugeben.");
+  const plain = ready.filter((n) => !n.drafted);
+  const sure = await ask(
+    `${ready.length === 1 ? "1 Arbeit" : ready.length + " Arbeiten"} ${state === "returned" ? "zur Überarbeitung " : ""}zurückgeben?`,
+    `<p>${names(ready)}</p>` +
+      (plain.length ? `<p class="muted">${people(plain.length)} ohne Text und Punkte: ${names(plain)}</p>` : "") +
+      (rest.length ? `<p class="muted">Übersprungen, weil ohne Abgabe und ohne Entwurf: ${names(rest)}</p>` : ""),
+    "Zurückgeben",
+  );
+  if (!sure) return;
+  const done = await api("returnFeedback", { state, pages: ready.map((n) => ({ id: n.id, rev: n.rev, draft: n.draft })) });
+  await home();
+  msg(`An ${people(done.pages.length)} zurückgegeben.`);
+}
+async function changeMaximum(n) {
+  const data = await ask(
+    "Höchstpunktzahl",
+    `<p>Gilt für alle Kopien dieser Aufgabe. Schon zurückgegebene Punkte bleiben, wie sie sind.</p><label>Punkte (leer = ohne Punkte)<input name="maximum" inputmode="decimal" maxlength="7" autocomplete="off" value="${n.maximum == null ? "" : number(n.maximum)}"></label>`,
+    "Speichern",
+  );
+  if (!data) return false;
+  const maximum = points(data.get("maximum"));
+  if (Number.isNaN(maximum)) throw Error("Bitte eine Zahl eingeben.");
+  await api("setMaximum", { id: n.id, maximum, before: n.maximum ?? null });
+  return true;
+}
 function taskHTML(t) {
   const due = t.dues.length > 1 ? "Verschiedene Fristen" : t.dues[0] ? "Frist " + when(t.dues[0]) : "Ohne Frist";
   const open = openTasks.has(t.source);
-  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.list.length} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}</div>
+  return `<div class="task"><div class="row"><span class="grow"><strong>${esc(t.title)}</strong><br><small>${due} · ${t.handed} von ${t.list.length} abgegeben${t.over ? `, ${t.over} überfällig` : ""}</small></span>${t.pending ? `<span class="tag submitted">${t.pending} zu korrigieren</span>${btn("Korrigieren", "correct", t.source, "primary")}` : ""}${btn("Frist …", "due", t.source)}${btn("Punkte …", "maximum", t.list[0].id)}</div>
     <details data-key="task:${t.source}" data-task="${t.source}" ${open ? "open" : ""}><summary>Namen<span class="sr"> zu ${esc(t.title)}</span></summary><div>${open ? nameRows(t) : ""}</div></details></div>`;
 }
 // Name lists are only built when somebody opens them.
@@ -668,7 +714,7 @@ function myTasksHTML(list) {
   const older = list.filter((n) => !marked(n)).sort((a, b) => b.updated - a.updated);
   const row = (n) =>
     `<div class="row line mine ${overdue(n) ? "overdue" : n.state === "returned" ? "returned" : ""}"><span class="grow"><strong>${esc(n.title)}</strong>${n.fresh ? newMark : ""}<br><small>${esc(dueLine(n) || "Ohne Frist")}</small></span>${stateTags(n)}${btn("Öffnen", "go", n.id)}</div>`;
-  return `<article><h2>Meine Aufgaben</h2>${now.map(row).join("") || '<p class="muted">Gerade ist nichts zu tun.</p>'}${older.length ? fold("fertig", `Früher abgegeben und korrigiert · ${older.length}`, older.map(row).join("")) : ""}</article>`;
+  return `<article><h2>Meine Aufgaben</h2>${now.map(row).join("") || '<p class="muted">Gerade ist nichts zu tun.</p>'}${older.length ? fold("fertig", `Früher abgegeben und zurückgegeben · ${older.length}`, older.map(row).join("")) : ""}</article>`;
 }
 
 // Feedback snippets of this account, kept on this device.
@@ -766,6 +812,7 @@ async function load(id = cid) {
   const old = !active && id && staff ? (await api("courses", { archived: true })).courses.find((c) => c.id === id) : null;
   archived = !!old;
   cid = active?.id || old?.id || courses[0]?.id || null;
+  if (staff) await sendDrafts(user.id, editor?.id, (d) => api("draftFeedback", d));
   course = cid ? await api("course", { course: cid }) : null;
 }
 // Shows the current place. Every place has its own address.
@@ -1177,8 +1224,15 @@ async function readFile({ title, body = "", asset }) {
   }
   return pages;
 }
+// What was given back, the latest first. Earlier answers stay readable.
+function returnsHTML(list) {
+  if (!list?.length) return "";
+  const one = (r) =>
+    `<div class="given"><small>${r.at ? "Zurückgegeben am " + when(r.at) : "Früher zurückgegeben"}${r.points === null ? "" : " · <strong>" + score(r.points, r.maximum) + "</strong>"}</small>${r.text ? `<div class="body">${esc(r.text)}</div>` : ""}</div>`;
+  return `<section class="returns"><b>Rückmeldung</b>${one(list[0])}${list.length > 1 ? `<details><summary>Frühere Rückmeldungen · ${list.length - 1}</summary>${list.slice(1).map(one).join("")}</details>` : ""}</section>`;
+}
 async function openPage(data) {
-  const { page: job, pages, links, feedback, correction } = data,
+  const { page: job, pages, links, correction } = data,
     edit = !staff && job.owner === user.id && ["open", "returned"].includes(job.state),
     correcting = staff && job.area === "student";
   const content = data.content;
@@ -1194,21 +1248,22 @@ async function openPage(data) {
     history = [],
     zoom = 100;
   document.body.dataset.page = "work";
-  const review = correcting && job.state === "submitted";
+  const review = correcting;
   const here = node(job.id), mineSubmitted = !staff && job.owner === user.id && job.state === "submitted";
   const begun = correction && !correction.stale;
-  const peers = correcting && here?.source ? handedCopies(here.source) : [];
+  const peers = correcting && here?.source ? taskCopies(here.source) : [];
   const pending = peers.filter((p) => p.state === "submitted");
   const at = peers.findIndex((n) => n.id === job.id);
   const step = (label, to) => (to ? btn(label, "peer", to.id) : btn(label, "peer").replace("<button", "<button disabled"));
-  $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Abgabe", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Abgabe ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie herunterladen", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
+  $("#view").innerHTML = `${crumbs()}${at < 0 ? "" : `<div class="row peers">${step("‹ Vorige Person", peers[at - 1])}<strong>${at + 1} von ${peers.length}</strong>${step("Nächste Person ›", peers[at + 1])}</div>`}<div class="row"><h2 class="grow">${esc(job.title)}${data.name ? " · " + esc(data.name) : ""}</h2>${here ? stateTags(here) : ""}<span id="status" role="status"></span>${edit ? btn("Sichern", "save") + btn("Abgeben", "submit", "", "primary") + btn("Kopie herunterladen", "backup") : ""}${mineSubmitted && !begun ? btn("Abgabe zurückziehen", "withdraw") : ""}</div>
  ${here && (here.due || here.handed) ? `<p class="muted">${esc(dueLine(here))}</p>` : ""}${mineSubmitted && begun ? '<p class="muted">Die Korrektur hat schon begonnen, die Abgabe bleibt bestehen.</p>' : ""}
  <div class="row pageActions">${actions(job.id)}</div>
- ${feedback ? '<article class="body"><b>Rückmeldung</b><br>' + esc(feedback) + "</article>" : ""}
+ ${!staff && data.returns?.length ? "<article>" + returnsHTML(data.returns) + "</article>" : ""}
  ${correction?.stale ? '<p class="warn">Die Korrektur bezieht sich auf einen älteren Stand dieser Seite.</p>' : ""}
  <div class="${review ? "reviewGrid" : "workGrid"}"><article><p id="body" class="body"></p><div class="tools">${btn("‹ Voriges", "prev")}<b id="number"></b>${btn("Nächstes ›", "next")}${btn("− Kleiner", "out")}${btn("+ Größer", "in")}${tools ? (correcting ? "<b>Korrektur</b>" : "") + btn("Stift", "pen", "", "active") + btn("Text", "text") + '<input id="insertText" maxlength="1000" placeholder="Text eingeben, dann platzieren" hidden>' + btn("Radierer", "erase") + `<select id="rub" aria-label="Radiermodus" hidden><option value="10">Teilstück · Mittel</option><option value="4">Teilstück · Klein</option><option value="24">Teilstück · Groß</option><option value="0">Ganzer Strich</option></select><input type="color" value="${correcting ? "#c8102e" : "#000000"}" aria-label="Farbe"><input type="range" min="1" max="16" value="3" aria-label="Strichbreite">` + btn("Rückgängig", "undo") + btn("Leiste …", "custom") : ""}${correction ? box("layer", "1", "Korrektur zeigen", true) : ""}${btn("Drucken", "print")}</div>
  <div class="paper"><div class="sheet"><canvas width="1600" class="${tools ? "edit" : ""}"></canvas></div></div>${btn("⌖ Zentrieren", "center", "", "center")}<label>Antwort<textarea maxlength="50000" id="answers" ${edit ? "" : "readonly"}></textarea></label></article>
- ${review ? '<article class="reviewNote"><h2>Rückmeldung</h2><small id="noteStatus" role="status">Privat bis zur Rückgabe oder zum Abschluss</small><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung">' + esc(feedback) + "</textarea>" + snippetsHTML() + btn("Überarbeiten lassen", "returned") + " " + btn("Korrektur abschließen", "reviewed", "", "primary") + "</article>" : ""}</div>${statusHTML(job.id)}`;
+ ${review ? '<article class="reviewNote"><h2>Rückmeldung</h2><small id="noteStatus" role="status"></small><div id="clash" class="warn" hidden><strong>Andere Fassung auf dem Server</strong><p></p>' + btn("Andere übernehmen", "theirs") + " " + btn("Meine behalten", "ours") + '</div><textarea id="feedback" maxlength="10000" aria-label="Rückmeldung"></textarea><div class="row points">' +
+    (data.maximum === null ? "" : `<label>Punkte <input id="points" inputmode="decimal" maxlength="7" autocomplete="off"></label><span>von ${number(data.maximum)}</span>`) + btn(data.maximum === null ? "Punkte vergeben …" : "Ändern …", "most") + "</div>" + snippetsHTML() + btn("Zur Überarbeitung zurückgeben", "returned") + " " + btn("Zurückgeben", "reviewed", "", "primary") + returnsHTML(data.returns) + "</article>" : ""}</div>${statusHTML(job.id)}`;
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d"),
     ans = $("#answers"),
@@ -1216,8 +1271,8 @@ async function openPage(data) {
   if (review) $(".reviewNote").prepend(ans.closest("label"));
   if (at >= 0) {
     const select = document.createElement("select");
-    select.setAttribute("aria-label", "Abgabe wählen");
-    for (const p of peers) select.add(new Option(person(p.owner) + " · " + states[p.state], p.id, false, p.id === job.id));
+    select.setAttribute("aria-label", "Person wählen");
+    for (const p of peers) select.add(new Option(person(p.owner) + " · " + progress(p), p.id, false, p.id === job.id));
     select.onchange = () => {
       const target = select.value;
       select.value = job.id;
@@ -1435,7 +1490,11 @@ async function openPage(data) {
     }, 1500);
   }
   const note = $("#feedback");
-  const draft = note && feedbackDraft(user.id, job, note, $("#noteStatus"));
+  const draft = note && feedbackDraft({
+    user: user.id, job, draft: data.draft, legacy: "inkadium:feedback:" + user.id + ":" + job.id + ":" + job.version,
+    text: note, score: $("#points"), status: $("#noteStatus"), clash: $("#clash"),
+    send: (d) => api("draftFeedback", d), fetch: async () => (await api("page", { id: job.id })).draft,
+  });
   if (edit)
     ans.oninput = () => {
       content[index].answer = ans.value;
@@ -1454,7 +1513,7 @@ async function openPage(data) {
     saving: () => saving,
     save,
     id: job.id,
-    stamp: () => [job.rev, correctionRev, job.state].join(),
+    stamp: () => [job.rev, correctionRev, job.state, data.returns?.[0]?.at ?? 0].join(),
     readOnly: !edit,
     async action(a) {
       if (drawing?.busy?.()) return;
@@ -1471,6 +1530,14 @@ async function openPage(data) {
         $(".paper").closest("article").scrollIntoView();
       }
       if (a === "print") return printSheets();
+      if (a === "theirs" || a === "ours") return draft.choose(a === "theirs");
+      if (a === "most") {
+        if (!(await draft.flush())) return;
+        if (dirty) await save();
+        if (!(await changeMaximum({ id: job.id, maximum: data.maximum }))) return;
+        await load();
+        return go(job.id);
+      }
       if (a === "custom") {
         const choices = await ask("Werkzeugleiste", Object.entries(extras).map(([key, label]) =>
           box("visible", key, label, !$(`.tools [data-do="${key}"]`).hidden)).join("") +
@@ -1522,18 +1589,22 @@ async function openPage(data) {
         if (dirty) await save();
         note.readOnly = true;
         try {
-          await api("review", {
-            id: job.id, rev: job.rev, state: a, feedback: note.value,
-          });
+          if (!(await draft.flush())) throw Error("Nicht zurückgegeben. " + $("#noteStatus").textContent);
+          await api("returnFeedback", { state: a, pages: [{ id: job.id, rev: job.rev, draft: draft.rev() }] });
         } finally {
           note.readOnly = false;
         }
-        draft?.clear();
+        draft.clear();
         editor = null;
+        if (job.state !== "submitted") {
+          await load();
+          await go(job.id);
+          return msg("Zurückgegeben.");
+        }
         const source = node(job.id)?.source;
         if (!source) return home();
         await load();
-        const next = nextPending(handedCopies(source), job.id);
+        const next = nextPending(taskCopies(source), job.id);
         if (next) return go(next.id);
         await go("");
         msg("Alle Abgaben dieser Aufgabe sind korrigiert.");
@@ -1555,6 +1626,8 @@ async function followLink(id) {
 // Saves what is open before another place appears.
 async function settle() {
   if (editor?.saving()) throw Error("Bitte Speicherung abwarten.");
+  // Without a connection it stays in this browser and goes out later.
+  await editor?.note?.flush();
   if (dirty && editor) {
     try {
       await editor.save();
@@ -1743,6 +1816,11 @@ document.onclick = (e) => {
       r.querySelector("input").focus();
       return;
     }
+    if (a === "chooseReady") {
+      for (const x of $(`[data-task="${id}"]`).querySelectorAll("[name=chosen]")) x.checked = returnable(node(x.value));
+      return;
+    }
+    if (a === "bulkReturned" || a === "bulkReviewed") return bulk(id, a === "bulkReturned" ? "returned" : "reviewed");
     const n = node(id);
     if (a === "move") return moveTo(n);
     if (a === "distribute") return distribute(n);
@@ -1760,6 +1838,7 @@ document.onclick = (e) => {
     }
     if (a === "restore") await api("restoreNode", { id });
     if (a === "due" && !(await changeDue(id))) return;
+    if (a === "maximum" && !(await changeMaximum(n))) return;
     if (a === "renameCourse") {
       const data = await ask("Kurs umbenennen", `<label>Name<input name="title" required maxlength="150" value="${esc(course.course.title)}"></label>`, "Speichern");
       if (!data) return;
@@ -1783,7 +1862,11 @@ document.onclick = (e) => {
     for (const key of kept) main.querySelector(`[data-key="${key}"]`)?.setAttribute("open", "");
   });
 };
-window.addEventListener("online", () => editor?.retry());
+window.addEventListener("online", () => {
+  editor?.retry();
+  editor?.note?.flush();
+  if (staff) sendDrafts(user.id, editor?.id, (d) => api("draftFeedback", d));
+});
 window.addEventListener("pagehide", () => editor?.backup());
 document.addEventListener("visibilitychange", () => { if (document.hidden) editor?.backup(); });
 document.addEventListener("keydown", (e) => {
@@ -1840,9 +1923,9 @@ setInterval(async () => {
       await run(home);
       return msg("Diese Seite ist nicht mehr verfügbar.");
     }
-    if ([n.rev, n.correction ?? 0, n.state].join() === stamp) return;
+    if ([n.rev, n.correction ?? 0, n.state, n.returned ?? 0].join() === stamp) return;
     if (current.readOnly && !typing) await run(show);
-    else msg("Es gibt einen neueren Stand dieser Seite. Zum Anzeigen neu öffnen.");
+    else msg(n.rev === Number(stamp.split(",")[0]) && !staff ? "Es gibt eine neue Rückmeldung zu dieser Seite. Zum Anzeigen neu öffnen." : "Es gibt einen neueren Stand dieser Seite. Zum Anzeigen neu öffnen.");
   } catch (e) {
     if (idle()) msg("Synchronisierung pausiert · " + e.message);
   } finally {

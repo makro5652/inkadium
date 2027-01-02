@@ -476,7 +476,7 @@ export async function app({
           ...(staff ? [] : [me.id]),
         ).map((x) => [x.course, x.n]),
       );
-      return { api: 2, sources: true, courses: list.map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })) };
+      return { api: 2, sources: true, feedback: true, courses: list.map((c) => ({ ...c, waiting: waiting.get(c.id) ?? 0 })) };
     }
     if (op === "createCourse") {
       requireValue(staff);

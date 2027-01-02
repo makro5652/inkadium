@@ -52,7 +52,7 @@ export function recipients(dialog, groups) {
   refresh();
 }
 
-// Only the current account and submission can reopen this text. No pupil sees it before review.
+// Drafts that are not on the server yet. Only the same account reopens them. No pupil sees them before they are given back.
 const prefix = (user) => "inkadium:feedback:" + user + ":";
 export function hasFeedback(user) {
   try { return Object.keys(localStorage).some((key) => key.startsWith(prefix(user))); }
@@ -63,29 +63,117 @@ export function clearFeedback(user) {
     for (const key of Object.keys(localStorage)) if (key.startsWith(prefix(user))) localStorage.removeItem(key);
   } catch {}
 }
-export function feedbackDraft(user, job, field, status) {
-  const key = prefix(user) + job.id + ":" + job.version;
-  let pending = false;
-  const saved = "Privater Entwurf · lokal gesichert";
+const local = (key) => {
   try {
-    const value = localStorage.getItem(key);
-    if (value !== null) { field.value = value; status.textContent = saved; }
-  } catch {}
-  field.oninput = () => {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v && typeof v.text === "string" ? v : null;
+  } catch { return null; }
+};
+export const points = (text) => {
+  const t = text.trim().replace(",", ".");
+  return t === "" ? null : /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+};
+export const number = (x) => String(x).replace(".", ",");
+const clock = (s) => new Date(s * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+// Written here first, then sent. "send" fails with a status if the server answered, without one if it was not reached.
+export function feedbackDraft({ user, job, draft, legacy, text, score, status, clash, send, fetch }) {
+  const key = prefix(user) + job.id;
+  let rev = draft.rev, open = false, unstored = false, conflict = null, timer, running;
+  const values = () => ({ text: text.value, points: score?.value ?? "", rev });
+  const show = (v) => { text.value = v.text; if (score) score.value = v.points === null ? "" : number(v.points); };
+  const say = (t) => { status.textContent = t; };
+  const rest = () => say(draft.updated && (text.value || score?.value) ? "Entwurf gespeichert · " + clock(draft.updated) : "Für Lernende erst nach dem Zurückgeben sichtbar");
+  const drop = () => { try { localStorage.removeItem(key); } catch {} };
+  function store() {
+    try { localStorage.setItem(key, JSON.stringify(values())); unstored = false; } catch { unstored = true; }
+  }
+  function collide(other) {
+    conflict = other;
+    say("Es gibt zwei Fassungen dieses Entwurfs. Bitte eine auswählen.");
+    clash.hidden = false;
+    clash.querySelector("p").textContent = (other.text || "Ohne Text") + (other.points === null ? "" : " · " + number(other.points) + " Punkte");
+  }
+  function input() {
+    open = true;
+    store();
+    say(unstored ? "Nicht gesichert · Browserspeicher prüfen" : "Auf diesem Gerät gesichert …");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 900);
+  }
+  // True if the server has what the fields show.
+  async function once() {
+    const sent = values(), value = points(sent.points);
+    if (Number.isNaN(value)) { say("Punkte bitte als Zahl eingeben, zum Beispiel 7 oder 7,5."); return false; }
     try {
-      localStorage.setItem(key, field.value);
-      pending = false;
-      status.textContent = saved;
-    } catch {
-      pending = true;
-      status.textContent = "Nicht gesichert · Browserspeicher prüfen";
+      const done = await send({ id: job.id, rev, text: sent.text, points: value });
+      rev = done.rev;
+      draft.updated = done.updated;
+    } catch (e) {
+      if (e.status === 409) {
+        const other = await fetch().catch(() => null);
+        if (other) collide(other);
+      } else say(e.status ? e.message : "Offline · Entwurf auf diesem Gerät gesichert");
+      return false;
     }
-  };
+    if (text.value !== sent.text || (score?.value ?? "") !== sent.points) { store(); return once(); }
+    open = unstored = false;
+    drop();
+    rest();
+    return true;
+  }
+  async function flush() {
+    clearTimeout(timer);
+    if (running) await running;
+    if (conflict) return false;
+    if (!open) return true;
+    running = once().finally(() => { running = null; });
+    return running;
+  }
+  show(draft);
+  const old = localStorage.getItem(legacy);
+  const mine = local(key) ?? (old === null ? null : { text: old, points: "", rev: draft.rev });
+  if (mine) {
+    open = true;
+    text.value = mine.text;
+    if (score) score.value = mine.points;
+    store();
+    if (old !== null) localStorage.removeItem(legacy);
+    if (mine.rev === draft.rev) timer = setTimeout(flush, 300);
+    else if (mine.text === draft.text && points(mine.points) === draft.points) { open = false; drop(); rest(); }
+    else collide(draft);
+  } else rest();
+  text.oninput = input;
+  if (score) score.oninput = input;
   return {
-    pending: () => pending,
-    clear() {
-      pending = false;
-      try { localStorage.removeItem(key); } catch {}
+    pending: () => unstored,
+    conflict: () => !!conflict,
+    rev: () => rev,
+    flush,
+    choose(theirs) {
+      if (!conflict) return;
+      rev = conflict.rev;
+      draft.updated = conflict.updated;
+      if (theirs) { show(conflict); open = false; drop(); }
+      conflict = null;
+      clash.hidden = true;
+      theirs ? rest() : input();
     },
+    clear() { clearTimeout(timer); open = unstored = false; drop(); },
   };
+}
+// Drafts of other pages that were written without a connection. A newer one on the server stays, the page asks then.
+export async function sendDrafts(user, except, send) {
+  let keys = [];
+  try { keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix(user))); } catch {}
+  for (const key of keys) {
+    const id = key.slice(prefix(user).length), v = local(key), value = v && points(v.points);
+    if (!v || id === except || Number.isNaN(value)) continue;
+    try {
+      await send({ id, rev: v.rev, text: v.text, points: value });
+      localStorage.removeItem(key);
+    } catch (e) {
+      if (!e.status) return;
+    }
+  }
 }

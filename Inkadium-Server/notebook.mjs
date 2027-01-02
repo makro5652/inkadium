@@ -1,6 +1,7 @@
 // Course notebooks: tree, rights, groups, distribution and corrections.
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { feedback, tables } from "./feedback.mjs";
 import { bad, now, pageList, requireValue, str, workList } from "./checks.mjs";
 const uid = () => randomUUID();
 const hidden = "Nicht freigegeben.";
@@ -55,7 +56,8 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
   const version = get("PRAGMA user_version").user_version;
   if (version > 2) throw Error("Die Datenbank stammt von einer neueren Inkadium-Version.");
   if (version < 2) upgrade();
-  db.exec(added);
+  db.exec(added + tables);
+  const notes = feedback({ get, all, run, atomic });
 
   function addNode(n) {
     const pos =
@@ -358,6 +360,7 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
               ).map((x) => [x.node, x.expires])
             : [],
         );
+        const marks = notes.course(c.id, staff);
         // Teachers: work handed in. Students: any change, corrections included.
         const fresh = (n, l) =>
           (!staff || (n.area === "student" && l.state === "submitted")) &&
@@ -372,7 +375,7 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
               rev: l.rev, version: l.version, state: l.state, updated: l.updated,
               ...(staff && { mine: !!l.mine, ...(n.area !== "student" && { editable: !!l.editable }) }), correction: l.crev ?? null,
               stale: l.crev != null && l.base !== l.version,
-              ...(n.area === "student" && { due: l.due, handed: l.handed }),
+              ...(n.area === "student" && { due: l.due, handed: l.handed, ...marks(n) }),
               ...(fresh(n, l) && { fresh: true }),
             }),
           };
@@ -477,6 +480,7 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
           },
           name: p.owner && staff ? get("select name from users where id=?", p.owner).name : "",
           pages, links: JSON.parse(p.links), feedback: p.feedback,
+          ...(p.area === "student" && notes.page(p, staff)),
           content: p.content
             ? JSON.parse(p.content)
             : pages.map(() => ({ answer: "", strokes: [], texts: [] })),
@@ -659,6 +663,7 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
             const links = JSON.parse(l.links).map((k) => ({ ...k, target: copies.get(k.target) ?? null }));
             // The sheet is shared until one side changes its page.
             addLeaf(copies.get(n.id), l.sheet, { links: JSON.stringify(links), author: me.id, rev: 1 });
+            notes.copyMaximum(n.id, copies.get(n.id));
           }
           copySources(a.course, copies, leaves);
           return { id };
@@ -680,6 +685,8 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
         );
         return {};
       },
+      ...notes.ops(staff, leaf),
+      // Apps before 1.10. The draft of somebody else stays.
       review(a) {
         const p = leaf(a.id);
         requireValue(staff);
@@ -689,11 +696,8 @@ export function notebook({ db, get, all, run, atomic, directory, license, media 
           409,
         );
         requireValue(p.rev === a.rev, "Neuerer Stand vorhanden.", 409);
-        run(
-          "update leaves set feedback=?,state=?,rev=rev+1,updated=? where node=?",
-          str(a.feedback, 10000, true), a.state, now(), p.id,
-        );
-        return { rev: p.rev + 1, state: a.state };
+        const { rev, state } = atomic(() => notes.give(p, a.state, str(a.feedback, 10000, true)));
+        return { rev, state };
       },
       correct(a) {
         const p = leaf(a.id);
