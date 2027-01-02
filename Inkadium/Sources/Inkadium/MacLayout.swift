@@ -3,7 +3,6 @@ import SwiftUI
 // The layout "macOS": the window of a current Apple app. Toolbar and sidebar come from the system,
 // so they follow its look by themselves (Liquid Glass from macOS 26 on). The tools float on glass.
 extension Desk {
-  #if os(macOS)
   var macLayout: some View {
     NavigationSplitView(
       columnVisibility: Binding(
@@ -33,22 +32,34 @@ extension Desk {
         }
         referencePane
       }
-      .background(Color(nsColor: .underPageBackgroundColor))
+      #if os(macOS)
+        .background(Color(nsColor: .underPageBackgroundColor))
+      #else
+        .background(Color(uiColor: .secondarySystemBackground))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(m.focusMode ? .hidden : .visible, for: .navigationBar)
+      #endif
       .toolbar { macToolbar }
     }
+    #if os(macOS)
     .navigationTitle(macTitle)
     .modifier(NoTitle())
     .toolbar(m.focusMode ? .hidden : .automatic, for: .windowToolbar)
+    #else
+      .navigationSplitViewStyle(.balanced)
+    #endif
     .background {
       Button("Seiten ein- oder ausklappen") { showMacSide(!macSide) }.keyboardShortcut("s", modifiers: [.control, .command])
         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
     }
   }
   // For the Window menu. Before macOS 15 it cannot be taken out of the toolbar, and the class need not read it.
+  #if os(macOS)
   var macTitle: String {
     if #available(macOS 15, *), !m.privacy { return m.page.name }
     return ""
   }
+  #endif
   func showMacSide(_ on: Bool) {
     guard !m.privacy, !m.focusMode else { return }
     m.studio = false
@@ -59,13 +70,19 @@ extension Desk {
     !m.privacy && !m.focusMode && !m.studio && (m.showSide || choosingBook)
   }
   @ToolbarContentBuilder var macToolbar: some ToolbarContent {
+    #if os(macOS)
     ToolbarItem(placement: .navigation) { if !m.privacy { placePicker } }
     // Without a title nothing else pushes the buttons to the edge.
     ToolbarItem(placement: .principal) { Spacer() }
+    #else
+    ToolbarItem(placement: .topBarLeading) {
+      if !m.privacy { placePicker.frame(width: narrow || (tight && macSide) || (macSide && teacherHere) ? 165 : 360) }
+    }
+    #endif
     ToolbarItemGroup(placement: .primaryAction) {
       if m.privacy {
         Button("Ansicht beenden") { togglePrivacy() }
-      } else {
+      } else if !narrow {
         Button { m.performUndo(false) } label: { Label("Rückgängig", systemImage: "arrow.uturn.backward") }
           .disabled(m.past.isEmpty && !m.editingInline).help("Rückgängig")
         Button { m.performUndo(true) } label: { Label("Wiederholen", systemImage: "arrow.uturn.forward") }
@@ -87,14 +104,15 @@ extension Desk {
       } label: { Label("Übersicht", systemImage: "square.grid.2x2") }
         .help("Übersicht").popover(isPresented: popped(.overview)) { compactOverview }
       Button { pop = .view } label: { Label("Ansicht", systemImage: "rectangle.inset.filled") }
-        .help("Ansicht").popover(isPresented: popped(.view)) { fitted { compactView } }
-        // A toolbar item ignores a popover of its background.
-        .popover(isPresented: popped(.layers)) { LayerPanel(m: m) }
+        .help("Ansicht")
+        .popover(isPresented: Binding(get: { pop == .view || pop == .layers }, set: { if !$0 { pop = nil } })) {
+          if pop == .layers { LayerPanel(m: m).presentationCompactAdaptation(.popover) }
+          else { fitted { compactView } }
+        }
       Menu { moreItems } label: { Label("Mehr", systemImage: "ellipsis") }
         .menuIndicator(.hidden).help("Weitere Funktionen")
     }
   }
-  #endif
   var mac: Bool { design == "macOS" }
   var sideTools: Bool { mac && !collapsedTools && ["links", "rechts"].contains(toolEdge) }
 }
@@ -114,15 +132,11 @@ struct Glass: ViewModifier {
   var radius: CGFloat = 16
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    #if os(macOS)
-      if #available(macOS 26, *) {
-        content.clipShape(shape).glassEffect(.regular, in: shape)
-      } else {
-        content.clipShape(shape).background(.regularMaterial, in: shape)
-          .overlay(shape.stroke(.separator, lineWidth: 0.5)).shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-      }
-    #else
+    if #available(macOS 26, iOS 26, *) {
+      content.clipShape(shape).glassEffect(.regular, in: shape)
+    } else {
       content.clipShape(shape).background(.regularMaterial, in: shape)
-    #endif
+        .overlay(shape.stroke(.separator, lineWidth: 0.5)).shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+    }
   }
 }

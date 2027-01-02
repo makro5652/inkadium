@@ -130,6 +130,7 @@ final class Canvas: NSView {
       if m.unplaced { m.standardView() }
       _ = input
       tiles.update()
+      if m.still == nil && !m.blackout { m.projector?.contentView?.needsDisplay = true }
       guard bounds.size != shown else { return }
       shown = bounds.size
       // The on-screen keyboard shrinks the canvas. Keep the edited text above it.
@@ -263,6 +264,8 @@ final class Canvas: NSView {
     if design == "Revu" { return NSColor(hex: "505052") }
     #if os(macOS)
       if design == "macOS" { return .underPageBackgroundColor }
+    #else
+      if design == "macOS" { return .secondarySystemBackground }
     #endif
     return .dynamic(light: design == "Aqua Klassik" ? "BDCEE1" : "E6EFF1", dark: "1E2128")
   }

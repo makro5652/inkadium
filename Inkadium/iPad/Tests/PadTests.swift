@@ -76,6 +76,35 @@ import XCTest
       XCTAssertEqual(m.page.items.count, 1)
     }
   }
+  func testClassDisplay() throws {
+    let external = UIWindow(frame: canvas.bounds)
+    m.startPresenting(on: external)
+    let view = try XCTUnwrap(external.contentView as? Audience)
+    view.frame = canvas.bounds
+    let f = UIGraphicsImageRendererFormat()
+    f.scale = 1
+    func color() -> [UInt8] {
+      let image = UIGraphicsImageRenderer(bounds: view.bounds, format: f).image { _ in view.draw(view.bounds) }
+      return Array(pixel(image, CGPoint(x: 100, y: 100)).prefix(3))
+    }
+    var item = Item(kind: .rect, box: CGRect(x: 50, y: 50, width: 120, height: 120), fill: "FF0000")
+    item.hidden = true
+    m.page.items = [item]
+    XCTAssertNotEqual(color(), [255, 0, 0])
+    m.page.items[0].hidden = false
+    XCTAssertEqual(color(), [255, 0, 0])
+    m.toggleStill()
+    m.page.items.removeAll()
+    XCTAssertEqual(color(), [255, 0, 0])
+    m.blackout = true
+    XCTAssertEqual(color(), [0, 0, 0])
+    m.blackout = false
+    m.toggleStill()
+    XCTAssertNotEqual(color(), [255, 0, 0])
+    m.stopPresenting()
+    XCTAssertNil(m.projector)
+    XCTAssertNil(external.contentView)
+  }
   func testTapeOnTiles() async throws {
     m.chooseTool(.tape)
     drag(CGPoint(x: 50, y: 60), CGPoint(x: 360, y: 160))

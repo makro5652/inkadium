@@ -661,8 +661,8 @@ extension Desk {
         row(fullScreen ? "Vollbild beenden" : "Vollbild", "arrow.up.left.and.arrow.down.right") {
           leave { toggleWindow() }
         }
-        row("Präsentieren", "display") { leave { m.present() } }
       #endif
+      row("Präsentieren", "display") { leave { m.present() } }
       row("Timer", "timer") { leave { timerAsked = true } }
       row("Vorlesen", "speaker.wave.2") { leave { m.readAloud() } }
       row("Bereich vorlesen", "rectangle.dashed") { leave { m.pickReadingArea() } }
@@ -730,7 +730,9 @@ extension Desk {
         Toggle("Mit dem Finger zeichnen", isOn: $fingerDraws)
       #endif
       if !m.privacy {
-        row("Ebenen · " + m.layer, "square.3.layers.3d") { leave { pop = .layers } }.disabled(m.editingInline)
+        row("Ebenen · " + m.layer, "square.3.layers.3d") {
+          if mac { pop = .layers } else { leave { pop = .layers } }
+        }.disabled(m.editingInline)
       }
       HStack {
         Text("Design")

@@ -2,6 +2,32 @@ import XCTest
 
 // Drives the real app with fingers. Start argument "-Test" uses an empty library.
 final class PadUITests: XCTestCase {
+  func testMacDesign() {
+    continueAfterFailure = false
+    XCUIDevice.shared.orientation = .landscapeLeft
+    let app = XCUIApplication()
+    app.launchArguments = ["-Test", "-NWDesign", "macOS"]
+    app.launch()
+    let canvas = app.otherElements["Zeichenfläche"].firstMatch
+    XCTAssertTrue(canvas.waitForExistence(timeout: 20))
+    shot("macOS quer")
+    app.buttons["Stift"].firstMatch.tap()
+    let point = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.55))
+    point.press(forDuration: 0.05, thenDragTo: point.withOffset(CGVector(dx: 120, dy: 60)))
+    XCTAssertTrue((canvas.value as? String)?.hasPrefix("1 ") == true)
+    app.buttons["Ansicht"].firstMatch.tap()
+    shot("macOS Ansicht")
+    let layers = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ebenen")).firstMatch
+    XCTAssertTrue(layers.waitForExistence(timeout: 4))
+    layers.tap()
+    XCTAssertTrue(app.staticTexts["Ebenen"].firstMatch.waitForExistence(timeout: 5))
+    shot("macOS Ebenen")
+    point.tap()
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+    shot("macOS hoch")
+    XCTAssertTrue(app.buttons["Ansicht"].firstMatch.isHittable)
+  }
   func testNotebookCover() {
     continueAfterFailure = false
     let app = XCUIApplication()

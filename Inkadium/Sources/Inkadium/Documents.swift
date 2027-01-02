@@ -606,7 +606,7 @@ enum Printout {
     #if os(macOS)
       return ["rtf", "docx"].contains(end)
     #else
-      return end == "rtf"
+      return ["rtf", "docx", "xlsx"].contains(end)
     #endif
   }
   // Nil: possible. Otherwise what to do instead.
@@ -618,7 +618,7 @@ enum Printout {
       if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil { return "Ausdruck: Die Datei in ihrem Programm als PDF sichern und dieses einfügen." }
       return "Für einen Ausdruck wird LibreOffice gebraucht (kostenlos). Oder die Datei in ihrem Programm als PDF sichern."
     #else
-      return "Ausdruck geht nur am Mac. Oder die Datei in ihrer App als PDF sichern."
+      return "Für dieses Format die Datei in ihrer App als PDF sichern und einfügen."
     #endif
   }
   // The result lies in a folder of its own and carries the name of the document.
@@ -682,10 +682,27 @@ enum Printout {
   private static func draw(_ url: URL, _ end: String, to out: URL) throws {
     #if os(macOS)
       let type = end == "docx" ? NSAttributedString.DocumentType.officeOpenXML : .rtf
+      let text = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
     #else
-      let type = NSAttributedString.DocumentType.rtf
+      let text: NSAttributedString
+      switch end {
+      case "docx":
+        let doc = try TextFile.docx(url)
+        guard doc.pictures == 0 else { throw SchoolError("Für einen Ausdruck mit Bildern die Word-Datei als PDF sichern und einfügen.") }
+        text = doc.text
+      case "xlsx":
+        let book = try TableFile.Book(url)
+        let sheets = try book.names.indices.map { index in
+          let rows = try book.rows(index)
+          guard rows.count <= TableFile.rows, !rows.contains(where: { $0.isEmpty }) else {
+            throw SchoolError("Für große Tabellen die Excel-Datei als PDF sichern und einfügen.")
+          }
+          return book.names[index] + "\n" + rows.map { $0.joined(separator: "  │  ") }.joined(separator: "\n")
+        }
+        text = NSAttributedString(string: sheets.joined(separator: "\n\n"), attributes: [.font: UIFont.monospacedSystemFont(ofSize: 11, weight: .regular)])
+      default: text = try TextFile.rtf(url)
+      }
     #endif
-    let text = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
     guard text.length > 0, let c = CGContext(out as CFURL, mediaBox: nil, nil) else { throw SchoolError("") }
     let setter = CTFramesetterCreateWithAttributedString(text)
     var (at, box) = (0, CGRect(origin: .zero, size: a4))
@@ -695,7 +712,7 @@ enum Printout {
       CTFrameDraw(f, c)
       c.endPage()
       let n = CTFrameGetVisibleStringRange(f).length
-      guard n > 0 else { break }
+      guard n > 0 else { throw SchoolError("Der Ausdruck ist unvollständig. Bitte als PDF einfügen.") }
       at += n
     }
     c.closePDF()

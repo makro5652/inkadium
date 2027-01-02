@@ -13,11 +13,7 @@ enum Appearance {
     defaults.set(used ? "Aqua" : "System", forKey: "AquaTheme")
   }
 }
-#if os(macOS)
-  let visualStyles = ["macOS", "Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
-#else
-  let visualStyles = ["Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
-#endif
+let visualStyles = ["macOS", "Kompakt", "Aqua Modern", "Aqua Klassik", "Revu"]
 #if os(macOS)
 struct StorageSettings: View {
   @AppStorage("NWDesign") var design = "Kompakt"

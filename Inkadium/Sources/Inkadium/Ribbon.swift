@@ -231,9 +231,7 @@ extension Desk {
     }
   }
   @ViewBuilder var viewTools: some View {
-    #if os(macOS)
-      tile("display", "Präsentieren") { m.present() }
-    #endif
+    tile("display", "Präsentieren") { m.present() }
     tile("speaker.wave.2", "Vorlesen") { m.readAloud() }
     tile("rectangle.dashed", "Bereich vorlesen") { m.pickReadingArea() }
     tile("doc.plaintext", "Ganze Seite vorlesen") { m.readPage() }

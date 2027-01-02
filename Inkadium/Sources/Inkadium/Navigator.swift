@@ -40,12 +40,10 @@ extension Desk {
       Jump("Seitenbreite", "arrow.left.and.right", "Ansicht") { m.fitWidth() },
       Jump("Alles zeigen", "arrow.up.left.and.arrow.down.right", "Ansicht") { m.fit() },
     ]
-    #if os(macOS)
-      a.append(Jump("Präsentationsfenster", "display", "Organisation") { m.present() })
-      if m.projector != nil {
-        a.append(Jump(m.still == nil ? "Standbild für Zuschauer" : "Live fortsetzen", "pause.rectangle", "Ansicht") { m.toggleStill() })
-      }
-    #endif
+    a.append(Jump("Präsentationsfenster", "display", "Organisation") { m.present() })
+    if m.projector != nil {
+      a.append(Jump(m.still == nil ? "Standbild für Zuschauer" : "Live fortsetzen", "pause.rectangle", "Ansicht") { m.toggleStill() })
+    }
     if !m.tapes.isEmpty {
       a.append(Jump("Klebeband: alle aufdecken", "eye", "Ansicht") { m.peel(true) })
       a.append(Jump("Klebeband: alle zudecken", "eye.slash", "Ansicht") { m.peel(false) })

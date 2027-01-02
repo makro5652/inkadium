@@ -18,7 +18,9 @@ extension Desk {
         picker("Seite", m.page.name) { pageChoices(o) }
       }.frame(minWidth: 330, idealWidth: 330, maxWidth: 780)
         // A toolbar neither squeezes its items nor follows their changes. This leaves room for the buttons at 960.
+        #if os(macOS)
         .frame(width: mac ? 420 : nil)
+        #endif
       picker("Notizbuch, Abschnitt und Seite", m.page.name) {
         Menu("Notizbuch") { bookChoices(o) }
         Menu("Abschnitt") { sectionChoices(o, book) }

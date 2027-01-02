@@ -211,11 +211,7 @@ struct Desk: View {
   @ViewBuilder var layout: some View {
     HStack(spacing: 0) {
       Group {
-        #if os(macOS)
-          if mac { AnyView(macLayout) } else { otherLayout }
-        #else
-          otherLayout
-        #endif
+        if mac { AnyView(macLayout) } else { otherLayout }
       }.frame(maxWidth: .infinity)
       if !mac { referencePane }
     }
@@ -1021,6 +1017,9 @@ struct Desk: View {
   // For the separate window. What the audience sees is different from this sheet while the button is filled.
   @ViewBuilder var audienceButtons: some View {
     if m.projector != nil {
+      #if os(iOS)
+        Button { m.stopPresenting() } label: { Label("Präsentation beenden", systemImage: "stop.circle").labelStyle(.iconOnly) }
+      #endif
       Button(m.blackout ? "Einblenden" : "Abdunkeln") {
         m.blackout.toggle()
         m.projector?.contentView?.needsDisplay = true
@@ -1030,7 +1029,7 @@ struct Desk: View {
           .labelStyle(.iconOnly).help("Standbild für Zuschauer").accessibilityLabel("Standbild für Zuschauer")
       } else {
         Button { m.toggleStill() } label: {
-          Label("Standbild für Zuschauer · Live fortsetzen", systemImage: "pause.rectangle.fill").fixedSize()
+          Label(narrow ? "Live fortsetzen" : "Standbild für Zuschauer · Live fortsetzen", systemImage: "pause.rectangle.fill").fixedSize()
             .padding(.horizontal, 10).frame(minHeight: 28)
             .foregroundStyle(.white).background(Color(nsColor: NSColor(hex: "B3460F")), in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).help("Live fortsetzen").accessibilityLabel("Live fortsetzen")

@@ -55,6 +55,11 @@ private struct FileChoices: View {
       }
       if Attachment.office.contains(end) {
         let hint = Printout.hint(end)
+        #if os(iOS)
+          if end == "docx" || end == "xlsx" {
+            Text(end == "docx" ? "Ausdruck als Text" : "Ausdruck als Werteliste").font(.caption).foregroundStyle(.secondary)
+          }
+        #endif
         Button("Als Ausdruck") { m.importPrintout(both: false) }.disabled(hint != nil)
         Button("Beides") { m.importPrintout(both: true) }.disabled(hint != nil).help("Seitenbilder zum Beschriften und die Datei dazu")
         if let hint { Text(hint).font(.caption).foregroundStyle(.secondary) }

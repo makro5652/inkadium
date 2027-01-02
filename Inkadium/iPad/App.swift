@@ -17,10 +17,12 @@ import UniformTypeIdentifiers
   }
   init() {
     Appearance.settle()
-    // Kompakt became the default on the iPad. Switch once, after that the choice stays.
-    if !UserDefaults.standard.bool(forKey: "NWKompaktGesetzt") {
-      UserDefaults.standard.set("Kompakt", forKey: "NWDesign")
-      UserDefaults.standard.set(true, forKey: "NWKompaktGesetzt")
+    let defaults = UserDefaults.standard
+    if !defaults.bool(forKey: "NWPadMacDesign") && !CommandLine.arguments.contains("-Test") {
+      if [nil, "Kompakt"].contains(defaults.string(forKey: "NWDesign")) {
+        defaults.set("macOS", forKey: "NWDesign")
+      }
+      defaults.set(true, forKey: "NWPadMacDesign")
     }
     // Playback also works with the mute switch on. Recording needs the same category.
     try? AVAudioSession.sharedInstance().setCategory(
@@ -42,6 +44,7 @@ import UniformTypeIdentifiers
         }
         .onChange(of: phase) { _, now in
           if now == .active { return }
+          if now == .background { m.stopPresenting() }
           m.finishInline()
           if now == .background { m.finishRecording() }
           m.save(whole: now == .background)
@@ -64,6 +67,9 @@ import UniformTypeIdentifiers
           .disabled((m.future.isEmpty && m.writing == nil && m.spreadsheet == nil) || m.editor != nil)
       }
       CommandMenu("Tafel") {
+        Button("Präsentieren") { m.present() }.keyboardShortcut("p", modifiers: [.command, .shift])
+        Button(m.still == nil ? "Standbild für Zuschauer" : "Live fortsetzen") { m.toggleStill() }
+          .disabled(m.projector == nil)
         Button("Vorlesen") { m.readAloud() }.keyboardShortcut("l", modifiers: [.command, .option])
         Button("Bereich vorlesen") { m.pickReadingArea() }
         Button("Ganze Seite vorlesen") { m.readPage() }
@@ -101,7 +107,7 @@ final class Files: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDel
   fileprivate var missed: (String) -> Void = { _ in }
   static var top: UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    var c = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+    var c = scenes.filter { $0.session.role == .windowApplication }.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
     while let next = c?.presentedViewController { c = next }
     return c
   }
@@ -231,4 +237,49 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
   }
   func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: QLPreviewItem) { changed() }
   func previewControllerDidDismiss(_ controller: QLPreviewController) { Self.running = nil }
+}
+
+// The external screen stays black until the teacher explicitly starts the presentation.
+final class ClassDisplay: UIResponder, UIWindowSceneDelegate {
+  weak static var connected: ClassDisplay?
+  var window: UIWindow?
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+    guard let scene = scene as? UIWindowScene, session.role == .windowExternalDisplayNonInteractive else { return }
+    let w = UIWindow(windowScene: scene)
+    w.backgroundColor = .black
+    w.rootViewController = UIViewController()
+    w.isHidden = false
+    window = w
+    Self.connected = self
+  }
+  func sceneDidDisconnect(_ scene: UIScene) {
+    (window?.contentView as? Audience)?.board?.stopPresenting()
+    window = nil
+    if Self.connected === self { Self.connected = nil }
+  }
+}
+
+extension Board {
+  func present() {
+    guard let w = ClassDisplay.connected?.window else {
+      error = "Für das Klassenfenster einen externen Bildschirm anschließen. Beim Spiegeln des gesamten iPads sind auch private Inhalte sichtbar."
+      return
+    }
+    if projector == nil { startPresenting(on: w) }
+  }
+  func startPresenting(on w: UIWindow) {
+    let controller = UIViewController()
+    controller.view = Audience(self)
+    w.rootViewController = controller
+    blackout = false
+    still = nil
+    projector = w
+  }
+  func stopPresenting() {
+    guard let w = projector else { return }
+    w.rootViewController = UIViewController()
+    projector = nil
+    still = nil
+    blackout = false
+  }
 }

@@ -132,7 +132,7 @@ extension UIWindow {
   }
   func invalidateCursorRects(for view: UIView) {}
   var firstResponder: UIResponder? { nil }
-  var contentView: NSView? { nil }
+  var contentView: NSView? { rootViewController?.viewIfLoaded as? NSView }
 }
 
 final class NSEvent {
