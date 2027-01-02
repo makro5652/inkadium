@@ -52,7 +52,7 @@ extension Paint {
     c.clip(to: b)
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
     paper(sheet.grid, b, z, sheet.tint)
-    for t in objects where t.bounds.intersects(b) { draw(t) }
+    stack(objects, sheet.layers, c, b, margin: 0) { draw($0) }
     return c.makeImage().map { NSImage(cgImage: $0, size: size) }
   }
 }

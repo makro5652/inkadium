@@ -229,6 +229,7 @@ extension Board {
     plain.items = ownItems(s)
     plain.tint = s.tint
     plain.off = s.off
+    plain.layers = s.layers
     plain.sheets = s.sheets
     plain.tags = c?.tag.staff == false ? c?.answers.joined(separator: "\u{1}") : nil
     let encoder = JSONEncoder()
@@ -263,7 +264,7 @@ extension Board {
       NSGraphicsContext.saveGraphicsState()
       NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
       if paper { paint.paper(s.grid, b, 1, s.tint) }
-      for t in items where b.intersects(t.bounds.insetBy(dx: -12, dy: -12)) { paint.draw(t) }
+      paint.stack(items, s.layers, c, b) { paint.draw($0) }
       NSGraphicsContext.restoreGraphicsState()
       let data = NSMutableData()
       guard let image = c.makeImage(),

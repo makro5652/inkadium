@@ -485,7 +485,7 @@ extension Canvas {
     if let t = editing, moving.isEmpty || !m.selection.contains(t.id) { list.append(BlockFrame(t, m.scale)) }
     if let id = hovered, id != editing?.id, moving.isEmpty, !m.selection.contains(id),
       [Tool.select, .text].contains(m.tool), !m.readOnly,
-      let t = m.page.items.first(where: { $0.id == id }), t.isTextBlock, !t.locked, m.page.visible(t)
+      let t = m.page.items.first(where: { $0.id == id }), t.isTextBlock, m.page.editable(t, false)
     {
       list.append(BlockFrame(t, m.scale))
     }

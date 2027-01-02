@@ -87,7 +87,7 @@ extension School {
   // Comparing unchanged pages is cheap, hashing full ones is not.
   func signature(_ board: Board, _ s: Sheet) -> String? {
     if let (old, value) = signatures[s.id], old.items == s.items, old.name == s.name,
-      old.paper == s.paper, old.sheets == s.sheets, old.grid == s.grid, old.tint == s.tint, old.off == s.off,
+      old.paper == s.paper, old.sheets == s.sheets, old.grid == s.grid, old.tint == s.tint, old.off == s.off, old.layers == s.layers,
       old.course?.answers == s.course?.answers, old.course?.aside == s.course?.aside
     {
       return value
@@ -321,6 +321,7 @@ extension School {
     for j in s.items.indices where c.aside.contains(s.items[j].id) || !(c.correcting || c.tag.writable) {
       s.items[j].locked = true
     }
+    if fresh { s.layers = nil }  // The pictures show the styles already.
     if fresh || c.correcting {
       s.paper = parts.paper
       s.sheets = nil

@@ -88,6 +88,7 @@ extension Desk {
         .help("Übersicht").popover(isPresented: popped(.overview)) { compactOverview }
       Button { pop = .view } label: { Label("Ansicht", systemImage: "rectangle.inset.filled") }
         .help("Ansicht").popover(isPresented: popped(.view)) { fitted { compactView } }
+        .background { layersAnchor }
       Menu { moreItems } label: { Label("Mehr", systemImage: "ellipsis") }
         .menuIndicator(.hidden).help("Weitere Funktionen")
     }
