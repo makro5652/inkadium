@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Edge, convert, newPaper, panRange, sheetsFor } from "./public/app/paper.js";
-import { a4 } from "./public/app/geo.js";
-import { arrangement, merge } from "./public/app/bars.js";
+import { a4, sizes } from "./public/app/geo.js";
+import { arrangement, barScale, merge, reorder } from "./public/app/bars.js";
 import { clamp } from "./public/app/resize.js";
 import { startProblem, stored } from "./public/app/dom.js";
 
@@ -77,4 +77,80 @@ test("Fenstergröße und Startfehler", () => {
   globalThis.window = { localStorage: { getItem: () => "{kaputt" } };
   assert.deepEqual(stored("x", []), []);
   delete globalThis.window;
+});
+
+// Everything lies on a sheet and does not cross into the next one.
+const onSheets = (page) => {
+  const [w, h] = sizes[page.paper];
+  for (const t of page.items) {
+    const [[x, y], [width, height]] = t.box, sheet = Math.floor(y / h);
+    assert.ok(x >= 0 && x + width <= w + 0.5 && y >= 0 && y + height <= (sheet + 1) * h + 0.5 && sheet < (page.sheets ?? 1), `${page.paper}: ${JSON.stringify(t.box)}`);
+  }
+};
+
+test("Befund 7: kein Papierwechsel lässt Inhalt außerhalb oder verliert leere Blätter", () => {
+  // Low on an upright sheet, then turned.
+  const low = { id: "p1", paper: "A4 Hoch", items: [item([[50, 100], [100, 20]]), item([[50, 750], [100, 20]])] };
+  const turned = convert(low, "A4 Quer");
+  assert.equal(turned.sheets, 2);
+  onSheets(turned);
+  assert.deepEqual(turned.items[0], low.items[0]);
+  // Right on a turned sheet, then upright. A group stays together.
+  const group = [item([[700, 100], [80, 20]], { group: "g" }), item([[650, 130], [60, 20]], { group: "g" })];
+  const right = { id: "p2", paper: "A4 Quer", items: group };
+  const upright = convert(right, "A4 Hoch");
+  onSheets(upright);
+  assert.equal(upright.items[0].box[0][0] - upright.items[1].box[0][0], 50);
+  // Empty sheets stay, also over endless paper.
+  const three = { id: "p3", paper: "A4 Hoch", sheets: 3, items: [item([[10, 10], [50, 20]])] };
+  assert.equal(convert(three, "A4 Quer").sheets, 3);
+  assert.equal(convert(convert(three, "Endlos"), "A4 Hoch").sheets, 3);
+  assert.equal(convert(convert(three, "Endlos"), "A4 Quer").sheets, 3);
+  // What fits where it is stays there, and what lies on the next sheet stays on the next.
+  const marked = { id: "p4", paper: "A4 Hoch", sheets: 2, items: [item([[10, 100], [300, 200]]), item([[20, 900], [50, 10]])] };
+  const moved = convert(marked, "A4 Quer");
+  assert.deepEqual(moved.items[0], marked.items[0]);
+  assert.ok(Math.abs(moved.items[1].box[0][1] - (900 - sizes["A4 Hoch"][1] + sizes["A4 Quer"][1])) < 0.01);
+  // Out of endless paper nothing moves while it fits the width, also across the edge of two sheets.
+  const across = { id: "p9", paper: "Endlos", items: [item([[50, 800], [100, 900]])] };
+  assert.deepEqual(convert(across, "A4 Hoch").items, across.items);
+  assert.equal(convert(across, "A4 Hoch").sheets, 3);
+  // What would be covered goes below.
+  const covered = convert({ id: "p10", paper: "A4 Quer", items: [item([[0, 10], [100, 40]]), item([[700, 10], [60, 40]]), item([[520, 10], [60, 40]])] }, "A4 Hoch");
+  onSheets(covered);
+  const [, b1, b2] = covered.items.map((t) => t.box);
+  assert.ok(Math.abs(b1[0][1] - b2[0][1]) >= 40, JSON.stringify(covered.items.map((t) => t.box)));
+  // Too wide or too high for one sheet: refused.
+  assert.equal(convert({ id: "p5", paper: "A4 Hoch", items: [item([[0, 0], [100, 700]])] }, "A4 Quer"), null);
+  assert.equal(convert({ id: "p6", paper: "A4 Quer", items: [item([[0, 0], [700, 10]])] }, "A4 Hoch"), null);
+  assert.equal(convert({ id: "p7", paper: "Endlos", items: [item([[0, 0], [900, 20]])] }, "A4 Hoch"), null);
+  // A heading never stands in the way.
+  const title = item([[40, 30], [762, 17]], { kind: "Text", role: "title", textWidth: 762 });
+  onSheets(convert({ id: "p8", paper: "A4 Quer", items: [title] }, "A4 Hoch"));
+  // A printout gets a sheet in its size.
+  const print = item([[40, 600], [446, 631]], { kind: "Bild", locked: true });
+  const printed = convert({ id: "p11", paper: "Endlos", items: [print] }, "A4 Hoch");
+  onSheets(printed);
+  assert.deepEqual(printed.items[0].box[1], [446, 631]);
+  // Print frames stay behind, so with one nothing is moved.
+  const frame = item([[0, 0], [595, 842]], { kind: "Druckrahmen" });
+  assert.equal(convert({ id: "p12", paper: "Endlos", items: [item([[700, 10], [60, 40]]), frame] }, "A4 Hoch"), null);
+  assert.deepEqual(convert({ id: "p13", paper: "Endlos", items: [item([[70, 10], [60, 40]]), frame] }, "A4 Hoch").items[1], frame);
+});
+
+test("Befund 13: A4 rechnet keine Ausdehnung", () => {
+  let read = 0;
+  const page = { paper: "A4 Hoch", get items() { read++; return []; } };
+  panRange(page, 1, [800, 600]);
+  assert.equal(read, 0);
+});
+
+test("Befund 11: Favoriten behalten ihren Platz, auch wenn sie gerade fehlen", () => {
+  const order = reorder(["a", "Lieblingsstift", "b", "c"], ["c", "a", "b"]);
+  assert.deepEqual(merge(order, ["a", "b", "c", "Lieblingsstift"]), ["c", "a", "Lieblingsstift", "b"]);
+});
+
+test("Größe der Leisten: Grenzen und alte Wahl", () => {
+  assert.deepEqual([barScale(), barScale(undefined, "Klein"), barScale(undefined, "Normal"), barScale(undefined, "Groß")], [100, 75, 100, 120]);
+  assert.deepEqual([barScale(20), barScale(999), barScale(83), barScale("x"), barScale(110, "Klein")], [60, 140, 85, 100, 110]);
 });

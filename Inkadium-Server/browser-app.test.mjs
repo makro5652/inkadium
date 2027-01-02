@@ -111,8 +111,8 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   // Dragging does the same.
   await p.js("(()=>{const r=n=>document.querySelector(`.bars li[data-name=${n}]`),d=new DataTransfer(),go=(e,t)=>e.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,dataTransfer:d}));go(r('Hand'),'dragstart');go(r('Lasso'),'drop')})()");
   await row("Hand,Lasso,Auswahl");
-  await p.js("(()=>{const s=document.querySelector('.bars [aria-label=Symbole]');s.value='Groß';s.dispatchEvent(new Event('change'))})()");
-  await p.until("document.body.dataset.tools==='Groß' && document.querySelector('.topright button').offsetHeight>=52");
+  await p.js("(()=>{const i=document.querySelector('.bars [aria-label=\\\"Größe der Leisten\\\"]');i.value='120';i.dispatchEvent(new Event('input'))})()");
+  await p.until("document.querySelector('.topright button').offsetHeight>=52");
   // The window grows with its handle and remembers it, a double click sets it back.
   const width = () => p.js("document.querySelector('dialog.barsWindow').offsetWidth");
   const before = await width();
@@ -135,7 +135,7 @@ test("Webapp", { skip: missing && "Firefox fehlt", timeout: 120000 }, async (t) 
   await bars();
   await p.press("Alles zurücksetzen", ".bars");
   await p.js("document.querySelector('dialog.barsWindow').close()");
-  await p.until("document.querySelector('.tools [title=Laser]') && document.body.dataset.tools==='Normal' && document.body.dataset.edge==='oben'");
+  await p.until("document.querySelector('.tools [title=Laser]') && getComputedStyle(document.documentElement).getPropertyValue('--bars')==='1' && document.body.dataset.edge==='oben'");
   await row("Auswahl,Lasso,Hand");
   // For the rest of the test the tool row stays below.
   await bars();

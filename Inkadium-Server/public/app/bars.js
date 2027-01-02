@@ -1,6 +1,11 @@
 // Which entries the bars show and in which order. Kept on this device.
 import { btn, h, pop, say, sheet } from "./dom.js";
 
+// Size of all bars in percent. Who had chosen small or large before 1.11 keeps about that.
+export const barScale = (value, before) => {
+  const v = Number(value ?? { Klein: 75, Groß: 120 }[before] ?? 100);
+  return Number.isFinite(v) ? Math.min(140, Math.max(60, Math.round(v / 5) * 5)) : 100;
+};
 // What an entry is called, also while its label shows a value.
 export const keyOf = (n) => (n.dataset.key ||= (n.title || n.getAttribute("aria-label") || n.textContent).split(" · ")[0].trim());
 
@@ -12,6 +17,8 @@ export function merge(saved = [], keys) {
   });
   return out;
 }
+// A new order that keeps the place of entries which are gone at the moment, like favourites.
+export const reorder = (old = [], next) => merge(next, [...old, ...next.filter((k) => !old.includes(k))]);
 // The order to show, and what of it is left out. What cannot be done without always stays.
 export function arrangement(keys, { order, hidden } = {}, fixed = []) {
   return { order: merge(order, keys), hidden: keys.filter((k) => hidden?.includes(k) && !fixed.includes(k)) };
@@ -72,7 +79,7 @@ export function openBars({ look, changed, reset }) {
       if (from < 0 || to < 0 || to >= order.length) return;
       const next = [...order];
       next.splice(to, 0, ...next.splice(from, 1));
-      Object.assign(prefs, { order: next });
+      Object.assign(prefs, { order: reorder(prefs.order, next) });
       changed();
       draw(button === undefined ? null : [order[from], button]);
     };
