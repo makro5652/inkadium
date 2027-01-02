@@ -112,7 +112,7 @@ enum BarKind: String, CaseIterable {
     case .foot:
       return [
         item("save", "Speicheranzeige", "checkmark.circle"), item("home", "Startseite", "house"), item("note", "Schnellnotiz", "square.and.pencil"),
-        item("help", "Hilfe", "questionmark.circle"), item("timer", "Timer (erscheint, wenn er läuft)", "timer", fixed: true),
+        item("help", "Hilfe", "questionmark.circle"),
         item("sync", "Abgleich-Ampel", "circle.fill"), item("center", "Ansicht zentrieren", "dot.viewfinder"),
         item("zoom", "Zoom", "plus.magnifyingglass"), item("pager", "Seite vor und zurück", "chevron.left.chevron.right"),
       ]
@@ -141,4 +141,28 @@ enum WindowSize {
   static func fit(_ size: CGSize, min least: CGSize, max most: CGSize) -> CGSize {
     CGSize(width: min(max(size.width, least.width), most.width), height: min(max(size.height, least.height), most.height))
   }
+}
+
+// The size of all bars, one value per device in percent.
+enum BarSize {
+  static let key = "NWLeistenGroesse"
+  static let range = 60.0...140.0
+  static func clamp(_ percent: Double) -> Double {
+    guard percent.isFinite else { return 100 }
+    return min(max((percent / 5).rounded() * 5, range.lowerBound), range.upperBound)
+  }
+  // Until the slider is used, the former choice small, medium, large of the tool bar counts.
+  static func percent(stored: Double, old: Int) -> Double { clamp(stored > 0 ? stored : Double(old) / 44 * 100) }
+  // With a mouse the usual size is a little smaller.
+  static func scale(_ percent: Double, mouse: Bool) -> CGFloat { CGFloat(percent / 100 * (mouse ? 0.9 : 1)) }
+  // A length that grows and shrinks with the bar. A finger keeps 32 points although the picture shrinks further.
+  static func target(_ base: CGFloat, _ scale: CGFloat, touch: Bool) -> CGFloat {
+    touch && scale < 1 ? max(base * scale, min(base, 32)) : base * scale
+  }
+  #if os(macOS)
+    static let mouse = true
+  #else
+    static let mouse = false
+  #endif
+  static func target(_ base: CGFloat, _ scale: CGFloat) -> CGFloat { target(base, scale, touch: !mouse) }
 }

@@ -42,6 +42,12 @@ extension Desk {
       .toolbar { macToolbar }
     }
     #if os(macOS)
+      // The system toolbar cannot be scaled, it only knows a compact form.
+      .onChange(of: barScale < BarSize.scale(100, mouse: true), initial: true) { _, small in
+        DispatchQueue.main.async { m.canvas?.window?.toolbarStyle = small ? .unifiedCompact : .automatic }
+      }
+    #endif
+    #if os(macOS)
     .navigationTitle(macTitle)
     .modifier(NoTitle())
     .toolbar(m.focusMode ? .hidden : .automatic, for: .windowToolbar)

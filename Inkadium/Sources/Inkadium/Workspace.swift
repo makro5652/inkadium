@@ -81,7 +81,7 @@ extension Desk {
     space = name
   }
   var workspaceButtons: some View {
-    HStack(spacing: 2) {
+    HStack(spacing: 2 * barScale) {
       if !m.privacy {
         icon("house", "Startseite und Einstellungen") { openSpace("Start") }
         icon("square.and.pencil", "Schnellnotiz im aktuellen Abschnitt") { m.newPage(.free) }
@@ -156,7 +156,7 @@ extension Desk {
         } else if id == "insert" {
           insertMenu
         } else if id == "color" && (aqua || !showsPenBar) {
-          PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: 44, height: 44).help("Stiftfarbe")
+          PaletteButton(title: "Stiftfarbe", hex: $m.ink.color).frame(width: target(44), height: target(44)).help("Stiftfarbe")
         }
       }
       // Only while there is something to uncover.
@@ -164,14 +164,14 @@ extension Desk {
 
       if let ink = bar.ink {
         Button { m.usePen(ink) } label: {
-          toolFace("star", false, art: PenArt(kind: PenArt.kind(ink, ink.presetTool ?? .pen), color: ink.color, size: CGFloat(bar.size) * 0.64))
+          toolFace("star", false, art: PenArt(kind: PenArt.kind(ink, ink.presetTool ?? .pen), color: ink.color, size: 28 * barScale))
         }.buttonStyle(.plain).help("Lieblingsstift").accessibilityLabel("Lieblingsstift")
       }
       ForEach(bar.colors, id: \.self) { hex in
         Button { m.ink.color = hex } label: {
-          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 22, height: 22)
-            .overlay(Circle().stroke(Color.secondary)).padding(3)
-            .overlay(Circle().stroke(m.ink.color == hex ? Color.primary : .clear, lineWidth: 2)).padding(2).touchable()
+          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 22 * barScale, height: 22 * barScale)
+            .overlay(Circle().stroke(Color.secondary)).padding(3 * barScale)
+            .overlay(Circle().stroke(m.ink.color == hex ? Color.primary : .clear, lineWidth: 2)).padding(2 * barScale).touchable()
         }.buttonStyle(.plain).help("Stiftfarbe " + Palette.name(hex)).accessibilityLabel("Farbe " + Palette.name(hex))
           .accessibilityAddTraits(m.ink.color == hex ? .isSelected : [])
       }

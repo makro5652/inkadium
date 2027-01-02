@@ -7,7 +7,7 @@ extension Desk {
     let book = o.shelf(m.page.node)
     let section = o.nodes[m.page.node ?? UUID()].flatMap { $0.id == book?.id ? nil : $0 }
     return ViewThatFits(in: .horizontal) {
-      HStack(spacing: 6) {
+      HStack(spacing: 6 * barScale) {
         picker("Notizbuch", book?.title ?? "Notizbuch", "book.closed.fill", tint: m.bookHex(m.page.book)) {
           bookChoices(o)
         }
@@ -16,7 +16,8 @@ extension Desk {
           .help(o.path(m.page.node))
         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
         picker("Seite", m.page.name) { pageChoices(o) }
-      }.frame(minWidth: 330, idealWidth: 330, maxWidth: 780)
+      }// Larger bars need more room before all three names fit.
+        .frame(minWidth: 330 * max(1, mac ? 1 : barScale), idealWidth: 330 * max(1, mac ? 1 : barScale), maxWidth: 780)
         // A toolbar neither squeezes its items nor follows their changes. This leaves room for the buttons at 960.
         #if os(macOS)
         .frame(width: mac ? 420 : nil)
@@ -38,18 +39,20 @@ extension Desk {
     _ kind: String, _ title: String, _ symbol: String? = nil, tint: String = "000000",
     @ViewBuilder _ content: () -> Content
   ) -> some View {
-    Menu(content: content) {
-      HStack(spacing: 6) {
+    // In "macOS" these sit in the system toolbar, which keeps its own size.
+    let scale = mac ? 1 : barScale
+    return Menu(content: content) {
+      HStack(spacing: 6 * scale) {
         if let symbol {
           Image(systemName: symbol).foregroundStyle(Color(nsColor: NSColor(hex: tint)))
         }
         VStack(alignment: .leading, spacing: 0) {
-          if !mac { Text(kind).font(.caption2).foregroundStyle(.secondary) }
-          Text(title).font(.barTitle)
+          if !mac { Text(kind).font(.bar(.caption2, scale)).foregroundStyle(.secondary) }
+          Text(title).font(.barTitle(scale))
         }.lineLimit(1).truncationMode(.tail)
         Spacer(minLength: 0)
-        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-      }.padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: mac ? 28 : 38)
+        Image(systemName: "chevron.down").font(.bar(.caption2, scale, .bold)).foregroundStyle(.secondary)
+      }.font(.bar(.body, scale)).padding(.horizontal, 9 * scale).frame(maxWidth: .infinity, minHeight: mac ? 28 : target(38))
         // The glass of the toolbar is ground enough.
         .background(Color.primary.opacity(mac ? 0 : 0.06), in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
@@ -155,31 +158,35 @@ extension Desk {
       .accessibilityLabel(hint).accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
   }
   func namedLabel(_ symbol: String, _ title: String) -> some View {
-    VStack(spacing: 2) {
-      Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(height: 18)
-      Text(title).font(.caption2).lineLimit(1).fixedSize()
+    VStack(spacing: 2 * barScale) {
+      Image(systemName: symbol).font(.system(size: 15 * barScale, weight: .medium)).frame(height: 18 * barScale)
+      Text(title).font(.bar(.caption2, barScale)).lineLimit(1).fixedSize()
     }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    .padding(.horizontal, 3).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    .padding(.horizontal, 3 * barScale).frame(minWidth: target(44), minHeight: target(44)).contentShape(Rectangle())
   }
 }
 
 extension Font {
   // Grows with the text size of the system. On the Mac the styles of this size are too small.
-  static var barTitle: Font {
+  static func barTitle(_ scale: CGFloat) -> Font {
     #if os(macOS)
-      .system(size: 13, weight: .semibold)
+      .system(size: max(8, 13 * scale), weight: .semibold)
     #else
-      .footnote.weight(.semibold)
+      .bar(.footnote, scale, .semibold)
     #endif
   }
 }
 extension View {
   // Room for a finger around a small picture.
-  @ViewBuilder func touchable() -> some View {
+  func touchable() -> some View { modifier(Touchable()) }
+}
+private struct Touchable: ViewModifier {
+  @Environment(\.barScale) private var scale
+  func body(content: Content) -> some View {
     #if os(macOS)
-      self.contentShape(Rectangle())
+      content.contentShape(Rectangle())
     #else
-      self.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+      content.frame(minWidth: BarSize.target(44, scale), minHeight: BarSize.target(44, scale)).contentShape(Rectangle())
     #endif
   }
 }

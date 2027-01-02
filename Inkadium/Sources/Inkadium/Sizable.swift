@@ -66,7 +66,7 @@ private struct Sizable: ViewModifier {
       .overlay(alignment: column ? .bottomLeading : .bottomTrailing) { handle }
     return Group {
       if #available(iOS 18, macOS 15, *), sheet { framed.presentationSizing(.fitted) } else { framed }
-    }
+    }.environment(\.barScale, 1).environment(\.font, nil)
   }
 
   private var handle: some View {
@@ -106,5 +106,20 @@ private struct Sizable: ViewModifier {
 
   private func scale(_ factor: CGFloat) {
     resize(to: CGSize(width: shown.width * factor, height: shown.height * (widthOnly ? 1 : factor)))
+  }
+}
+
+// Set on the bars only. Windows and popovers set it back to 1.
+private struct BarScaleKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+extension EnvironmentValues {
+  var barScale: CGFloat {
+    get { self[BarScaleKey.self] }
+    set { self[BarScaleKey.self] = newValue }
+  }
+}
+extension Font {
+  // A text style of the system in the size of the bars, never too small to read.
+  static func bar(_ style: NSFont.TextStyle, _ scale: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    .system(size: max(8, NSFont.preferredFont(forTextStyle: style).pointSize * scale), weight: weight)
   }
 }

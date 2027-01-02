@@ -4,6 +4,7 @@ struct BookBadge: View {
   @AppStorage("NWDesign") var design = "Kompakt"
 
   let name: String, hex: String
+  var scale: CGFloat = 1
   var body: some View {
     let words = name.split(whereSeparator: { $0.isWhitespace })
     let letters =
@@ -21,11 +22,11 @@ struct BookBadge: View {
       }
       Rectangle().fill(.white.opacity(0.4)).frame(width: 1.5).padding(.leading, 5).padding(
         .vertical, 3)
-      Text(letters.uppercased()).font(.system(size: 12, weight: .bold, design: .rounded))
+      Text(letters.uppercased()).font(.system(size: 12 * scale, weight: .bold, design: .rounded))
         .minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(.white).shadow(
           color: .black.opacity(0.55), radius: 1
         ).frame(maxWidth: .infinity).padding(.leading, 4)
-    }.frame(width: 35, height: 37).overlay(
+    }.frame(width: 35 * scale, height: 37 * scale).overlay(
       RoundedRectangle(cornerRadius: 8).stroke(.white.opacity(0.19)))
   }
 }
@@ -58,19 +59,19 @@ extension Desk {
     let recent = ([m.page.book] + m.recentBooks.filter { $0 != m.page.book }).filter {
       books.contains($0) && !pins.contains($0)
     }
-    return VStack(spacing: 10) {
+    return VStack(spacing: 10 * barScale) {
       Button {
         showBooks()
       } label: {
-        VStack(spacing: 3) {
-          AquaGlyph(name: "notebook", size: 26)
-          Text("Hefte").font(.caption2.bold())
-        }.frame(width: 44, height: 48).background(
+        VStack(spacing: 3 * barScale) {
+          AquaGlyph(name: "notebook", size: 26 * barScale)
+          Text("Hefte").font(.bar(.caption2, barScale, .bold))
+        }.frame(width: target(44), height: target(48)).background(
           .white.opacity(choosingBook ? 0.23 : 0.07), in: RoundedRectangle(cornerRadius: 10))
       }.buttonStyle(.plain).keyboardShortcut("o", modifiers: [.command, .shift]).help(
         "Alle Hefte durchsuchen  ⇧⌘O")
       ScrollView(.vertical, showsIndicators: false) {
-        VStack(spacing: 10) {
+        VStack(spacing: 10 * barScale) {
           if !pins.isEmpty {
             Image(systemName: "pin.fill").font(.caption).foregroundStyle(.mint).help("Angeheftet")
             ForEach(pins, id: \.self) { railBook($0) }
@@ -81,15 +82,15 @@ extension Desk {
               "Zuletzt geöffnet")
             ForEach(recent, id: \.self) { railBook($0) }
           }
-        }.frame(width: 54).padding(.vertical, 4)
+        }.frame(width: target(54)).padding(.vertical, 4)
       }
       Button {
         newBook()
       } label: {
-        Image(systemName: "plus").font(.headline).frame(width: 36, height: 35).background(
+        Image(systemName: "plus").font(.bar(.headline, barScale, .semibold)).frame(width: target(36), height: target(35)).background(
           .white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
       }.buttonStyle(.plain).help("Neues Heft").accessibilityLabel("Neues Heft")
-    }.padding(.vertical, 10).frame(width: 54).background(
+    }.font(.bar(.body, barScale)).padding(.vertical, 10 * barScale).frame(width: target(54)).background(
       LinearGradient(
         colors: (design == "Revu"
           ? ["222225", "222225"]
@@ -104,7 +105,7 @@ extension Desk {
     return Button {
       if active && !choosingBook { m.showSide.toggle() } else { switchBook(book) }
     } label: {
-      BookBadge(name: m.bookTitle(book), hex: m.bookHex(book)).padding(3)
+      BookBadge(name: m.bookTitle(book), hex: m.bookHex(book), scale: barScale).padding(3 * barScale)
         .overlay(
           RoundedRectangle(cornerRadius: 10).stroke(
             active ? Color.white : Color.clear, lineWidth: 2)

@@ -3,7 +3,7 @@ import SwiftUI
 extension Desk {
   var ribbon: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 5) {
+      HStack(spacing: 5 * barScale) {
         ribbonTabs
         Spacer()
         designMenu
@@ -16,7 +16,8 @@ extension Desk {
           }
           layersMenu.disabled(m.editingInline)
         }
-      }.padding(.horizontal, 12).frame(height: design == "Revu" ? 36 : 44).background(AquaChrome())
+      }.font(.bar(.body, barScale)).padding(.horizontal, 12 * barScale).frame(height: target(design == "Revu" ? 36 : 44)).background(AquaChrome())
+        .environment(\.barScale, barScale)
       Divider()
       tabStrip
       if let word = m.writing {
@@ -32,7 +33,7 @@ extension Desk {
           tools
         } else {
           ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 13) {
+            HStack(spacing: 13 * barScale) {
               if m.ribbon == "Start" {
                 startTools
               } else if m.ribbon == "Einfügen" {
@@ -40,7 +41,7 @@ extension Desk {
               } else {
                 viewTools
               }
-            }.fixedSize().padding(.horizontal, 14).frame(height: 54)
+            }.fixedSize().padding(.horizontal, 14 * barScale).frame(height: target(54)).font(.bar(.body, barScale))
           }
         }
         Divider()
@@ -75,8 +76,8 @@ extension Desk {
               art: ["Start": "home", "Einfügen": "plus", "Zeichnen": "pen", "Ansicht": "view"][s]
                 ?? "home"
             )
-            .font(.system(size: 12.5, weight: .semibold))
-            .padding(.horizontal, 10).frame(height: 29)
+            .font(.system(size: 12.5 * barScale, weight: .semibold))
+            .padding(.horizontal, 10 * barScale).frame(height: 29 * barScale)
             .foregroundStyle(s == m.ribbon ? Color.white : Color.primary)
             .shadow(
               color: s == m.ribbon && design == "Aqua Klassik" ? .black.opacity(0.45) : .clear,
@@ -106,7 +107,7 @@ extension Desk {
   @ViewBuilder var tabStrip: some View {
       if !m.tabs.isEmpty && !m.privacy {
         ScrollView(.horizontal, showsIndicators: false) {
-          HStack {
+          HStack(spacing: 8 * barScale) {
             ForEach(m.tabs, id: \.self) { id in
               if let i = m.lib.pages.firstIndex(where: { $0.id == id }) {
                 HStack {
@@ -116,13 +117,13 @@ extension Desk {
                   } label: {
                     Image(systemName: "xmark")
                   }
-                }.buttonStyle(.plain).padding(6).background(
+                }.buttonStyle(.plain).padding(6 * barScale).background(
                   teal.opacity(i == m.current ? 0.2 : 0.06), in: RoundedRectangle(cornerRadius: 7))
                   .draggable("tab:" + id.uuidString).dropDestination(for: String.self) { values, _ in return tabDrop(id, values) }
               }
             }
-          }.padding(.horizontal, 12)
-        }.frame(height: 33)
+          }.padding(.horizontal, 12 * barScale).font(.bar(.body, barScale))
+        }.frame(height: 33 * barScale)
       }
   }
   var editorHeight: CGFloat {
@@ -138,7 +139,7 @@ extension Desk {
         Button {
           m.chooseTool(t)
         } label: {
-          Image(systemName: t.icon).font(.system(size: 17)).frame(width: 44, height: 44)
+          Image(systemName: t.icon).font(.system(size: 17 * barScale)).frame(width: target(44), height: target(44))
             .background(
               m.tool == t ? teal.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8)
             )
@@ -159,15 +160,15 @@ extension Desk {
       }.fixedSize()
       Spacer()
       Text("⇧ ziehen · gerade Linie").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-    }.padding(.horizontal, 12).frame(height: 52)
+    }.padding(.horizontal, 12 * barScale).frame(height: target(52)).font(.bar(.body, barScale))
   }
   var layersMenu: some View { LayersButton(m: m) }
   func tile(_ symbol: String, _ text: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      VStack(spacing: 4) {
-        Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(teal).frame(height: 20)
-        Text(text).font(.caption)
-      }.frame(minWidth: 39).contentShape(Rectangle())
+      VStack(spacing: 4 * barScale) {
+        Image(systemName: symbol).font(.system(size: 17 * barScale)).foregroundStyle(teal).frame(height: 20 * barScale)
+        Text(text).font(.bar(.caption1, barScale))
+      }.frame(minWidth: 39 * barScale).contentShape(Rectangle())
     }.buttonStyle(.plain)
   }
   @ViewBuilder var startTools: some View {

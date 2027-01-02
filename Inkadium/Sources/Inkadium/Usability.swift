@@ -207,7 +207,7 @@ extension Desk {
     }.fixedSize().help("Strukturformeln und Bindungen")
   }
   var focusTools: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 3 * barScale) {
       ForEach(
         [Tool.select, .lasso, .pen, .marker, .erase, .text, .hexagon, .hand, .laser], id: \.self
       ) { t in
@@ -220,7 +220,7 @@ extension Desk {
           m.ink.color = hex
           if ![Tool.pen, .marker, .felt].contains(m.tool) { m.chooseTool(.pen) }
         } label: {
-          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 17, height: 17).padding(3)
+          Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 17 * barScale, height: 17 * barScale).padding(3 * barScale)
             .overlay(Circle().stroke(m.ink.color == hex ? Color.primary : .clear))
         }.buttonStyle(.plain).accessibilityLabel(Palette.name(hex))
       }
@@ -231,7 +231,7 @@ extension Desk {
       chemistry
       screenButton
       icon("rectangle.compress.vertical", "Fokus beenden") { m.toggleFocus() }
-    }.padding(.horizontal, 14).frame(height: 46)
+    }.padding(.horizontal, 14 * barScale).frame(height: target(46)).font(.bar(.body, barScale)).environment(\.barScale, barScale)
   }
 }
 
