@@ -12,6 +12,7 @@ import { editFormula, studio } from "./studio.js";
 import { layerOf, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
+import { timerInit, timerMenu } from "./timer.js";
 const { board, selection } = T;
 const { state } = S;
 let directory = false, studioOpen = false, starOnly = false, query = "", renaming = null;
@@ -544,23 +545,6 @@ function drawChip() {
   chip.children[4].disabled = i >= l.length - 1;
 }
 
-// MARK: Timer
-
-let ends = 0, ticking;
-const timerMenu = (a) => menu(a, ["Timer", ...[1, 3, 5, 10, 15].map((m) => [m === 1 ? "1 Minute" : m + " Minuten", () => runTimer(m)]), ends > 0 && ["Timer beenden", () => runTimer(0)]]);
-function runTimer(m) {
-  clearInterval(ticking);
-  ends = m ? Date.now() + m * 60000 : 0;
-  const box = $(".timer"), tick = () => {
-    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
-    box.hidden = !ends;
-    box.lastChild.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
-    box.classList.toggle("over", !left);
-    if (!left) clearInterval(ticking);
-  };
-  tick();
-  if (m) ticking = setInterval(tick, 250);
-}
 export const clip = (cut) => {
   const text = T.copy(cut);
   if (text) navigator.clipboard?.writeText(text).catch(() => {});
@@ -617,7 +601,7 @@ export function build() {
   $(".path").addEventListener("click", () => T.current() && S.mayWrite() && (T.set({ side: true }), (renaming = state.page), (directory = false), T.refresh()));
   $(".veil").addEventListener("click", () => T.set({ side: false }));
   $(".empty").append(say("Neue Seite", { class: "main", onclick: () => newPage() }));
-  $(".timer").append(btn("close", "Timer beenden", () => runTimer(0)), h("b", {}));
+  timerInit();
   $(".leave").append(
     btn("left", "Vorige Seite", () => neighbor(-1)),
     say("", { class: "pageCount", title: "Seitenübersicht", onclick: P.overview }),
