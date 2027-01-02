@@ -428,6 +428,8 @@ class Page(val body: JSONObject) {
         private set
 
     init { items = arranged(j.optJSONArray("items")?.objects().orEmpty().map(::Item), layers) { if (it.tape) null else it.layer } }
+    /** Nothing lies beside the sheets. Endless paper has room for everything. */
+    val onSheets get() = size == null || items.all { it.bounds.x >= -0.5 && it.bounds.y >= -0.5 && it.bounds.r <= size.x + 0.5 && it.bounds.b <= size.y + 0.5 }
 
     private constructor(body: JSONObject, items: List<Item>) : this(body.with { put("page", (body.obj("page") ?: JSONObject()).with { remove("items") }) }) {
         this.items = arranged(items, layers) { if (it.tape) null else it.layer }

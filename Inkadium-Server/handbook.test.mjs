@@ -31,6 +31,17 @@ test("Abgleich · getrennte Änderungen vereinen, gleichzeitige Änderung als Ko
   assert.equal(local.page.items[0].value, "lokal");
 });
 
+test("Abgleich · Nach einem Papierwechsel landet nichts außerhalb des Blatts", () => {
+  const paged = (paper, y) => ({ v: 1, page: { id: "s", paper, items: y == null ? [] : [{ id: "a", kind: "Rechteck", box: [[10, y], [50, 20]], points: [] }] } });
+  const empty = paged("A4 Hoch");
+  const turnedThere = [paged("A4 Hoch", 750), paged("A4 Quer")];
+  // Without a common origin the paper of the server counts, so only the second pair leaves something outside.
+  for (const [from, [mine, theirs]] of [[empty, [paged("A4 Quer"), paged("A4 Hoch", 750)]], [empty, turnedThere], [undefined, turnedThere]])
+    assert.deepEqual(combine(from, mine, theirs, "page"), { body: theirs, clash: true });
+  const fine = combine(empty, paged("A4 Quer"), paged("A4 Hoch", 100), "page");
+  assert.deepEqual([fine.clash, fine.body.page.paper, fine.body.page.items.length], [false, "A4 Quer", 1]);
+});
+
 test("Abgleich · Blattzahl hat Vorrang vor Unterseite", () => {
   const base = { v: 1, page: { items: [] } };
   const local = { v: 3, page: { items: [], sheets: 4, extra: 7 } };

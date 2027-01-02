@@ -480,7 +480,7 @@ import PDFKit
     m.setPaper(.portrait)
     expect(zip(m.page.items, before.items).allSatisfy { abs($0.box.minY - $1.box.minY) < 0.01 })
     m.setPaper(.free)
-    expect(m.page.sheets == nil && m.printRects(m.page).count == 1)
+    expect(m.page.sheets == 3 && m.printRects(m.page).count == 1)  // Kept for the way back.
     m.setPaper(.portrait)
     expect(m.page.count == 3)
     // Takes the sheet in view with its content, the next one moves up.

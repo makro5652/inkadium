@@ -22,40 +22,47 @@ struct NewPagePickers: View {
 }
 
 extension Sheet {
+  // Nothing lies beside the sheets. Endless paper has room for everything.
+  var onSheets: Bool {
+    paper == .free || items.allSatisfy { CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains($0.bounds) }
+  }
   // Changes the paper. Nothing may end up outside the sheets and nothing is scaled: what does not fit
   // where it is moves in or on to a further sheet. False, and nothing changed, if that cannot be done.
-  // "sheets" is the least number of sheets, what an endless page had before it became one.
-  mutating func change(to next: Paper, fixed: Bool, keeping sheets: Int = 1) -> Bool {
+  // Endless paper keeps its number of sheets for the way back, also over a restart and on other devices.
+  mutating func change(to next: Paper, fixed: Bool) -> Bool {
     if next == paper { return true }
     var s = self
     if next == .free {
       s.paper = next
-      s.sheets = nil
       self = s
       return true
     }
-    let size = next.size, column = paper == .free, height = paper.size.height
+    let size = next.size, column = paper == .free, height = paper.size.height, kept = column ? count : 1
+    let frames = Set(s.items.indices.filter { s.items[$0].kind == .frame })
     // A heading may be wider than the new sheet.
-    for i in s.items.indices where s.items[i].role == Heading.title && s.items[i].bounds.maxX > size.width {
-      let width = max(70, size.width - s.items[i].box.minX - Heading.left)
+    for i in s.items.indices where s.items[i].role == Heading.title && s.items[i].bounds.maxX > size.width + 0.5 {
+      let width = max(70, size.width - max(0, s.items[i].box.minX) - Heading.left)
       s.items[i].textWidth = width
       s.items[i].box.size = s.items[i].titleSize(s.items[i].styled)
       s.clearDate()
     }
     // Printouts of an endless page get a sheet each if they do not already lie on one.
-    if column && !fixed && s.printouts.contains(where: { p in
+    let cut = column && !fixed && s.printouts.contains { p in
       let i = Int(max(0, p.bounds.minY) / size.height)
       return !CGRect(x: 0, y: CGFloat(i) * size.height, width: size.width, height: size.height).insetBy(dx: -0.5, dy: -0.5).contains(p.bounds)
-    }) {
+    }
+    // Print frames would stay behind.
+    if cut && !frames.isEmpty { return false }
+    if cut {
       var p = s
       if p.spread(next), zip(p.items, s.items).allSatisfy({ $0.sx == $1.sx && $0.sy == $1.sy }) {
-        p.count = max(p.count, sheets)
+        p.count = max(p.count, kept)
         self = p
         return true
       }
     }
     // What belongs together moves together, also across the edge between two sheets.
-    let frames = Set(s.items.indices.filter { s.items[$0].kind == .frame })
+    let old = s.items
     var sources = [[(members: [Int], box: CGRect)]](repeating: [], count: column ? 1 : count)
     for unit in s.pieces(frames, [], limit: min(600, size.height)) {
       let i = column ? 0 : index(at: unit.box.midY)
@@ -97,8 +104,15 @@ extension Sheet {
     }
     let most = fixed ? (column ? 1 : count) : 100
     guard at <= most else { return false }
+    // A frame and what it shows go the same way, or nothing changes.
+    func way(_ k: Int) -> CGPoint { CGPoint(x: s.items[k].box.minX - old[k].box.minX, y: s.items[k].box.minY - old[k].box.minY) }
+    for f in frames {
+      for k in old.indices where old[k].bounds.intersects(old[f].bounds) {
+        if hypot(way(k).x - way(f).x, way(k).y - way(f).y) > 0.5 { return false }
+      }
+    }
     s.paper = next
-    s.count = min(most, max(at, sheets))
+    s.count = min(most, max(at, kept))
     self = s
     return true
   }
@@ -135,13 +149,14 @@ extension Sheet {
 extension Board {
   // The former paper, else that of new pages. The other orientation if the content only fits there.
   private func sheetPaper() -> Paper {
-    let wanted = formerPaper[page.id]?.paper ?? (newPaper == .landscape ? .landscape : .portrait)
+    let wanted = formerPaper[page.id] ?? (newPaper == .landscape ? .landscape : .portrait)
     let order: [Paper] = [wanted, wanted == .portrait ? .landscape : .portrait]
     func works(_ p: Paper) -> Bool {
       var s = page
       return s.change(to: p, fixed: fixedSheets)
     }
-    let width = page.items.reduce(0) { max($0, $1.bounds.maxX) }
+    // The heading is narrowed to fit, it does not decide.
+    let width = page.items.filter { $0.role != Heading.title && $0.role != Heading.date }.reduce(0) { max($0, $1.bounds.maxX) }
     return order.first { width <= $0.size.width + 0.5 && works($0) } ?? order.first(where: works) ?? wanted
   }
   func setEndless(_ endless: Bool) {

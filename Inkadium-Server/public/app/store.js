@@ -1,4 +1,4 @@
-import { newest, versioned } from "./format.js";
+import { bounds, newest, pageSize, versioned } from "./format.js";
 import { clearFeedback, hasFeedback } from "./course-tools.js";
 // Notebooks of the signed-in person: a copy in the browser, kept in step with the server.
 // A page is the JSON of the app. What this code does not know stays in it untouched.
@@ -568,6 +568,13 @@ function torn(b, m, t) {
     return !same(style(kept, n), style(b, n)) || off(kept, n) !== off(b, n);
   });
 }
+function onSheets(page) {
+  const size = pageSize(page);
+  return !size || (page.items ?? []).every((t) => {
+    const [x, y, w, h] = bounds(t);
+    return x >= -0.5 && y >= -0.5 && x + w <= size[0] + 0.5 && y + h <= size[1] + 0.5;
+  });
+}
 // Two versions of one entry with a common origin, like SyncScan.merge of the app.
 export function combine(base, mine, theirs, kind) {
   if (kind === "order") {
@@ -606,7 +613,10 @@ export function combine(base, mine, theirs, kind) {
     }
     for (const x of m.items) if (!tt.has(x.id) && !(bt.has(x.id) && same(bt.get(x.id), x))) inner.items.push(x);
   }
-  return { body: versioned({ ...body, [kind]: inner }), clash };
+  const merged = versioned({ ...body, [kind]: inner });
+  // Nothing written in one place may end up beside the paper of the other. Then this version becomes a copy.
+  if (kind === "page" && (m.paper !== t.paper || m.sheets !== t.sheets) && !onSheets(merged.page)) return { body: theirs, clash: true };
+  return { body: merged, clash };
 }
 
 // MARK: Server

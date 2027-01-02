@@ -89,6 +89,19 @@ class CoreTest {
         combine(base, page("a" to "2", "b" to "1", "m" to "1"), page("a" to "1", "t" to "1", name = "Neu"), "page").let { assertFalse(it.clash); assertEquals(listOf("a2", "t1", "m1"), ids(it.body)); assertEquals("Neu", it.body.getJSONObject("page").getString("name")) }
         combine(base, page("a" to "2", "b" to "1"), page("a" to "3", "b" to "1"), "page").let { assertTrue(it.clash); assertEquals(listOf("a3", "b1"), ids(it.body)) }
     }
+    // The same cases in Sync.swift and handbook.test.mjs.
+    @Test fun anotherPaperNeverLeavesWritingOutside() {
+        fun paged(paper: String, y: Int?) = JSONObject("""{"v":1,"page":{"id":"s","paper":"$paper","items":[${y?.let { """{"id":"a","kind":"Rechteck","box":[[10,$it],[50,20]],"points":[]}""" } ?: ""}]}}""")
+        val empty = paged("A4 Hoch", null)
+        val turnedThere = paged("A4 Hoch", 750) to paged("A4 Quer", null)
+        // Without a common origin the paper of the server counts, so only the second pair leaves something outside.
+        for ((from, pair) in listOf(empty to (paged("A4 Quer", null) to paged("A4 Hoch", 750)), empty to turnedThere, null to turnedThere))
+            combine(from, pair.first, pair.second, "page").let { assertTrue(it.clash); assertTrue(same(pair.second, it.body)) }
+        val fine = combine(empty, paged("A4 Quer", null), paged("A4 Hoch", 100), "page")
+        assertFalse(fine.clash)
+        assertEquals("A4 Quer", fine.body.getJSONObject("page").getString("paper"))
+        assertEquals(1, fine.body.getJSONObject("page").getJSONArray("items").length())
+    }
     private fun layers(vararg l: String) = JSONArray("[" + l.joinToString { if (it.startsWith("{")) it else """{"name":"$it"}""" } + "]")
     private fun rect(x: Double, w: Double, color: String, layer: String?) = Item.make("Rechteck", Box(x, 0.0, w, 100.0), Ink.base().put("width", 1).put("color", color)) { put("fill", color); layer?.let { put("layer", it) } }
     private fun sheet(items: List<Item>, l: JSONArray?) = Page(JSONObject().put("v", 1).put("page", JSONObject().put("id", newID()).put("paper", "A4 Hoch").put("grid", "Blanko").apply { l?.let { put("layers", it) } })).with(items)

@@ -2,7 +2,7 @@
 import { $, toast } from "./dom.js";
 import { state } from "./store.js";
 import { bounds, drawItem, drawPage, finish, hit } from "./render.js";
-import { isTape, layerOf, style } from "./format.js";
+import { isTape, layerOf, sheetCount, style } from "./format.js";
 import { media } from "./media.js";
 import * as g from "./geo.js";
 import * as T from "./tools.js";
@@ -233,7 +233,7 @@ export function show(id) {
   const old = views.get(id);
   cost = 0;
   if (old) Object.assign(view, old, { w: stage.clientWidth, h: stage.clientHeight }), moved();
-  else if (T.current()?.sheets > 1) fitWidth();
+  else if (T.current() && sheetCount(T.current()) > 1) fitWidth();  // Endless paper keeps its number of sheets unused.
   else standard();
 }
 
