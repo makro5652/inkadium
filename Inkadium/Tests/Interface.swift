@@ -312,14 +312,19 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
         let there = try click(window, "Ansicht")
         precondition(there, name + ": Ansicht")
       }
-      try await Task.sleep(nanoseconds: 1_200_000_000)
-      precondition(pops().count == 1, name + ": Ansicht geht nicht auf")
-      let row = try click(pops()[0], "Ebenen")
+      // Slow computers get more time.
+      func opened(_ what: String, not old: NSWindow? = nil) async throws -> NSWindow {
+        for _ in 0..<150 where pops().count != 1 || pops()[0] === old { try await Task.sleep(nanoseconds: 100_000_000) }
+        precondition(pops().count == 1 && pops()[0] !== old, "\(name): \(what) geht nicht auf")
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        return pops()[0]
+      }
+      let first = try await opened("Ansicht")
+      let row = try click(first, "Ebenen")
       precondition(row, name + ": Zeile")
-      try await Task.sleep(nanoseconds: 1_800_000_000)
-      precondition(pops().count == 1, "\(name): \(pops().count) Fenster")
+      let pop = try await opened("Ebenen", not: first)
       // The material behind the content is not part of the picture.
-      let pop = pops()[0], content = pop.contentView!
+      let content = pop.contentView!
       content.wantsLayer = true
       content.layer?.backgroundColor = NSColor(hex: dark ? "2A2A2E" : "F4F4F6").cgColor
       try shot(content, name)
