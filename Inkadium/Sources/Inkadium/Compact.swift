@@ -62,7 +62,7 @@ extension Desk {
       GeometryReader { geo in
         let w = min(540, geo.size.width * 0.85)
         let bar = HStack {
-          Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").foregroundStyle(mac ? Color.secondary : .white).padding(10)
+          Image(systemName: "arrow.up.and.down.and.arrow.left.and.right").foregroundStyle(mac ? Color.secondary : .white).padding(10 * barScale).font(.bar(.body, barScale))
             .gesture(DragGesture(coordinateSpace: .named("palette")).onChanged { drag in
               floatPosition = CGSize(width: drag.location.x + w/2 - 20, height: drag.location.y)
             })
@@ -93,9 +93,9 @@ extension Desk {
   var compactCanvas: some View {
     Surface(board: m).takesFiles(m).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
       .overlay { TextBarLayer(m: m, state: m.textBar) }
-      .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : mac && toolEdge == "unten" ? 58 : 0) }
+      .overlay(alignment: .bottom) { undoNotice.padding(.bottom, narrow ? 52 : mac && toolEdge == "unten" ? target(44) + 14 : 0) }
       .overlay(alignment: toolEdge == "rechts" && !aqua ? .bottomLeading : .bottomTrailing) {
-        compactHUD.padding(.bottom, mac && toolEdge == "unten" ? 58 : 0)
+        compactHUD.padding(.bottom, mac && toolEdge == "unten" ? target(44) + 14 : 0)
       }
       .overlay(alignment: .top) { compactPanels }
       .overlay(alignment: .topTrailing) {
@@ -140,13 +140,13 @@ extension Desk {
   // MARK: Top bar
 
   var compactTop: some View {
-    HStack(spacing: 4) {
+    HStack(spacing: 4 * barScale) {
       if m.privacy {
         Spacer()
-        Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: 44)
+        Button("Ansicht beenden") { togglePrivacy() }.frame(minHeight: target(44))
       }
       ForEach(personal.shown(.top, design), id: \.self) { compactTopItem($0) }
-    }.padding(.horizontal, 6).frame(height: 44)
+    }.padding(.horizontal, 6 * barScale).frame(height: target(44)).environment(\.barScale, barScale)
       #if !os(macOS)
         // A tall status bar has room below its text. Without this an 11 inch iPad stays under 88 %.
         // Not on the Mac: the title bar would cover the row.
@@ -381,25 +381,25 @@ extension Desk {
   // MARK: Tools
 
   func compactTools(_ axis: Axis) -> some View {
-    let extent = CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 28 : 4))
+    let extent = target(44) + (personal.options.bar.labels ? 28 * barScale : 4)
     return toolStrip(axis)
       .frame(maxWidth: axis == .horizontal ? .infinity : nil, maxHeight: axis == .vertical ? .infinity : nil, alignment: axis == .vertical ? .top : .center)
-      .frame(width: axis == .vertical ? max(48, extent) : nil, height: axis == .horizontal ? max(48, extent) : nil)
+      .frame(width: axis == .vertical ? extent : nil, height: axis == .horizontal ? extent : nil)
       .background(band.ignoresSafeArea(edges: toolEdge == "unten" ? .bottom : []))
       .arrangeable(self, .tools)
   }
   func toolStrip(_ axis: Axis) -> some View {
     let layout =
-      axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 2))
+      axis == .vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 2 * barScale))
     let tools = layout {
       personalTools
       if m.focusMode || m.privacy || narrow { compactUndo.foregroundStyle(onGround ? Color.primary : .white) }
-    }.padding(2)
+    }.padding(2 * barScale)
     // Centred while there is room, otherwise it scrolls.
     return ViewThatFits(in: axis == .vertical ? .vertical : .horizontal) {
       tools
       ScrollView(axis == .vertical ? .vertical : .horizontal, showsIndicators: false) { tools }
-    }
+    }.environment(\.barScale, barScale)
   }
   // No coloured row behind the tools.
   var onGround: Bool { aqua || mac }
@@ -418,7 +418,7 @@ extension Desk {
     } label: {
       VStack(spacing: 0) {
         toolFace(t.icon, active, art: art(t))
-        if personal.options.bar.labels { Text(t.rawValue).font(.caption2).foregroundStyle(onGround ? Color.primary : .white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 60) }
+        if personal.options.bar.labels { Text(t.rawValue).font(.bar(.caption2, barScale)).foregroundStyle(onGround ? Color.primary : .white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 60 * barScale) }
       }
     }.buttonStyle(.plain).help(t.rawValue).accessibilityLabel(t.rawValue)
       .accessibilityAddTraits(active ? .isSelected : [])
@@ -452,13 +452,13 @@ extension Desk {
   }
   // On the coloured row the chosen tool is a white tile, elsewhere a coloured one.
   func toolFace(_ symbol: String, _ active: Bool, art: PenArt? = nil, onBand: Bool = true) -> some View {
-    let n = CGFloat(personal.options.bar.size), row = onBand && !onGround
+    let n = target(44), row = onBand && !onGround
     return Group {
       if var art {
         let _ = (art.solid = active && row)
         art
       } else {
-        Image(systemName: symbol).font(.system(size: n * 0.41, weight: .medium))
+        Image(systemName: symbol).font(.system(size: 18 * barScale, weight: .medium))
       }
     }.frame(width: n, height: n)
       .foregroundStyle(row ? (active ? Color(nsColor: NSColor(hex: "16323A")) : .white) : (active && !mac ? .white : .primary))
@@ -475,7 +475,7 @@ extension Desk {
     } label: {
       toolFace(symbol, active)
     }.menuOrder(.fixed).menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-      .frame(width: 44, height: 44).help(title).accessibilityLabel(title)
+      .frame(width: target(44), height: target(44)).help(title).accessibilityLabel(title)
   }
   @ViewBuilder var placedShapes: some View {
     menuRow("Raute", "diamond") { m.polygon("Raute") }
@@ -553,7 +553,7 @@ extension Desk {
     return ViewThatFits(in: .vertical) {
       inner
       ScrollView { inner }
-    }.presentationCompactAdaptation(.popover)
+    }.presentationCompactAdaptation(.popover).environment(\.barScale, 1).environment(\.font, nil)
   }
   func row(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
@@ -743,6 +743,7 @@ extension Desk {
           if mac { pop = .layers } else { leave { pop = .layers } }
         }.disabled(m.editingInline)
       }
+      BarSizeSlider(old: personal.options.bar.size)
       row("Leisten und Darstellung …", "slider.horizontal.3") { leave { openSpace("Anpassen") } }
     }.padding(16)
   }
@@ -783,22 +784,31 @@ extension Desk {
           icon("stop.fill", "Audio beenden") { m.stop() }
         }.chip()
       }
-      HStack(spacing: 2) {
+      // The clock stays outside what may scroll: it keeps its running time when the row is swapped.
+      let row = HStack(spacing: 2 * barScale) {
         if m.recording {
           Button("● Aufnahme stoppen") { m.finishRecording() }.foregroundStyle(.red).frame(
-            minHeight: 44
-          ).padding(.horizontal, 8)
+            minHeight: target(44)
+          ).padding(.horizontal, 8 * barScale)
         }
         if m.copying { ProgressView().controlSize(.small).help("Bibliothek wird kopiert") }
-        audienceButtons.frame(minHeight: 44)
+        audienceButtons.frame(minHeight: target(44))
         if let job = m.page.assignment {
           Text(job.body).lineLimit(1).help(job.body).frame(maxWidth: 170)
         }
         if m.privacy { curtainButton }
         ForEach(personal.shown(.foot, design), id: \.self) { footItem($0, number, ids.count) }
+      }
+      HStack(spacing: 2 * barScale) {
+        LessonClock(ask: $timerAsked)
+        ViewThatFits(in: .horizontal) {
+          row
+          ScrollView(.horizontal, showsIndicators: false) { row }.fixedSize(horizontal: false, vertical: true)
+        }
       }.chip().arrangeable(self, .foot)
     // The corner of an iPad window carries the system's resize handle.
-    }.font(.callout).padding(.vertical, 14).padding(.horizontal, 22)
+    }.font(.bar(.callout, barScale)).padding(.vertical, 14 * barScale).padding(.horizontal, mac ? 22 * barScale : max(22, 22 * barScale))
+      .environment(\.barScale, barScale)
   }
 
   @ViewBuilder func footItem(_ id: String, _ number: Int, _ count: Int) -> some View {
@@ -807,12 +817,11 @@ extension Desk {
     case "home" where !m.privacy: icon("house", "Startseite und Einstellungen") { openSpace("Start") }
     case "note" where !m.privacy: icon("square.and.pencil", "Schnellnotiz im aktuellen Abschnitt") { m.newPage(.free) }
     case "help": GuideButton(topic: guideTopic)
-    case "timer": LessonClock(ask: $timerAsked)
     case "sync": syncLight
     case "center": icon("dot.viewfinder", "Ansicht zentrieren") { m.standardView() }
     case "zoom": ZoomTap(m: m, level: m.zoomLevel)
     case "pager":
-      HStack(spacing: 2) {
+      HStack(spacing: 2 * barScale) {
         icon("chevron.left", "Vorige Seite") { m.neighbor(-1) }.disabled(number <= 1)
         Text("\(number) / \(count)").monospacedDigit().fixedSize()
         icon("chevron.right", "Nächste Seite") { m.neighbor(1) }.disabled(number >= count)
@@ -847,7 +856,7 @@ extension Desk {
         if showsPenBar { penBarView.panel().arrangeable(self, .pen).modifier(FadeWhileInking(state: m.inking)) }
       }
     }.padding(8).padding(.leading, floating ? 290 : 0)
-      .padding(toolEdge == "rechts" ? .trailing : .leading, sideTools ? 56 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
+      .padding(toolEdge == "rechts" ? .trailing : .leading, sideTools ? target(44) + 12 : 0).padding(.trailing, m.focusMode && !aqua ? 52 : 0)
       .onGeometryChange(for: CGFloat.self) {
         $0.size.height
       } action: { height in
@@ -912,8 +921,9 @@ private struct Chip: ViewModifier {
 struct ZoomTap: View {
   let m: Board
   @ObservedObject var level: ZoomLevel
+  @Environment(\.barScale) private var scale
   var body: some View {
-    Text("\(level.percent) %").monospacedDigit().frame(minWidth: 56, minHeight: 44)
+    Text("\(level.percent) %").monospacedDigit().frame(minWidth: 56 * scale, minHeight: BarSize.target(44, scale))
       .contentShape(Rectangle())
       .onTapGesture { m.zoom(1 / m.scale) }
       .onLongPressGesture { m.fit() }

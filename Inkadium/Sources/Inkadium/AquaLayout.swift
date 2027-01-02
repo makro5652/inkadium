@@ -41,9 +41,13 @@ extension Desk {
   }
 
   var aquaTop: some View {
-    HStack(spacing: slim ? 0 : 4) {
+    let row = HStack(spacing: slim ? 0 : 4 * barScale) {
       ForEach(personal.shown(.top, design), id: \.self) { aquaTopItem($0) }
-    }.padding(.horizontal, 8).frame(height: 44).background(AquaChrome()).arrangeable(self, .top)
+    }.padding(.horizontal, 8 * barScale).font(.bar(.body, barScale))
+    return ViewThatFits(in: .horizontal) {
+      row
+      ScrollView(.horizontal, showsIndicators: false) { row.fixedSize() }
+    }.frame(height: target(44)).background(AquaChrome()).arrangeable(self, .top).environment(\.barScale, barScale)
       .background {
         if !m.privacy && !personal.shown(.top, design).contains("pages") {
           Button("Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut("s", modifiers: [.control, .command])
@@ -64,7 +68,7 @@ extension Desk {
         choosingBook = false
         showBooks()
       } label: {
-        AquaGlyph(name: "notebook", size: 26).frame(width: 40, height: 44)
+        AquaGlyph(name: "notebook", size: 26 * barScale).frame(width: target(40), height: target(44))
           .contentShape(Rectangle())
       }.buttonStyle(.plain).help("Alle Hefte").accessibilityLabel("Alle Hefte")
     case "title" where !m.privacy:
@@ -73,10 +77,10 @@ extension Desk {
       } label: {
         VStack(alignment: .leading, spacing: 0) {
           let path = m.outline.path(m.page.node)
-          if !path.isEmpty { Text(path).font(.caption2).foregroundStyle(.secondary) }
-          Text(m.page.name).font(.callout.bold())
+          if !path.isEmpty { Text(path).font(.bar(.caption2, barScale)).foregroundStyle(.secondary) }
+          Text(m.page.name).font(.bar(.callout, barScale, .bold))
         }.lineLimit(1).truncationMode(.tail)
-          .frame(minWidth: 60, maxWidth: 230, alignment: .leading)
+          .frame(minWidth: 60 * barScale, maxWidth: 230 * barScale, alignment: .leading)
           .contentShape(Rectangle())
       }.buttonStyle(.plain).padding(.trailing, 6).help(m.page.name + " · umbenennen")
     case "ribbon":
@@ -85,7 +89,7 @@ extension Desk {
       if m.recording {
         Button { m.finishRecording() } label: {
           Label("Aufnahme stoppen", systemImage: "stop.circle.fill").labelStyle(.iconOnly)
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            .frame(width: target(44), height: target(44)).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(.red).help("Aufnahme stoppen")
       }
     case "course": courseButtons
@@ -110,9 +114,9 @@ extension Desk {
 
   // One row for the chosen tab. A second click on the tab hides it.
   var aquaRow: some View {
-    let height: CGFloat = m.ribbon == "Zeichnen" ? max(46, CGFloat(personal.options.bar.size + (personal.options.bar.labels ? 19 : 2))) : 46
+    let height = m.ribbon == "Zeichnen" ? target(44) + (personal.options.bar.labels ? 19 * barScale : 2) : target(46)
     return ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: m.ribbon == "Zeichnen" ? 2 : 13) {
+      HStack(spacing: (m.ribbon == "Zeichnen" ? 2 : 13) * barScale) {
         switch m.ribbon {
         case "Start": startTools
         case "Einfügen": insertTools
@@ -125,16 +129,16 @@ extension Desk {
           }
         default: aquaTools
         }
-      }.fixedSize().padding(.horizontal, 12).frame(height: height)
-    }.frame(height: height).background(Color(nsColor: .controlBackgroundColor)).arrangeable(self, .tools)
+      }.fixedSize().padding(.horizontal, 12 * barScale).frame(height: height).font(.bar(.body, barScale))
+    }.frame(height: height).background(Color(nsColor: .controlBackgroundColor)).arrangeable(self, .tools).environment(\.barScale, barScale)
   }
   @ViewBuilder var aquaTools: some View {
     personalTools
-    Divider().frame(height: 22).padding(.horizontal, 6)
-    WidthSlider(width: $m.ink.width).frame(width: 100)
-    Text(String(format: "%.1f pt", m.ink.width)).font(.callout).monospacedDigit()
-      .frame(width: 54, alignment: .trailing)
-    Divider().frame(height: 22).padding(.horizontal, 6)
+    Divider().frame(height: 22 * barScale).padding(.horizontal, 6 * barScale)
+    WidthSlider(width: $m.ink.width).frame(width: 100 * barScale).controlSize(barScale < 0.9 ? .small : .regular)
+    Text(String(format: "%.1f pt", m.ink.width)).font(.bar(.callout, barScale)).monospacedDigit()
+      .frame(width: 54 * barScale, alignment: .trailing)
+    Divider().frame(height: 22 * barScale).padding(.horizontal, 6 * barScale)
     presetStrip
     icon("paintbrush.pointed.fill", "Pinselstudio · ⇧B") { m.toggleStudio() }
   }

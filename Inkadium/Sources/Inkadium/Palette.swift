@@ -66,16 +66,17 @@ struct PaletteButton: View {
   @Binding var hex: String
   var size: CGFloat = 26
   @State private var open = false
+  @Environment(\.barScale) private var scale
   #if os(macOS)
-    private var target: CGFloat { size + 8 }
+    private var target: CGFloat { (size + 8) * scale }
   #else
-    private var target: CGFloat { max(size, 44) }
+    private var target: CGFloat { BarSize.target(max(size, 44), scale) }
   #endif
   var body: some View {
     Button {
       open = true
     } label: {
-      ColorDot(hex: hex, size: size).frame(width: target, height: target).contentShape(Rectangle())
+      ColorDot(hex: hex, size: size * scale).frame(width: target, height: target).contentShape(Rectangle())
     }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityValue(Palette.name(hex))
       .popover(isPresented: $open) { PaletteGrid(title: title, hex: $hex) { open = false } }
   }

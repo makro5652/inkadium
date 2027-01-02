@@ -43,6 +43,29 @@ extension PersonalDesk {
   }
 }
 
+// One slider for the size of all bars, in "Ansicht" and in "Leisten anpassen". It acts while it is dragged.
+struct BarSizeSlider: View {
+  let old: Int
+  @AppStorage(BarSize.key) private var stored = 0.0
+  var body: some View {
+    let percent = BarSize.percent(stored: stored, old: old)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text("Größe der Leisten")
+        Spacer()
+        Text("\(Int(percent)) %").monospacedDigit()
+        Button("Auf 100 %") { stored = 100 }.disabled(percent == 100).frame(minHeight: 44)
+          .accessibilityLabel("Größe der Leisten auf 100 Prozent setzen")
+      }
+      Slider(value: Binding(get: { percent }, set: { stored = BarSize.clamp($0) }), in: BarSize.range, step: 5) {
+        Text("Größe der Leisten")
+      }.labelsHidden().frame(minHeight: 44)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { stored = 100 })
+        .accessibilityValue("\(Int(percent)) Prozent")
+    }
+  }
+}
+
 // The sheet "Leisten anpassen" and the way the Mac menu opens it.
 struct Arranging: ViewModifier {
   @ObservedObject var m: Board
@@ -72,6 +95,7 @@ struct BarEditor: View {
   @AppStorage("AquaTheme") private var appearance = "System"
   @AppStorage("NWToolEdge") private var toolEdge = "oben"
   @AppStorage("NWPenBar") private var penBar = true
+  @AppStorage(BarSize.key) private var barPercent = 0.0
 
   private var bars: [BarKind] { BarKind.of(design) }
   private var current: BarKind { bars.contains(bar) ? bar : .tools }
@@ -81,7 +105,10 @@ struct BarEditor: View {
       HStack {
         Text("Leisten anpassen").font(.title2.bold()).lineLimit(1)
         Spacer()
-        Button("Alles zurücksetzen") { for b in bars { personal.reset(b, design) } }.frame(minHeight: 44)
+        Button("Alles zurücksetzen") {
+          for b in bars { personal.reset(b, design) }
+          barPercent = 100
+        }.frame(minHeight: 44)
         Button("Fertig", action: close).keyboardShortcut(.cancelAction).buttonStyle(.borderedProminent).frame(minHeight: 44)
       }
       Divider()
@@ -130,6 +157,7 @@ struct BarEditor: View {
         Text("Dunkel").tag("Dunkel")
         Text("System").tag("System")
       }.pickerStyle(.segmented).labelsHidden().frame(minHeight: 44)
+      BarSizeSlider(old: personal.options.bar.size)
       labelled("Akzentfarbe", selection: $personal.options.accent) {
         Text("Standard").tag("")
         Text("Blau").tag("2263BA")
@@ -184,12 +212,6 @@ struct BarEditor: View {
           ForEach(["links", "oben", "rechts", "unten", "schwebend"], id: \.self) { Text($0).tag($0) }
         }
       }
-      Text("Symbolgröße")
-      Picker("Symbolgröße", selection: $personal.options.bar.size) {
-        Text("Klein").tag(36)
-        Text("Mittel").tag(44)
-        Text("Groß").tag(56)
-      }.pickerStyle(.segmented).labelsHidden().frame(minHeight: 44)
       Toggle("Beschriftungen", isOn: $personal.options.bar.labels).frame(minHeight: 44)
       Toggle("Gruppen trennen", isOn: $personal.options.bar.groups).frame(minHeight: 44)
       Toggle("Werkzeuge im Fokusmodus einklappen", isOn: $personal.options.hide).frame(minHeight: 44)

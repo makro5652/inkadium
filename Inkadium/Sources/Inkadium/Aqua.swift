@@ -90,11 +90,13 @@ struct Gel: View {
 struct AquaButton: ButtonStyle {
   @AppStorage("NWDesign") var design = "Kompakt"
 
+  @Environment(\.barScale) var scale
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.fontWeight(.semibold).foregroundStyle(.white).shadow(
       color: .black.opacity(design == "Aqua Klassik" ? 0.45 : 0), radius: 1, y: 1
     )
-    .padding(.horizontal, 14).frame(height: 30).background(Gel()).brightness(
+    .padding(.horizontal, 14 * scale).frame(height: 30 * scale).background(Gel()).brightness(
       configuration.isPressed ? -0.13 : 0)
   }
 }
@@ -108,12 +110,13 @@ extension EnvironmentValues {
 }
 struct AquaLabel: View {
   @Environment(\.narrow) var narrow
+  @Environment(\.barScale) var scale
   let name: String, art: String
   var body: some View {
-    HStack(spacing: 5) {
-      AquaGlyph(name: art, size: 19)
+    HStack(spacing: 5 * scale) {
+      AquaGlyph(name: art, size: 19 * scale)
       if !narrow { Text(name) }
-    }.frame(minWidth: narrow ? 32 : 0, minHeight: narrow ? 44 : 0).fixedSize()
+    }.frame(minWidth: narrow ? 32 * scale : 0, minHeight: narrow ? BarSize.target(44, scale) : 0).fixedSize()
       .accessibilityElement(children: .ignore).accessibilityLabel(name)
   }
 }

@@ -55,6 +55,15 @@ func barTests() throws {
   precondition(BarKind.top.key("Aqua Modern") == BarKind.top.key("Aqua Klassik"))
   precondition(BarKind.of("Revu") == [.tools])
 
+  // One size for all bars: 60 to 140 % in steps of 5, the former small, medium, large taken over.
+  precondition(BarSize.clamp(10) == 60 && BarSize.clamp(900) == 140 && BarSize.clamp(83) == 85 && BarSize.clamp(.nan) == 100)
+  precondition([36, 44, 56].map { BarSize.percent(stored: 0, old: $0) } == [80, 100, 125])
+  precondition(BarSize.percent(stored: 65, old: 56) == 65)
+  precondition(BarSize.scale(100, mouse: false) == 1 && BarSize.scale(100, mouse: true) == 0.9)
+  precondition(BarSize.target(44, 1, touch: true) == 44 && BarSize.target(44, 1.4, touch: true) == 44 * 1.4)
+  precondition(BarSize.target(44, 0.6, touch: true) == 32 && BarSize.target(44, 0.6, touch: false) == 44 * 0.6)
+  precondition(BarSize.target(20, 0.6, touch: true) == 20)
+
   precondition(WindowSize.parse("") == nil && WindowSize.parse("a,3") == nil && WindowSize.parse("-1,5") == nil)
   let size = CGSize(width: 440, height: 500)
   precondition(WindowSize.parse(WindowSize.text(size)) == size)

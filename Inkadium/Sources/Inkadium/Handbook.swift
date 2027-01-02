@@ -71,9 +71,10 @@ struct Handbook: View {
 struct GuideButton: View {
   let topic: String
   @State private var open = false
+  @Environment(\.barScale) private var scale
   var body: some View {
     Button { open = true } label: {
-      Image(systemName: "questionmark.circle").frame(width: 32, height: 32).touchable()
+      Image(systemName: "questionmark.circle").font(.bar(.body, scale)).frame(width: 32 * scale, height: 32 * scale).touchable()
     }.buttonStyle(.plain)
       .accessibilityLabel("Hilfe").help("Inkadium-Hilfe")
       .sheet(isPresented: $open) { Handbook(context: topic) }

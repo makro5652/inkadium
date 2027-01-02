@@ -310,6 +310,38 @@ private func precondition(_ ok: @autoclosure () -> Bool, _ what: @autoclosure ()
     precondition(PersonalDesk().shown(.tools, "Kompakt").contains("Lasso"))
     precondition(PersonalDesk().shown(.top, "Kompakt") == BarKind.top.items("Kompakt").map(\.id))
 
+    // 60, 100 and 140 % in the smallest window: nothing may be wider than the window.
+    let scaled = defaults.object(forKey: BarSize.key)
+    defer { defaults.set(scaled, forKey: BarSize.key) }
+    defaults.removeObject(forKey: PersonalDesk.key)
+    m.showSide = false
+    for design in ["Kompakt", "macOS", "Aqua Modern", "Revu"] {
+      defaults.set(design, forKey: "NWDesign")
+      for percent in [60.0, 100, 140] {
+        defaults.set(percent, forKey: BarSize.key)
+        for width in [960.0, 1280] {
+          let dark = design == "Revu"
+          let host = NSHostingView(rootView: Desk(m: m).tint(teal).environment(\.colorScheme, dark ? .dark : .light))
+          let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
+          w.isReleasedWhenClosed = false
+          w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+          w.contentView = host
+          try await Task.sleep(nanoseconds: 900_000_000)
+          m.fit()
+          try await Task.sleep(nanoseconds: 300_000_000)
+          host.displayIfNeeded()
+          precondition(host.bounds.width <= width + 0.5, "\(design) \(percent) % zu breit: \(host.bounds.width)")
+          let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+          host.cacheDisplay(in: host.bounds, to: rep)
+          try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("Groesse-\(design)-\(Int(percent))-\(Int(width)).png"))
+          w.contentView = nil
+        }
+      }
+    }
+    defaults.set(0.0, forKey: BarSize.key)
+    defaults.set("Kompakt", forKey: "NWDesign")
+    try await picture("Groesse-Regler", CGSize(width: 340, height: 100), false, BarSizeSlider(old: 56).padding(8))
+
     // The same window with the usual and with a chosen size, the content grows along.
     defaults.set("Kompakt", forKey: "NWDesign")
     for (name, size) in [("Standard", ""), ("Gross", "640,640")] {

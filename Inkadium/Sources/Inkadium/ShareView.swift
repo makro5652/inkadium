@@ -41,11 +41,11 @@ extension Desk {
           m.finishInline()
           courseSheet = .tasks
         } label: {
-          HStack(spacing: 5) {
+          HStack(spacing: 5 * barScale) {
             Image(systemName: "checklist")
             if !school.teacher || !slim && design != "Kompakt" && !mac { Text("Aufgaben").fixedSize() }
             CountBadge(count: openTasks)
-          }.frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
+          }.font(.bar(.body, barScale)).frame(minWidth: 30 * barScale, minHeight: 30 * barScale).contentShape(Rectangle())
         }.buttonStyle(.bordered).help(school.teacher ? "Aufgaben und Abgaben" : "Meine Aufgaben")
           .accessibilityLabel("Aufgaben, \(openTasks) offen")
       }
@@ -60,7 +60,7 @@ extension Desk {
           HStack(spacing: 5) {
             Image(systemName: "paperplane.fill")
             Text("Teilen").bold()
-          }.fixedSize().padding(.horizontal, 12).frame(minHeight: 32)
+          }.font(.bar(.body, barScale)).fixedSize().padding(.horizontal, 12 * barScale).frame(minHeight: 32 * barScale)
             .foregroundStyle(.white).background(Color(nsColor: NSColor(hex: "0069BC")), in: Capsule())
             .contentShape(Capsule())
         }.buttonStyle(.plain).help("An Lernende verteilen oder mit Code zeigen")

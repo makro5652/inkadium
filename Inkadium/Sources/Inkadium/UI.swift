@@ -175,6 +175,9 @@ struct Desk: View {
   @State var preview: PDFDocument?
   @AppStorage("NWDesign") var design = "Kompakt"
   @State var arranging: BarKind?
+  @AppStorage(BarSize.key) var barPercent = 0.0
+  var barScale: CGFloat { BarSize.scale(BarSize.percent(stored: barPercent, old: personal.options.bar.size), mouse: BarSize.mouse) }
+  func target(_ base: CGFloat) -> CGFloat { BarSize.target(base, barScale) }
   @State var fullScreen = false
   @State var narrow = false
   @State var tight = false  // The course buttons need the room of the labels.
@@ -503,13 +506,13 @@ struct Desk: View {
     Button(action: action) {
       Group {
         if name == "arrow.uturn.backward" || name == "arrow.uturn.forward" {
-          AquaGlyph(name: "undo", size: 19).scaleEffect(
+          AquaGlyph(name: "undo", size: 19 * barScale).scaleEffect(
             x: name == "arrow.uturn.forward" ? -1 : 1, y: 1)
         } else {
-          Image(systemName: name).font(.system(size: 15, weight: .medium))
+          Image(systemName: name).font(.system(size: 15 * barScale, weight: .medium))
         }
       }.frame(
-        width: 44, height: 44
+        width: target(44), height: target(44)
       )
       .contentShape(Rectangle())
     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
@@ -517,7 +520,15 @@ struct Desk: View {
   }
   var slim: Bool { narrow || tight && (teacherHere || tasksHere) }
   var top: some View {
-    HStack(spacing: 6) {
+    let row = topRow.environment(\.barScale, barScale).environment(\.narrow, slim)
+    return ViewThatFits(in: .horizontal) {
+      row
+      ScrollView(.horizontal, showsIndicators: false) { row.fixedSize() }
+    }.frame(height: target(design == "Revu" ? 45 : 60))
+      .background { if design == "Revu" { Color.black } else { AquaChrome() } }
+  }
+  private var topRow: some View {
+    HStack(spacing: 6 * barScale) {
       if !fullScreen && !m.privacy && !m.studio {
         icon("sidebar.left", "Seiten ein- oder ausklappen") { togglePages() }.keyboardShortcut(
           "s", modifiers: [.control, .command])
@@ -529,11 +540,11 @@ struct Desk: View {
           choosingBook = false
           showBooks()
         } label: {
-          Mark().frame(width: 44, height: 44).contentShape(Rectangle())
+          Mark().frame(width: target(44), height: target(44)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Alle Hefte").accessibilityLabel("Alle Hefte")
       } else {
-        Mark()
+        Mark().frame(width: target(44), height: target(44))
       }
       Divider().frame(height: 20)
       if !m.privacy {
@@ -541,8 +552,8 @@ struct Desk: View {
           rename()
         } label: {
           VStack(alignment: .leading, spacing: 2) {
-            Text(m.outline.path(m.page.node)).font(.caption).foregroundStyle(.secondary)
-            Text(m.page.name).font(.headline)
+            Text(m.outline.path(m.page.node)).font(.bar(.caption1, barScale)).foregroundStyle(.secondary)
+            Text(m.page.name).font(.bar(.headline, barScale, .semibold))
           }.lineLimit(1).truncationMode(.tail).frame(minWidth: slim ? 32 : 70, alignment: .leading)
         }.buttonStyle(.plain).help(m.page.name + " · umbenennen")
       }
@@ -553,11 +564,11 @@ struct Desk: View {
           m.finishInline()
           jump = true
         } label: {
-          HStack(spacing: 7) {
+          HStack(spacing: 7 * barScale) {
             Image(systemName: "magnifyingglass")
             if !slim { Text("Suche").fixedSize() }
           }
-          .padding(.horizontal, 12).frame(height: 31).background(
+          .font(.bar(.body, barScale)).padding(.horizontal, 12 * barScale).frame(height: 31 * barScale).background(
             Color(nsColor: .textBackgroundColor), in: Capsule()
           ).overlay(Capsule().stroke(.secondary.opacity(0.42)))
         }.buttonStyle(.plain).keyboardShortcut("k", modifiers: [.command, .shift]).help(
@@ -596,8 +607,7 @@ struct Desk: View {
       } label: {
         AquaLabel(name: "Export", art: "export")
       }.fixedSize().controlSize(.large)
-    }.padding(.horizontal, 16).frame(height: design == "Revu" ? 45 : 60)
-      .background { if design == "Revu" { Color.black } else { AquaChrome() } }
+    }.padding(.horizontal, 16 * barScale).font(.bar(.body, barScale))
   }
   func openAccount() {
     m.finishInline()
@@ -760,7 +770,7 @@ struct Desk: View {
           toolButton(t)
         }
       }.padding(.vertical, 5)
-    }.frame(width: 46).background(AquaChrome()).arrangeable(self, .tools)
+    }.frame(width: target(44) + 2).background(AquaChrome()).arrangeable(self, .tools).environment(\.barScale, barScale)
   }
   func toolButton(_ t: Tool) -> some View {
     Button {
@@ -768,12 +778,12 @@ struct Desk: View {
     } label: {
       Group {
         if let art = t.aquaArt {
-          AquaGlyph(name: art, size: 23)
+          AquaGlyph(name: art, size: 23 * barScale)
         } else {
-          Image(systemName: t.icon).font(.system(size: 16, weight: .medium))
+          Image(systemName: t.icon).font(.system(size: 16 * barScale, weight: .medium))
         }
       }.frame(
-        width: 44, height: 44
+        width: target(44), height: target(44)
       ).foregroundStyle(t == m.tool ? Color.white : Color.primary).background(
         t == m.tool
           ? (design == "Revu"
@@ -820,7 +830,7 @@ struct Desk: View {
             Button("Audio …") { m.choose(.audio) }
             Button("PDF …") { m.choose(.pdf) }
           } label: {
-            Image(systemName: "square.and.arrow.down").frame(width: 44, height: 44)
+            Image(systemName: "square.and.arrow.down").frame(width: target(44), height: target(44))
           }
           .menuStyle(.borderlessButton).fixedSize().help("Importieren").accessibilityLabel(
             "Importieren")
@@ -838,16 +848,17 @@ struct Desk: View {
               }
             }
           } label: {
-            Image(systemName: "square.grid.3x3").frame(width: 44, height: 44)
+            Image(systemName: "square.grid.3x3").frame(width: target(44), height: target(44))
           }.menuStyle(.borderlessButton).fixedSize().help(
             "Papier · " + m.page.paper.rawValue + ", " + m.page.grid.rawValue
           ).accessibilityLabel("Papierformat und Raster")
-        }.fixedSize().padding(.horizontal, 12).frame(height: 52)
+        }.fixedSize().padding(.horizontal, 12 * barScale).frame(height: target(52)).font(.bar(.body, barScale))
+          .controlSize(barScale < 0.9 ? .small : .regular).environment(\.barScale, barScale)
       }
-    }.frame(height: 52)
+    }.frame(height: target(52))
   }
   var presetStrip: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 3 * barScale) {
       ForEach(PenPreset.defaults.indices, id: \.self) { i in
         let pen = PenPreset.defaults[i]
         let active = m.tool == pen.tool && m.ink == pen.ink && m.pressure == pen.ink.pressure
@@ -855,8 +866,8 @@ struct Desk: View {
           m.usePen(pen.ink)
         } label: {
           VStack(spacing: 2) {
-            PenArt(kind: PenArt.kind(pen.ink, pen.tool), color: pen.ink.color, solid: active, size: 28)
-          }.frame(width: 44, height: 44).background(
+            PenArt(kind: PenArt.kind(pen.ink, pen.tool), color: pen.ink.color, solid: active, size: 28 * barScale)
+          }.frame(width: target(44), height: target(44)).background(
             active ? teal.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6)
           )
           .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? teal : Color.clear))
@@ -869,13 +880,13 @@ struct Desk: View {
   var options: some View {
     GeometryReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 7) {
+        HStack(spacing: 7 * barScale) {
           if m.tool != .text {
             Button {
               m.toggleStudio()
             } label: {
               Label("Pinsel", systemImage: "paintbrush.pointed.fill").frame(
-                minWidth: 80, minHeight: 44
+                minWidth: 80 * barScale, minHeight: target(44)
               ).contentShape(Rectangle())
             }.buttonStyle(.plain).help("Pinselstudio · ⇧B")
             presetStrip
@@ -889,7 +900,7 @@ struct Desk: View {
               Button {
                 m.ink.color = hex
               } label: {
-                Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 19, height: 19)
+                Circle().fill(Color(nsColor: NSColor(hex: hex))).frame(width: 19 * barScale, height: 19 * barScale)
                   .padding(3)
                   .overlay(
                     Circle().stroke(
@@ -915,7 +926,7 @@ struct Desk: View {
           Button {
             settings.toggle()
           } label: {
-            Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(
+            Image(systemName: "slider.horizontal.3").frame(width: target(44), height: target(44)).contentShape(
               Rectangle())
           }.buttonStyle(.plain).help("Stifteinstellungen").accessibilityLabel("Stifteinstellungen")
             .popover(isPresented: $settings) { penSettings.sizable("pen", 340) }
@@ -935,14 +946,15 @@ struct Desk: View {
               }
             }
           } label: {
-            Image(systemName: "star").frame(width: 44, height: 44)
+            Image(systemName: "star").frame(width: target(44), height: target(44))
           }
           .menuStyle(.borderlessButton).fixedSize().help("Favoriten").accessibilityLabel(
             "Favoriten")
           Spacer()
-        }.fixedSize().padding(.horizontal, 12).frame(height: 50)
+        }.fixedSize().padding(.horizontal, 12 * barScale).frame(height: target(50))
+          .font(.bar(.body, barScale)).environment(\.barScale, barScale)
       }
-    }.frame(height: 50)
+    }.frame(height: target(50))
   }
   func color(_ key: WritableKeyPath<Ink, String>) -> Binding<Color> {
     Binding(
@@ -1027,7 +1039,7 @@ struct Desk: View {
       } else {
         Button { m.toggleStill() } label: {
           Label(narrow ? "Live fortsetzen" : "Standbild für Zuschauer · Live fortsetzen", systemImage: "pause.rectangle.fill").fixedSize()
-            .padding(.horizontal, 10).frame(minHeight: 28)
+            .padding(.horizontal, 10).frame(minHeight: target(28))
             .foregroundStyle(.white).background(Color(nsColor: NSColor(hex: "B3460F")), in: Capsule()).contentShape(Capsule())
         }.buttonStyle(.plain).help("Live fortsetzen").accessibilityLabel("Live fortsetzen")
           .accessibilityValue("Zuschauer sehen ein Standbild")
@@ -1064,8 +1076,14 @@ struct Desk: View {
         .accessibilityHint(s.text)
     }
   }
+  // The clock keeps running while the row scrolls, so the row is never swapped for another.
   var bottom: some View {
-    HStack(spacing: 4) {
+    GeometryReader { geo in
+      ScrollView(.horizontal, showsIndicators: false) { bottomRow.frame(minWidth: geo.size.width, idealWidth: geo.size.width) }
+    }.frame(height: target(44)).background(AquaChrome()).environment(\.barScale, barScale)
+  }
+  private var bottomRow: some View {
+    HStack(spacing: 4 * barScale) {
       if m.focusMode && m.recording {
         Button("● Stopp") { m.finishRecording() }.foregroundStyle(.red)
       }
@@ -1113,6 +1131,6 @@ struct Desk: View {
       if m.privacy { curtainButton }
       workspaceButtons
       GuideButton(topic: guideTopic)
-    }.font(.callout).padding(.horizontal, 12).frame(height: 44).background(AquaChrome())
+    }.font(.bar(.callout, barScale)).padding(.horizontal, 12 * barScale).frame(height: target(44))
   }
 }
