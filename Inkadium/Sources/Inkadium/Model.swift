@@ -151,7 +151,17 @@ struct FieldKey<Owner: Keeping>: CodingKey {
 struct FieldReader<Owner: Keeping>: FieldCoder {
   let box: KeyedDecodingContainer<FieldKey<Owner>>
   mutating func field<T: Codable>(_ name: String, _ value: inout T) throws {
-    value = try box.decode(T.self, forKey: FieldKey(name))
+    let key = FieldKey<Owner>(name)
+    // The container has faster ways for these.
+    if T.self == Double.self {
+      value = try box.decode(Double.self, forKey: key) as! T
+    } else if T.self == String.self {
+      value = try box.decode(String.self, forKey: key) as! T
+    } else if T.self == Bool.self {
+      value = try box.decode(Bool.self, forKey: key) as! T
+    } else {
+      value = try box.decode(T.self, forKey: key)
+    }
   }
   mutating func field<T: Codable>(_ name: String, _ value: inout T?) throws {
     // Most fields are missing. Asking first is much faster than the general way.
@@ -162,10 +172,19 @@ struct FieldReader<Owner: Keeping>: FieldCoder {
 struct FieldWriter<Owner: Keeping>: FieldCoder {
   var box: KeyedEncodingContainer<FieldKey<Owner>>
   mutating func field<T: Codable>(_ name: String, _ value: inout T) throws {
-    try box.encode(value, forKey: FieldKey(name))
+    let key = FieldKey<Owner>(name)
+    if let x = value as? Double {
+      try box.encode(x, forKey: key)
+    } else if let x = value as? String {
+      try box.encode(x, forKey: key)
+    } else if let x = value as? Bool {
+      try box.encode(x, forKey: key)
+    } else {
+      try box.encode(value, forKey: key)
+    }
   }
   mutating func field<T: Codable>(_ name: String, _ value: inout T?) throws {
-    if let value { try box.encode(value, forKey: FieldKey(name)) }
+    if var value { try field(name, &value) }
   }
 }
 struct FieldNames: FieldCoder {
