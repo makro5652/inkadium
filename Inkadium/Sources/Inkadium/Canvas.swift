@@ -550,7 +550,7 @@ final class Canvas: NSView {
           return
         }
         if e.clickCount == 2 && t.kind == .file {
-          m.saveAttachment(t)
+          m.files.open(t)
           return
         }
         if t.group == nil && e.clickCount >= 1 && t.kind == .table

@@ -1323,6 +1323,7 @@ import PDFKit
     try brushVariantTests()
     try layerTests()
     try penInputTests()
+    try AttachmentTests.run(tmp.appendingPathComponent("Dateien"))
     print("OK", tmp.path)
   }
 }

@@ -606,6 +606,7 @@ struct SyncDot: View {
       guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(item.name).path) else {
         throw SchoolError("Eine Datei ließ sich nicht speichern. Ist noch Platz frei?")
       }
+      Attachment.quarantine(folder.appendingPathComponent(item.name))
     }
   }
   // Four at a time.

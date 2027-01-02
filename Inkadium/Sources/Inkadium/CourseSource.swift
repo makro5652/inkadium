@@ -193,6 +193,7 @@ extension School {
           }
           try? FileManager.default.moveItem(at: tmp, to: file)
           guard FileManager.default.fileExists(atPath: file.path) else { throw SchoolError("Eine Datei ließ sich nicht speichern. Ist noch Platz frei?") }
+          Attachment.quarantine(file)
         }
       }
     } catch let error where error is SchoolError || error is DecodingError {

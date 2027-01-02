@@ -358,6 +358,7 @@ extension Desk {
         }
         if m.selected.count == 1, let t = m.selected.first {
           if t.media { mediaBar(t) }
+          if t.kind == .file { fileBar(t) }
           if t.kind == .text {
             Button(m.selected.first?.formula == true ? "Formel bearbeiten" : "Text bearbeiten") {
               m.write(at: t.box.origin, old: t)

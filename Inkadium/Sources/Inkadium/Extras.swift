@@ -43,20 +43,17 @@ extension Board {
   func attach() {
     pickFiles([.item]) { [self] urls in
       guard let url = urls.first else { return }
-      do {
-        let file = UUID().uuidString + "." + (url.pathExtension.isEmpty ? "bin" : url.pathExtension)
-        try FileManager.default.copyItem(at: url, to: assets.appendingPathComponent(file))
-        insert(
-          Item(
-            kind: .file, box: CGRect(x: middle.x - 152, y: middle.y - 28, width: 304, height: 56),
-            value: url.lastPathComponent, asset: file))
-      } catch { self.error = error.localizedDescription }
+      do { insert(try attachment(url, at: middle)) } catch { self.error = error.localizedDescription }
     }
   }
   func saveAttachment(_ t: Item) {
-    saveFile(t.value) { [self] u in
-      try Data(contentsOf: assets.appendingPathComponent(t.asset)).write(to: u, options: .atomic)
-    }
+    do {
+      let file = try attachmentFile(t), foreign = page.course != nil || Attachment.foreign(file)
+      saveFile(Attachment.name(t)) { u in
+        try Data(contentsOf: file).write(to: u, options: .atomic)
+        if foreign { Attachment.quarantine(u) }
+      }
+    } catch { self.error = error.localizedDescription }
   }
   func record() {
     if recording {

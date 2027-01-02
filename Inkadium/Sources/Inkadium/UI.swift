@@ -306,6 +306,7 @@ struct Desk: View {
       .sheet(isPresented: $m.handbook) { Handbook(context: "Alle") }
       .sheet(isPresented: $m.study) { StudyPanel(m: m).guided("Lernen") }
       .modifier(DrawingSheets(m: m))
+      .overlay(alignment: .top) { AnyView(FileHost(m: m, desk: m.files)) }
       .sheet(isPresented: $archive) { ArchiveView(m: m, show: $archive).guided("Sichern") }
       .confirmationDialog(
         "Das Ziel dieses Links liegt im Archiv.",

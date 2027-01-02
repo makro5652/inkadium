@@ -1,5 +1,6 @@
 import AVFoundation
 import PhotosUI
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -209,4 +210,25 @@ extension Files {
       Self.running = nil
     }
   }
+}
+
+// Shows an attachment. Pictures and PDFs can be marked up here, everything else goes on to its app with the share button.
+final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+  private static var running: FilePreview?
+  private let url: URL, changed: () -> Void
+  private init(_ url: URL, _ changed: @escaping () -> Void) { (self.url, self.changed) = (url, changed) }
+  static func show(_ url: URL, _ changed: @escaping () -> Void) {
+    let p = FilePreview(url, changed), c = QLPreviewController()
+    running = p
+    c.dataSource = p
+    c.delegate = p
+    Files.top?.present(c, animated: true)
+  }
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
+  func previewController(_ controller: QLPreviewController, editingModeFor previewItem: QLPreviewItem) -> QLPreviewItemEditingMode {
+    .updateContents
+  }
+  func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: QLPreviewItem) { changed() }
+  func previewControllerDidDismiss(_ controller: QLPreviewController) { Self.running = nil }
 }
